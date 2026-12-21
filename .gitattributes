@@ -1,0 +1,3 @@
+# Preserve the exact bytes of the offline build and its sources.
+* -text
+*.png binary

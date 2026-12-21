@@ -1,0 +1,20 @@
+# 仅跟踪当前交付物、开发文件和项目说明。
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/纹生·星汉长明.html
+!/首卷预览.png
+!/星汉长明·点星后.png
+!/星汉长明·图层拆解.png
+!/开发源文件/
+/开发源文件/*
+!/开发源文件/index.html
+!/开发源文件/landscape.js
+!/开发源文件/figures.js
+!/开发源文件/panels.js
+!/开发源文件/world.js
+!/开发源文件/build.cjs
+!/开发源文件/review.cjs
+!/开发源文件/inspect.cjs
+!/开发源文件/touch.cjs
