@@ -3,6 +3,7 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/AGENT_HANDOFF.md
 !/纹生·星汉长明.html
 !/首卷预览.png
 !/星汉长明·点星后.png
@@ -13,6 +14,11 @@
 !/开发源文件/landscape.js
 !/开发源文件/figures.js
 !/开发源文件/panels.js
+!/开发源文件/audio.js
+!/开发源文件/webgl_hd2d.js
+!/开发源文件/infovis.js
+!/开发源文件/museum_engine.js
+!/开发源文件/workshop.js
 !/开发源文件/world.js
 !/开发源文件/build.cjs
 !/开发源文件/review.cjs

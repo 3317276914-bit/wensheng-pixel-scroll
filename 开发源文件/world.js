@@ -1,281 +1,1355 @@
 'use strict';
-const $=s=>document.getElementById(s),view=$('scene'),screen=view.getContext('2d',{alpha:false});
-let W,H,X,Y,kx,ky,then=performance.now(),t=0,yaw=0,tilt=0,aimX=0,aimY=0,hold=null,quiet=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let opening=quiet?1:0,epoch=0,portrait=null;
-const sky=skyArt(),silk=cloth(),rod=rollArt(),ridges=[0,1,2,3].map(range);
-const far=farBank(),lake=lakeArt(ridges),watchBank=bankPlate(),mid=shorePlate(),near=closeBank(),front=frontBank(),pathArt=trail();
-const walkers=[0,1,2].map(pilgrim),horses=Array.from({length:6},(_,k)=>[-1,0,1].map(j=>packHorse(k,j)));
-const flags=[0,1,2,3].map(pennant);
-const lights=[[298,117,-.58],[375,84,-.58],[466,113,-.58],[556,72,-.58],[646,99,-.58]];
-const lit=lights.map(()=>false),when=lights.map(()=>-100);
-const effects={tree:-99,horse:-99,lake:-99,fire:-99};
-let fire=false,finished=-99,hover='',pins=[],leafFall=[];
-key=481;
-const ripples=Array.from({length:238},()=>[I(289,741),I(291,409),R(.6,2),R(0,6),I(2,15)]);
-const dust=Array.from({length:106},()=>[I(0,960),I(8,215),R(0,tau)]);
-// Each card has only a pair of screen coordinates, a baseline and a parallax factor.
-// All controls use the same 2D transform as the painted artwork.
-let pan=0,pitch=0,slant=0,stretch=1;
-function shift(d){return [-round(29*d*pan),round(10*d*pitch)]}
-function point(x,y,d){
- const [dx,dy]=shift(d);
- return [X+round((x-480)*stretch)+dx,Y+round(y+dy+slant*(x-480))]
-}
-function onCard(d,baseline,draw,animated=true){
- const [dx,dy]=shift(d),u=animated?smooth((opening-.145*(d+1))/.71):1;
- if(u<.002)return;
- screen.save();
- screen.translate(X+dx,Y+dy+baseline);
- screen.transform(stretch,slant,0,u,0,0);
- screen.translate(-480,-baseline);
- screen.globalAlpha=clamp(u*2.8);
- draw(screen);
- screen.restore()
-}
-function hinge(c,d,foot,paint){
- onCard(d,foot,g=>{g.drawImage(c.canvas,0,0);if(paint)paint(g)})
-}
-const backY=257,frontY=429;
-function atEdge(y,s){
- let v=(y-backY)/(frontY-backY),x=480+s*(306+v*108);return point(x,y,v*2-1)
-}
-function frame(){
- // A woven trapezoid painted in strips with two illustrated scroll ends.
- for(let y=backY;y<=frontY;y++){
- let v=(y-backY)/(frontY-backY),w=round(306+108*v);
- let [dx,dy]=shift(v*2-1),sy=round(y+dy);
- screen.setTransform(stretch,slant,0,1,X+dx,Y+sy);
- screen.drawImage(silk.canvas,0,min(459,floor(v*460)),800,1,-w,0,2*w,2);
- }
- screen.resetTransform();
- onCard(1,frontY,g=>{
- rect(g,66,430,828,4,'#71354b');rect(g,66,430,828,1,'#f6ac55');rect(g,66,434,828,1,'#aa5051')
- },false)
-}
-function edges(){
- for(let side of [-1,1]){
- let [ax,ay]=atEdge(backY,side),[bx,by]=atEdge(frontY,side);
- oval(screen,ax,ay-4,7,7,'#d17842');
- screen.save();
- let angle=atan2(by-ay,bx-ax),len=Math.hypot(by-ay,bx-ax);
- screen.translate(ax,ay-4);screen.rotate(angle);
- screen.drawImage(rod.canvas,0,-7,len,15);
- rect(screen,0,-6,len,1,'#ffc35c');rect(screen,0,5,len,1,'#92403b');rect(screen,0,0,len,1,'#ffda797f');
- screen.restore();
- [9,8,6,5,4,2].forEach((r,i)=>oval(screen,bx,by-3,r,r,['#91394a','#f7a752','#9d443a','#ffd477','#af5136','#ffcc67'][i]))
- }
-}
-const border=[[-30,0],[990,0],[990,199],[825,199],[781,262],[874,408],[86,408],[179,262],[135,199],[-30,199]];
-function contours(){
- // The upper silhouette remains open to the sky. Only the ground is trimmed to the brocade.
+(() => {
+  const $ = s => document.getElementById(s);
+  const view = $('scene');
+  const ctx = view.getContext('2d', { alpha: false });
+  const glCanvas = $('glscene');
+  const main = document.querySelector('main');
 
- screen.beginPath();
- border.forEach(([x,y],i)=>{
- let d=clamp((y-backY)/172)*2-1;
- let [u,v]=point(x,y,d);screen[i?'lineTo':'moveTo'](u,v)});
- screen.closePath();screen.clip()
-}
-function night(c){
- c.drawImage(sky.canvas,X-720,Y-160);
- if(portrait)c.drawImage(portrait.canvas,0,0);
- for(let [x,y,p] of dust)if(sin(t*1.8+p)>.36)dot(c,X-480+x,Y+y,'#ffe0ab')
-}
-function stars(){
- for(let i=0;i<5;i++){
- let [x,y]=point(...lights[i]),s=lit[i],a=t-when[i],u=hover==='star'+i,b=.5+.5*sin(t*2+i*4);
- glow(screen,x,y,23,23,s?'#ffb243bc':'#ffd08150');
- if(s||u)glow(screen,x,y,42,42,'#ff9d495c');
- let r=(s?10:6)+(u?3:0)+round(b*2);
- if(a<1.1)for(let j=0;j<19;j++){let v=j*2.4;dot(screen,x+cos(v)*a*27,y+sin(v)*a*27,'#ffea97',a<.6?2:1)}
- diamond(screen,x,y,s?5:3,'#ffb65c');gleam(screen,x,y,r,'#ffdc87');diamond(screen,x,y,s?3:2,'#fffce2');
- for(let dx of [-1,1])for(let dy of [-1,1])dot(screen,x+dx*(r-1),y+dy*(r-1),'#ffc363');
- if(s){line(screen,x-4,y-4,x+4,y+4,'#ffe395');line(screen,x+4,y-4,x-4,y+4,'#ffe395');dot(screen,x,y,'#fff')}
- }
- if(t-finished<5){let a=t-finished;
- for(let i=0;i<34;i++){let j=a*1.4-i*.035;if(j>0&&j<1.75)rect(screen,X+246-j*274,Y+21+j*84,3,1,i<6?'#fffbd9':'#ffd58490')}}
-}
-function waterLight(c){
- for(let [x,y,r,p,w] of ripples){let q=sin(t*r+p);c.globalAlpha=.13+.12*q;rect(c,x+q*6,y,w,1,'#ffecbd')}c.globalAlpha=1;
- for(let i=0;i<5;i++)if(lit[i]){
- let x=485+(lights[i][0]-475)*.57,y=328+(i%2)*23,f=clamp(.25+(t-when[i])/.8);c.globalAlpha=f;
- glow(c,x,y,32,30,'#ffad5490');
- for(let j=0;j<19;j++){
- let u=sin(t*2.5+j*44+i),v=cos(j*91+i+sin(t*2));
- rect(c,x+v*8+u*3,y+j*1.4-13,2+8*abs(u),1,j%3?'#ffd789cd':'#fff6b9')}
- c.globalAlpha=1}
- let age=t-effects.lake;
- if(age<4)for(let j=0;j<4;j++){let a=age-j*.38;if(a<0)continue;c.globalAlpha=clamp(1-a/2.8);
- for(let i=0;i<125;i++){let f=i*tau/125;rect(c,492+cos(f)*a*29,358+sin(f)*a*10,3,1,'#b2ecff')}c.globalAlpha=1}
- if(age<1){let u=492-19+age*38,f=358-sin(age*PI)*19;oval(c,u,f,4,2,'#ffd47a');diamond(c,u-5,f,2,'#e96e30')}
-}
-function signal(c){
- paste(c,flags[round(1.5+sin(t*2)*1.48)],687,195,29,30);
- if(!fire)return;
- let x=646,y=246;
- glow(c,x+1,y+13,23,5,'#ff9a4c69');glow(c,x+23,y+2,14,13,'#ed813126');
- glow(c,x,y,17,11,'#ff8435b4');glow(c,x,y-1,6,6,'#ffb43cc6');
- for(let j=-3;j<=3;j++){
- let h=round(2+(3-abs(j))*1.1+sin(t*6+j)*1.2);
- rect(c,x+j,y-h,1,h,'#ff7c26');rect(c,x+j,y-h*.6,1,max(1,round(h*.6)),'#ffdc67')}
- for(let i=0;i<31;i++){
- let a=(i/31+t*.18)%1;if(a>(t-effects.fire)*.18)continue;
- let dx=-a*a*23+sin(a*10-t*1.4)*(1+a*2);
- c.globalAlpha=.42*(1-a);
- oval(c,x+dx,y-6-53*a,1.3+a*4,1.5+a*1.4,i%2?'#ffcf9f':'#fff2db')
- }c.globalAlpha=1
-}
-function company(c){
- const age=t-effects.horse;
- const nod=round(5*clamp(sin(clamp(age/2.4)*PI)*1.45));
- const rest=round(1+sin(t*1.7)),wind=round(1+sin(t*1.22));
- glow(c,316,336,52,32,'#ffad5c47');
- path(c,[313,349,318,345,319-round(nod*.4),330+nod],'#66394a');
- // Cast shadows point toward the viewer and fade into the trail.
- for(let [x,w] of [[303,8],[339,11]]){
- for(let j=0;j<19;j++)rect(c,x-w-j*.87,369+j,2*w-j*.41,1,'rgba(72,39,72,'+(.67-j*.033)+')');
- oval(c,x,369,w+1,2,'#623748ba')}
- paste(c,horses[nod][wind],340,370,51,56);
- paste(c,walkers[rest],303,369,43,50);
- glow(c,313,355,13,13,'#ff93255e');glow(c,313,369,14,3,'#ff9c3e73');
-}
-function boughs(c){
- let u=t-effects.tree;
- let dx=u<2?round(3*sin(u*12)*Math.exp(-u*1.8)):0;
- oval(c,198,366,42,5,'#502d4999');paste(c,oldTree,212+dx,368,199,179);
- for(let f of leafFall){let a=(t-f.start)/f.d;if(a<0||a>1)continue;let x=f.x+37*a+sin(a*11+f.p)*14,y=f.y*(1-a)+363*a;
- rect(c,x,y,3,2,f.col);dot(c,x+2,y-1,'#ffdc56')}
-}
-function draw(){
- pan=yaw/15;pitch=tilt/5;stretch=1-.018*pan*pan;slant=pan*.052;
- screen.resetTransform();rect(screen,0,0,W,H,'#0b1126');night(screen);frame();
- screen.save();contours();
- for(let i=0;i<4;i++)hinge(ridges[i],-.97+i*.145,277);
- onCard(-.6,260,c=>{
- glow(c,469,224,105,52,'#ff985441');
- for(let i=0;i<4;i++){let u=486+73*sin(t*.042)-i*10,b=181+abs(i-1)*4+3*sin(t*.6+i*.4),dy=round(2*cos(t*3.2+i*.8));path(c,[u-3,b-dy,u,b,u+3,b-dy],'#684763')}
- });
- hinge(far,-.36,289);
- hinge(lake,.04,408,waterLight);
- hinge(watchBank,-.21,312,signal);
- hinge(mid,.10,341);
- hinge(near,.46,399);
- hinge(front,.83,408);
- hinge(pathArt,.46,408);
- onCard(.75,400,c=>{
- for(let [x,y] of [[210,389],[268,390],[399,397],[552,389],[642,391],[733,382]]){
- for(let j=0;j<5;j++){let b=cos(t*1.3+j*5+x);if(b>-.3){let px=x+21*sin(x+j*73+t*.43),py=y-11-10*sin(j*50+t*.81+y);glow(c,px,py,5,5,'#ffc05b77');dot(c,px,py,'#ffdb6e',b>.85?2:1)}}}
- });
- screen.restore();edges();
- // The nearest paper cutout stands in front of the roll so its crown is never sliced.
- onCard(.46,369,c=>{boughs(c);company(c)});stars();updatePins()
-}
-let audioCtx,enabled=false,timer;
-function bell(i,duration=1.8,vol=.055){
- if(!enabled||!audioCtx)return;const a=audioCtx,n=a.currentTime;
- for(let p of [1,2,3]){let o=a.createOscillator(),g=a.createGain();o.frequency.value=[293.66,329.63,369.99,440,493.88,587.33,659.25][i]*p;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(vol/(p*p),n+.024);g.gain.exponentialRampToValueAtTime(.00001,n+duration/p);o.connect(g).connect(a.destination);o.start();o.stop(n+duration)}
-}
-function toast(s){$('toast').textContent=s;$('toast').classList.add('on');clearTimeout(timer);timer=setTimeout(()=>$('toast').classList.remove('on'),2300)}
-function label(id,s,active){$(id).title=s;$(id).setAttribute('aria-label',s);if(active!==undefined)$(id).setAttribute('aria-pressed',active)}
-$('sound').onclick=()=>{if(!audioCtx)audioCtx=new AudioContext();audioCtx.resume();enabled=!enabled;$('mute').style.display=enabled?'none':'';label('sound',enabled?'关闭声音':'开启声音',enabled);if(enabled)bell(3)};
-$('hint').onclick=()=>{let active=$('targets').classList.toggle('show');label('hint',active?'收起互动提示':'显示互动提示',active);if(active)toast('轻触星辰，也可探访四处微光')};
-$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('当前浏览器暂不支持全屏')}};
-document.onfullscreenchange=()=>label('full',document.fullscreenElement?'退出全屏':'全屏');
-function center(){hold=null;aimX=aimY=0}
-$('reset').onclick=center;
-function progress(){
- const count=lit.filter(Boolean).length;
- document.querySelectorAll('#beads i').forEach((e,i)=>e.classList.toggle('lit',lit[i]));
- $('status').textContent=count===5?'五星齐明，星河入锦':count?'已点亮 '+count+' / 5 颗星':'轻触星辰，点亮五星';
- $('again').hidden=!count;
-}
-function activate(id){
- opening=1;
- if(id.startsWith('star')){
- let i=+id.slice(-1);bell(i);if(lit[i])return;
- lit[i]=true;when[i]=t;pins[i].b.setAttribute('aria-pressed','true');progress();
- if(lit.every(Boolean)){finished=t;[0,2,3,5].forEach((a,j)=>setTimeout(()=>{if(lit.every(Boolean))bell(a)},260+j*210))}
- }else{
- effects[id]=t;
- if(id==='tree'){key=round(t*100);leafFall=Array.from({length:34},()=>({start:t+rand()*.9,d:R(2,3.8),x:R(150,263),y:R(219,281),p:R(0,7),col:pick(['#ffc854','#f58021','#c9511e'])}));bell(6)}
- if(id==='fire'){fire=!fire;$('fire').setAttribute('aria-pressed',fire);bell(fire?3:0)}
- if(id==='horse')bell(1,1,.035);
- if(id==='lake')bell(5,.8)
- }
-}
-$('again').onclick=()=>{center();leafFall=[];fire=false;$('fire').setAttribute('aria-pressed','false');for(let k in effects)effects[k]=-99;epoch=0;opening=quiet?1:0;lit.fill(false);finished=-99;pins.slice(0,5).forEach(p=>p.b.setAttribute('aria-pressed','false'));progress()};
-function tip(p){hover=p.id;let b=$('bubble');b.textContent=p.title;b.style.left=p.b.style.left;b.style.top=(parseFloat(p.b.style.top)-p.b.offsetHeight/2-4)+'px';b.hidden=false}
-function untip(){hover='';$('bubble').hidden=true}
-function pin(id,title,loc,size){
- const b=document.createElement('button'),p={id,title,loc,b,size};b.className='target '+(id.startsWith('star')?'star':'secret');b.id=id;b.setAttribute('aria-label',title);if(id.startsWith('star'))b.setAttribute('aria-pressed','false');$('targets').append(b);
- b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!hold)tip(p)};b.onpointerleave=untip;b.onfocus=()=>{if(b.matches(':focus-visible'))tip(p)};b.onblur=untip;
- b.onclick=e=>{if(!e.detail)activate(id)};pins.push(p)
-}
-lights.forEach((p,i)=>pin('star'+i,'点亮第'+'一二三四五'[i]+'颗星',p,38));
-pin('tree','轻摇胡杨',[205,258,.46],107);pin('horse','轻抚马儿',[340,343,.46],51);pin('fire','点燃或熄灭烽火',[646,246,-.21],47);pin('lake','轻触湖面',[492,358,.04],73);
-function updatePins(){
- for(let p of pins){
- let [x,y]=point(...p.loc),s=p.b.style;
- s.left=round(x*kx)+'px';s.top=round(y*ky)+'px';
- const size=max(p.id.startsWith('star')?32:35,round(p.size*kx));s.width=s.height=size+'px';
- if(p.id==='fire'){
- const [tx,ty]=point(697,224,-.21);
- s.left=round((tx+x)*kx/2)+'px';s.top=round((ty+y)*ky/2)+'px';
- s.width=max(46,round((abs(tx-x)+54)*kx))+'px';s.height=max(40,round((abs(ty-y)+46)*ky))+'px'
- }
- if(hover===p.id)tip(p)}
-}
-const main=document.querySelector('main');
-function start(e){opening=1;if(e.button!==0||!e.isPrimary||hold)return;
- hold={x:e.clientX,y:e.clientY,a:yaw,b:tilt,button:e.target.closest('.target'),moved:false,id:e.pointerId};
- e.currentTarget.setPointerCapture(e.pointerId);
-}
-function drag(e){
- if(hold&&e.pointerId===hold.id){
- let dx=e.clientX-hold.x,dy=e.clientY-hold.y;
- if(Math.hypot(dx,dy)>5)hold.moved=true;
- if(hold.moved){untip();aimX=clamp(hold.a-dx/(kx*13),-15,15);aimY=clamp(hold.b+dy/(ky*17),-5,5)}
- }else if(!quiet&&!hold&&e.pointerType==='mouse'&&!e.target.closest('button')){aimX=4*(e.clientX/innerWidth-.5);aimY=2*(e.clientY/innerHeight-.5)}
-}
-function end(e){
- if(!hold||e.pointerId!==hold.id)return;
- if(!hold.moved&&hold.button)activate(hold.button.id);center()
-}
-for(let node of [view,$('targets')]){node.addEventListener('pointerdown',start);node.addEventListener('pointerup',end);node.addEventListener('pointercancel',center)}
-main.addEventListener('pointermove',drag);main.onpointerleave=()=>{if(!hold)center()};window.onblur=center;
-window.addEventListener('keydown',e=>{if(e.key==='Escape'){center();untip()}});
-function resize(){
- const vw=max(1,main.clientWidth),vh=max(1,main.clientHeight);
- const scale=min(vw/960,vh/540);
- W=max(960,round(vw/scale/2)*2);H=round(vh/scale/2)*2;
- X=W/2;Y=H/2-270;
- // Extra sky and flecks above and below the book on vertical displays
- if(H>860){const skyTop=Y-160;key=805;portrait=sheet(W,H);
- 
- for(let i=0;i<1800;i++){let x=I(0,W),y=I(0,H);if(y>skyTop+200&&y<Y+458)continue;
- if(y<H*.056+30&&x<255)continue;
- const col=pick(['#c8c2ff55','#bce4ff99','#b1bcff3a','#ffcb7744']);
- if(i%60===0){glow(portrait,x,y,11,11,'#ffbf6445');gleam(portrait,x,y,2,col)}else dot(portrait,x,y,col,I(1,2))}}else portrait=null;
- kx=vw/W;ky=vh/H;
- view.width=W;view.height=H;screen.imageSmoothingEnabled=false;
- 
- draw()
-}
-function loop(now){
- requestAnimationFrame(loop);
- if(!epoch)epoch=now;if(opening<1)opening=clamp((now-epoch)/1450);
- let elapsed=now-then;if(document.hidden||elapsed<30)return;
- let dt=min(.1,elapsed*.001);then=now;t+=dt;
- let f=1-Math.exp(-dt*(hold?15:6));yaw+=(aimX-yaw)*f;tilt+=(aimY-tilt)*f;
- if(abs(yaw-aimX)<.015)yaw=aimX;if(abs(tilt-aimY)<.015)tilt=aimY;
- draw()
-}
-$('save').onclick=()=>{
- opening=1;const a=yaw,b=tilt,prev=hover;hover='';yaw=tilt=0;draw();
- const c=sheet(1920,1080);c.drawImage(view,X-480,H/2-270,960,540,0,0,1920,1080);
- c.shadowColor='#070b1c';c.shadowBlur=10;c.fillStyle='#ffdfad';c.font='46px KaiTi,serif';c.fillText('卷一  ·  星汉长明',115,118);
- c.font='26px SimSun,serif';c.fillText('“五星出东方利中国”锦',108,169);
- c.textAlign='center';c.font='28px KaiTi,serif';c.fillText('湖心收星火，万里照归途。',960,1013);
- c.textAlign='right';c.font='32px KaiTi,serif';c.fillText('纹 生',1802,1013);
- const link=document.createElement('a');link.download='纹生·星汉长明.png';link.href=c.canvas.toDataURL('image/png');link.click();hover=prev;yaw=a;tilt=b;draw();toast('已生成画卷')
-};
-window.addEventListener('resize',resize);resize();requestAnimationFrame(loop);
+  // Initialize WebGL2 HD-2D compositor (transparently falls back to Canvas 2D if unavailable/disabled)
+  const hd2d = typeof createHD2DRenderer === 'function' ? createHD2DRenderer(glCanvas) : null;
+  if (hd2d) glCanvas.classList.add('active');
+
+  // Offscreen exact open-water mask for full-lake hit testing AND WebGL2 real-time lake refraction
+  const waterMask = sheet(960, 540);
+  const lakeSolid = (() => {
+    const c = card();
+    rect(c, 0, 278, 960, 143, '#ffffff');
+    return c;
+  })();
+
+  // Cinematic 3-act intro timeline (seconds):
+  // 0.00 -> 0.65: 2D faithful "五星出东方利中国" Han brocade unrolls horizontally
+  // 0.65 -> 2.40: Unobstructed 1:1 2D artifact showcase (600x408 museum proportions + silk normal sheen)
+  // 2.40 -> 3.60: Perspective tilt from flat 2D into 2.5D scroll + 5 stars ignite & lift off into sky
+  // 3.30 -> 4.95: Layered mountains, lake, poplar, traveler & rooftop-beacon watchtower sprout from silk
+  const UNROLL_END = 0.65;
+  const HOLD_END = 2.40;
+  const LAY_END = 3.60;
+  const SPROUT_START = 3.30;
+  const INTRO_END = 4.95;
+
+  const easeOutCubic = u => 1 - (1 - clamp(u)) ** 3;
+  const easeInOutCubic = u => {
+    const x = clamp(u);
+    return x < 0.5 ? 4 * x * x * x : 1 - ((-2 * x + 2) ** 3) / 2;
+  };
+  const lerp = (a, b, u) => a + (b - a) * u;
+
+  let W = 960, H = 540, X = 480, Y = 0, kx = 1, ky = 1;
+  let then = performance.now(), t = 0;
+  let yaw = 0, tilt = 0, aimX = 0, aimY = 0, hold = null;
+  const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Always play the signature 2D brocade -> 3D scroll opening transition (never silently erased by OS reduce-motion!)
+  let introTime = 0;
+  let opening = 0;
+  let studyFold = 0;      // 0 = 3D scroll world, 1 = folded back into 1:1 2D artifact study mode!
+  let stageShiftX = 0;    // Smooth horizontal stage offset so the 2D artifact centers cleanly left of the study drawer
+  let inWorkshop = location.hash !== '#v1';
+  let portrait = null, portraitKey = '', resizeTimer = null;
+
+  // Pre-baked pixel scenery cards & 2D 1:1 Han brocade
+  const sky = skyArt();
+  const silk = cloth();
+  const brocade2D = brocadeArt();
+  const rod = rollArt();
+  const ridges = [0, 1, 2, 3].map(range);
+  const far = farBank();
+  const lake = lakeArt(ridges);
+  const watchBank = bankPlate();
+  const mid = shorePlate();
+  const near = closeBank();
+  const front = frontBank();
+  const pathArt = trail();
+  const walkers = [0, 1, 2].map(pilgrim);
+  const horses = Array.from({ length: 6 }, (_, k) => [-1, 0, 1].map(j => packHorse(k, j)));
+  const flags = [0, 1, 2, 3].map(pennant);
+  const hearthCold = beaconHearth(false);
+  const hearthHot = beaconHearth(true);
+  const parapetCold = watchParapet(false);
+  const parapetHot = watchParapet(true);
+
+  // Unified scene anchors ("五星出东方" celestial conjunction arc + rooftop bonfire + lantern traveler)
+  const STARS = [
+    { x: 322, y: 122, d: -0.58, scale: 0.85, rx: 422, ry: 317, wU: 0.16, wV: 0.20, halo: '#a8dcff52', litHalo: '#ffd8899c', ray: '#e8f4ff', litRay: '#ffecba', label: '点亮第一颗星 · 辰星（羽音）' },
+    { x: 396, y: 90,  d: -0.58, scale: 0.98, rx: 448, ry: 334, wU: 0.34, wV: 0.22, halo: '#ffe19b5c', litHalo: '#ffc96cb4', ray: '#fff2c8', litRay: '#fff4ce', label: '点亮第二颗星 · 太白（商音）' },
+    { x: 470, y: 72,  d: -0.58, scale: 1.34, rx: 476, ry: 350, wU: 0.51, wV: 0.19, halo: '#ffce7578', litHalo: '#ffb445d4', ray: '#fff9de', litRay: '#fffde8', label: '点亮第三颗星 · 岁星（角音）' },
+    { x: 546, y: 86,  d: -0.58, scale: 0.98, rx: 514, ry: 334, wU: 0.69, wV: 0.21, halo: '#ffb4785c', litHalo: '#ff9c54b4', ray: '#ffdca8', litRay: '#ffe5b0', label: '点亮第四颗星 · 荧惑（徵音）' },
+    { x: 636, y: 102, d: -0.58, scale: 0.88, rx: 548, ry: 318, wU: 0.85, wV: 0.21, halo: '#ffd37d52', litHalo: '#f5b04ea0', ray: '#ffe7ad', litRay: '#ffeba6', label: '点亮第五颗星 · 镇星（宫音）' }
+  ];
+
+  const ANCHORS = {
+    tree:   { x: 188, y: 260, baseX: 188, baseY: 368, d: 0.46, size: 102, title: '轻摇胡杨' },
+    walker: { x: 314, y: 374, w: 48, h: 56, lanternX: 325, lanternY: 356 },
+    horse:  { x: 356, y: 344, baseX: 356, baseY: 375, w: 57, h: 62, d: 0.46, size: 54, title: '轻抚马儿' },
+    fire:   { x: 696, y: 191, d: -0.21, size: 54, title: '点燃或熄灭城头烽火' },
+    lake:   { x: 476, y: 356, d: 0.04, size: 74, title: '轻触湖面' }
+  };
+
+  const lit = STARS.map(() => false);
+  const when = STARS.map(() => -100);
+  const effects = { tree: -99, horse: -99, lake: -99, fire: -99 };
+  let fire = false, finished = -99, hover = '', pins = [], leafFall = [];
+  let lakeRipples = [], lastFishTime = -10, waterMaskDirty = true;
+
+  // Initialize Generative Spatial Audio Engine ("五星×五音") — ON by default (not muted!)
+  const audio = createAudioEngine();
+  audio.setEnabled(true);
+  let lastTelemetry = audio.getTelemetry(0);
+
+  // Isolated seeded animation tables
+  const fxRng = createRng(481);
+  const ripples = Array.from({ length: 210 }, () => [fxRng.I(308, 710), fxRng.I(291, 408), fxRng.R(0.6, 2), fxRng.R(0, tau), fxRng.I(2, 13)]);
+  const dust = Array.from({ length: 132 }, () => [fxRng.I(-220, 1180), fxRng.I(-20, 218), fxRng.R(0, tau)]);
+  const sproutSparks = Array.from({ length: 48 }, () => ({
+    x: fxRng.R(155, 805),
+    y: fxRng.R(266, 404),
+    delay: fxRng.R(0, 0.55),
+    rise: fxRng.R(22, 66),
+    drift: fxRng.R(-10, 10),
+    col: fxRng.pick(['#ffe79c', '#ffcb6b', '#b8e2ff', '#ffad64'])
+  }));
+  const starWaterRows = STARS.map((star, idx) => {
+    const r = createRng(912 + idx * 73);
+    const count = idx === 2 ? 22 : 16;
+    return Array.from({ length: count }, (_, j) => ({
+      tNorm: j / (count - 1),
+      phase: r.R(0, tau),
+      speed: r.R(1.4, 2.7),
+      jitter: r.R(-1, 1),
+      widthFactor: r.R(0.65, 1.25),
+      bright: r.rand() < 0.36
+    }));
+  });
+
+  // Scroll geometry & resting trapezoid cache
+  const backY = 257, frontY = 429;
+  const flatFrame = (() => {
+    const c = sheet(960, 540);
+    for (let y = backY; y <= frontY; y++) {
+      const v = (y - backY) / (frontY - backY), w = round(306 + 108 * v);
+      c.drawImage(silk.canvas, 0, min(459, floor(v * 460)), 800, 1, 480 - w, y, 2 * w, 2);
+    }
+    return c;
+  })();
+
+  let pan = 0, pitch = 0, slant = 0, stretch = 1;
+  function shift(d) {
+    // Slightly gentler vertical parallax (6.5) preserves depth without pulling mountain/lake horizons apart
+    return [-round(28 * d * pan), round(6.5 * d * pitch)];
+  }
+  function point(x, y, d) {
+    const [dx, dy] = shift(d);
+    return [X + stageShiftX + round((x - 480) * stretch) + dx, Y + round(y + dy + slant * (x - 480))];
+  }
+  function screenToCard(cx, cy, d) {
+    const [dx, dy] = shift(d);
+    const wx = 480 + (cx - X - stageShiftX - dx) / stretch;
+    const wy = cy - Y - dy - slant * (wx - 480);
+    return [wx, wy];
+  }
+  function onCardCtx(target, d, baseline, drawFn, animated = true) {
+    const [dx, dy] = shift(d);
+    const u = animated ? smooth((opening - 0.145 * (d + 1)) / 0.71) : 1;
+    if (u < 0.002) return 0;
+    target.save();
+    target.translate(X + stageShiftX + dx, Y + dy + baseline);
+    target.transform(stretch, slant, 0, u, 0, 0);
+    target.translate(-480, -baseline);
+    target.globalAlpha = clamp(u * 2.8);
+    drawFn(target);
+    target.restore();
+    return u;
+  }
+  function onCard(d, baseline, drawFn, animated = true) {
+    const u = onCardCtx(ctx, d, baseline, drawFn, animated);
+    if (animated && u > 0.04 && u < 0.94) {
+      const [dx, dy] = shift(d);
+      const glowAlpha = sin(u * PI) * 0.45;
+      pixelGlow(ctx, X + stageShiftX + dx, Y + dy + baseline - 2, 180, 7, '#ffcf7655', 3, 1.7, glowAlpha);
+    }
+  }
+  function hinge(c, d, foot, paint) {
+    onCard(d, foot, g => {
+      g.drawImage(c.canvas, 0, 0);
+      if (paint) paint(g);
+    });
+  }
+  function atEdge(y, s) {
+    const v = (y - backY) / (frontY - backY), x = 480 + s * (306 + v * 108);
+    return point(x, y, v * 2 - 1);
+  }
+
+  function introGeom() {
+    const unroll = easeOutCubic(introTime / UNROLL_END);
+    const introLay = easeInOutCubic((introTime - HOLD_END) / (LAY_END - HOLD_END));
+    // Symmetric study fold: once landscape folds down (studyFold 0..0.38), brocade stands cleanly back up into 2D!
+    const studyStand = easeInOutCubic((studyFold - 0.34) / 0.66);
+    const lay = introLay * (1 - studyStand);
+    const curBackY = lerp(66, backY, lay);
+    const curFrontY = lerp(474, frontY, lay);
+    const fullTopW = lerp(300, 306, lay);
+    const fullBotW = lerp(300, 414, lay);
+    const curTopW = lerp(28, fullTopW, unroll);
+    const curBotW = lerp(28, fullBotW, unroll);
+    return { unroll, lay, studyStand, curBackY, curFrontY, fullTopW, fullBotW, curTopW, curBotW };
+  }
+
+  function onBrocadeScreen(u, v, g) {
+    const y = lerp(g.curBackY, g.curFrontY, v);
+    const fullW = lerp(g.fullTopW, g.fullBotW, v);
+    const x = 480 + (u - 0.5) * 2 * fullW;
+    return point(x, y, (v * 2 - 1) * g.lay);
+  }
+
+  function frame(finale, g) {
+    const cx = X + stageShiftX;
+    const inMorph = g.lay < 0.999 || g.unroll < 0.999;
+    if (!inMorph && abs(pan) < 0.001 && abs(pitch) < 0.001) {
+      ctx.drawImage(flatFrame.canvas, round(cx - 480), Y);
+    } else if (g.lay < 0.001) {
+      // Exact 1:1 pixel-locked draw for the flat 2D brocade showcase & Study Desk!
+      const bw = brocade2D.canvas.width, bh = brocade2D.canvas.height;
+      const drawW = max(2, round(g.curTopW * 2));
+      const srcX = round((bw - drawW) * 0.5);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(brocade2D.canvas, srcX, 0, drawW, bh, round(cx - drawW * 0.5), round(Y + g.curBackY), drawW, bh);
+    } else {
+      const yStart = round(g.curBackY), yEnd = round(g.curFrontY);
+      const span = max(1, g.curFrontY - g.curBackY);
+      const brocadeMix = 1 - smooth((g.lay - 0.12) / 0.78);
+      const bw = brocade2D.canvas.width, bh = brocade2D.canvas.height;
+      for (let y = yStart; y <= yEnd; y++) {
+        const v = clamp((y - g.curBackY) / span);
+        const fullW = lerp(g.fullTopW, g.fullBotW, v);
+        const w = round(lerp(g.curTopW, g.curBotW, v));
+        const srcRatio = clamp(w / max(1, fullW), 0.04, 1);
+        const [dx, dy] = shift((v * 2 - 1) * g.lay);
+        const sy = round(y + dy);
+        ctx.setTransform(stretch, slant * g.lay, 0, 1, cx + dx, Y + sy);
+        if (brocadeMix < 0.999) {
+          const srcW = max(2, round(800 * srcRatio));
+          const srcX = round((800 - srcW) * 0.5);
+          ctx.globalAlpha = 1;
+          ctx.drawImage(silk.canvas, srcX, min(459, floor(v * 460)), srcW, 1, -w, 0, 2 * w, 2);
+        }
+        if (brocadeMix > 0.002) {
+          const srcWB = max(2, round(bw * srcRatio));
+          const srcXB = round((bw - srcWB) * 0.5);
+          ctx.globalAlpha = brocadeMix;
+          ctx.drawImage(brocade2D.canvas, srcXB, min(bh - 1, floor(v * bh)), srcWB, 1, -w, 0, 2 * w, 2);
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.resetTransform();
+    }
+
+    if (introTime > 0.60 && introTime < 2.45 && g.lay < 0.35 && studyFold < 0.05) {
+      const sheenU = (introTime - 0.60) / 1.55;
+      if (sheenU >= 0 && sheenU <= 1.15) {
+        const sx = cx - g.curTopW + sheenU * (g.curTopW * 2 + 120) - 60;
+        const sheenAlpha = sin(clamp(sheenU) * PI) * (1 - g.lay / 0.35) * 0.16;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cx - g.curTopW + 24, Y + g.curBackY + 36, max(0, (g.curTopW - 24) * 2), max(0, g.curFrontY - g.curBackY - 72));
+        ctx.clip();
+        const grad = ctx.createLinearGradient(sx - 56, Y + g.curBackY, sx + 56, Y + g.curFrontY);
+        grad.addColorStop(0, 'rgba(255,232,168,0)');
+        grad.addColorStop(0.5, `rgba(255,236,176,${sheenAlpha.toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(255,232,168,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(cx - g.curTopW, Y + g.curBackY, g.curTopW * 2, g.curFrontY - g.curBackY);
+        ctx.restore();
+      }
+    }
+
+    if (g.lay > 0.15) {
+      const edgeAlpha = smooth((g.lay - 0.15) / 0.65);
+      ctx.save();
+      ctx.globalAlpha = edgeAlpha;
+      const bw = round(g.curBotW);
+      onCard(1, round(g.curFrontY), c => {
+        rect(c, 480 - bw, round(g.curFrontY) + 1, bw * 2, 4, '#4e2436');
+        rect(c, 480 - bw, round(g.curFrontY) + 1, bw * 2, 1, finale > 0.05 ? '#e4b263' : '#b87d48');
+        rect(c, 480 - bw, round(g.curFrontY) + 5, bw * 2, 1, '#7a3840');
+        if (finale > 0.02) {
+          c.globalAlpha = finale * (0.55 + lastTelemetry.energy * 0.35);
+          for (let i = 0; i < 24; i++) {
+            const sx = 96 + ((i * 33 + floor(t * 9)) % 768);
+            const twinkle = 0.5 + 0.5 * sin(t * 2.6 + i * 1.9);
+            if (twinkle > 0.45) dot(c, sx, 421 + (i % 3) * 3, '#ffe399', twinkle > 0.85 ? 2 : 1);
+          }
+          c.globalAlpha = 1;
+        }
+      }, false);
+      ctx.restore();
+    }
+  }
+
+  function edges(g) {
+    for (const side of [-1, 1]) {
+      const [ax, ay] = point(480 + side * g.curTopW, g.curBackY, -g.lay);
+      const [bx, by] = point(480 + side * g.curBotW, g.curFrontY, g.lay);
+      const topR = lerp(7.2, 5.5, g.lay);
+      oval(ctx, ax, ay - 3, topR, topR, '#9d5938');
+      oval(ctx, ax, ay - 3, topR * 0.65, topR * 0.65, '#cf9652');
+      ctx.save();
+      const angle = atan2(by - ay, bx - ax), len = max(1, hypot(by - ay, bx - ax));
+      ctx.translate(ax, ay - 3);
+      ctx.rotate(angle);
+      const segs = 10;
+      for (let i = 0; i < segs; i++) {
+        const f0 = i / segs, f1 = (i + 1) / segs;
+        const midF = (f0 + f1) * 0.5;
+        const h = lerp(14.5, 10.5 + 4.8 * midF, g.lay);
+        const sx = round(f0 * 460), sw = max(1, round((f1 - f0) * 460));
+        const dx = f0 * len, dw = (f1 - f0) * len + 0.8;
+        ctx.drawImage(rod.canvas, sx, 0, sw, 64, dx, -h / 2, dw, h);
+        rect(ctx, dx, -h / 2 + 1, dw, 1, '#d89f5499');
+        rect(ctx, dx, h / 2 - 1.5, dw, 1, '#5a2430');
+        rect(ctx, dx, -0.5, dw, 1, '#f0c47238');
+      }
+      ctx.restore();
+      const capScale = lerp(0.92, 1.0, g.lay);
+      [8.5, 7.5, 5.8, 4.6, 3.4, 1.8].forEach((r, i) =>
+        oval(ctx, bx, by - 3, r * capScale, r * capScale, ['#6b2938', '#cf8c4a', '#7c3430', '#e5b868', '#8d4031', '#efc36d'][i])
+      );
+    }
+  }
+
+  const border = [[-30, 0], [990, 0], [990, 199], [825, 199], [781, 262], [874, 408], [86, 408], [179, 262], [135, 199], [-30, 199]];
+  function clipContours(target) {
+    target.beginPath();
+    border.forEach(([x, y], i) => {
+      const d = clamp((y - backY) / 172) * 2 - 1;
+      const [u, v] = point(x, y, d);
+      target[i ? 'lineTo' : 'moveTo'](u, v);
+    });
+    target.closePath();
+    target.clip();
+  }
+
+  function night(c, finale) {
+    c.drawImage(sky.canvas, X - 720, Y - 160);
+    if (portrait) c.drawImage(portrait.canvas, 0, 0);
+    if (finale > 0.01) {
+      const pulse = 1 + lastTelemetry.energy * 0.45;
+      pixelGlow(c, X - 10, Y + 146, 175, 88, '#ffd48530', 5, 1.8, clamp(finale * pulse));
+      pixelGlow(c, X + 52, Y + 58, 165, 72, '#8cb8ff26', 4, 1.7, clamp(finale * pulse));
+    }
+    for (const [x, y, p] of dust) {
+      if (sin(t * 1.6 + p) > 0.42 - lastTelemetry.treble * 0.16) dot(c, X - 480 + x, Y + y, '#ffe2af');
+    }
+  }
+
+  function sproutDust() {
+    if (opening <= 0.01 || opening >= 0.99) return;
+    for (const sp of sproutSparks) {
+      const p = (opening - sp.delay) / 0.55;
+      if (p <= 0 || p >= 1) continue;
+      const [bx, by] = point(sp.x, sp.y, clamp((sp.y - backY) / 172) * 2 - 1);
+      const px = bx + sp.drift * p;
+      const py = by - sp.rise * easeOutCubic(p);
+      ctx.globalAlpha = sin(p * PI) * 0.78;
+      dot(ctx, px, py, sp.col, p < 0.45 ? 2 : 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function stars(finale, g) {
+    const starLift = easeInOutCubic((introTime - (HOLD_END - 0.08)) / 1.22) * (1 - g.studyStand);
+    if (starLift <= 0.004) return;
+    const audioBoost = lastTelemetry.energy;
+
+    if (starLift >= 0.99) {
+      for (let i = 0; i < STARS.length - 1; i++) {
+        if (!lit[i] || !lit[i + 1]) continue;
+        const [x0, y0] = point(STARS[i].x, STARS[i].y, STARS[i].d);
+        const [x1, y1] = point(STARS[i + 1].x, STARS[i + 1].y, STARS[i + 1].d);
+        const fade = clamp(min(t - when[i], t - when[i + 1]) / 0.7);
+        const steps = 16;
+        for (let s = 2; s < steps - 1; s++) {
+          if (s % 2 !== 0) continue;
+          const u = s / steps;
+          const mx = x0 + (x1 - x0) * u;
+          const my = y0 + (y1 - y0) * u - sin(u * PI) * 5;
+          const pulse = 0.45 + 0.35 * sin(t * 2.1 - u * 4 + i) + audioBoost * 0.25;
+          ctx.globalAlpha = clamp(fade * pulse * (0.72 + 0.28 * finale));
+          dot(ctx, mx, my, '#ffedb8', s === 8 ? 2 : 1);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    const introAppear = smooth(starLift / 0.22);
+    for (let i = 0; i < STARS.length; i++) {
+      const st = STARS[i];
+      const [tx, ty] = point(st.x, st.y, st.d);
+      let x = tx, y = ty;
+      if (starLift < 0.999) {
+        const [wx, wy] = onBrocadeScreen(st.wU, st.wV, g);
+        x = lerp(wx, tx, starLift);
+        y = lerp(wy, ty, starLift) - sin(starLift * PI) * 28;
+        if (starLift > 0.04 && starLift < 0.95) {
+          for (let k = 1; k <= 4; k++) {
+            const trailU = clamp(starLift - k * 0.045);
+            const trX = lerp(wx, tx, trailU);
+            const trY = lerp(wy, ty, trailU) - sin(trailU * PI) * 28;
+            ctx.globalAlpha = (1 - k * 0.22) * sin(starLift * PI) * 0.75;
+            dot(ctx, trX, trY, '#ffe29c', k === 1 ? 2 : 1);
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      const s = lit[i], a = t - when[i], u = hover === 'star' + i;
+      const voicePulse = lastTelemetry.starEnergies[i] * 2.4 + (s ? audioBoost * 1.8 : 0);
+      const b = 0.5 + 0.5 * sin(t * 1.9 + i * 2.3);
+      const sc = st.scale * lerp(0.76, 1, starLift);
+      ctx.globalAlpha = introAppear;
+
+      pixelGlow(ctx, x, y, round(18 * sc), round(18 * sc), s ? st.litHalo : st.halo, 4, 1.9);
+      if (s || u || voicePulse > 0.25 || (starLift > 0.05 && starLift < 0.95)) {
+        pixelGlow(ctx, x, y, round((s ? 31 : 25) * sc), round((s ? 31 : 25) * sc), s ? '#ffab4458' : '#ffd88a48', 5, 2.0);
+      }
+
+      const r = round(((s ? 9.5 : 5.5) * sc) + (u ? 2.5 : 0) + b * (i === 2 ? 2.2 : 1.5) + voicePulse);
+      if (a >= 0 && a < 1.15) {
+        for (let j = 0; j < 18; j++) {
+          const ang = j * (tau / 18) + i * 0.4;
+          const dist = a * (24 * sc);
+          dot(ctx, x + cos(ang) * dist, y + sin(ang) * dist, '#ffec9e', a < 0.55 ? 2 : 1);
+        }
+      }
+
+      diamond(ctx, x, y, round((s ? 4.2 : 2.6) * sc), s ? '#ffbd60' : '#f0b868');
+      gleam(ctx, x, y, r, s ? st.litRay : st.ray);
+      diamond(ctx, x, y, round((s ? 2.4 : 1.6) * sc), '#fffde6');
+
+      if (s) {
+        const diag = round(4 * sc);
+        line(ctx, x - diag, y - diag, x + diag, y + diag, '#ffe599');
+        line(ctx, x + diag, y - diag, x - diag, y + diag, '#ffe599');
+        dot(ctx, x, y, '#ffffff', i === 2 ? 2 : 1);
+      } else {
+        dot(ctx, x, y, '#fff8db', 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    if (finished > 0) {
+      const since = t - finished;
+      const cycle = since < 4.5 ? since : ((since - 4.5) % 11);
+      const isInitial = since < 4.5;
+      if (cycle < 2.2) {
+        const len = isInitial ? 36 : 22;
+        const startX = isInitial ? X + 250 : X + 185;
+        const startY = isInitial ? Y + 18 : Y + 32;
+        for (let i = 0; i < len; i++) {
+          const j = cycle * 1.35 - i * 0.032;
+          if (j > 0 && j < 1.7) {
+            rect(ctx, startX - j * 270, startY + j * 82, i < 5 ? 3 : 2, 1, i < 6 ? '#fffce0' : '#ffd88a88');
+          }
+        }
+      }
+    }
+  }
+
+  function waterLight(c, finale) {
+    for (const [x, y, r, p, w] of ripples) {
+      const q = sin(t * r + p);
+      c.globalAlpha = 0.11 + 0.10 * q;
+      rect(c, x + q * 5, y, w, 1, '#ffecbd');
+    }
+    c.globalAlpha = 1;
+
+    for (let i = 0; i < STARS.length; i++) {
+      if (!lit[i]) continue;
+      const st = STARS[i];
+      const f = clamp(0.25 + (t - when[i]) / 0.8);
+      const sc = st.scale * (1 + lastTelemetry.starEnergies[i] * 0.18);
+      c.globalAlpha = f;
+      pixelGlow(c, st.rx, st.ry, round(24 * sc), round(18 * sc), st.litHalo, 4, 2.0, 0.72);
+      const rows = starWaterRows[i];
+      const halfSpan = round(14 * sc);
+      for (let j = 0; j < rows.length; j++) {
+        const row = rows[j];
+        const env = sin(row.tNorm * PI);
+        const wave = sin(t * row.speed + row.phase);
+        const w = max(1, round((2 + 9.5 * env * sc) * row.widthFactor + wave * 1.4));
+        const ox = round(row.jitter * (2.5 + 3.5 * (1 - env)) + wave * 2.4);
+        const ry = round(st.ry - halfSpan + row.tNorm * (halfSpan * 2));
+        c.globalAlpha = f * (0.35 + 0.65 * env);
+        rect(c, st.rx + ox - w / 2, ry, w, 1, row.bright && env > 0.45 ? '#fff8cc' : '#ffd988d8');
+      }
+      c.globalAlpha = 1;
+    }
+
+    if (finale > 0.02) {
+      pixelGlow(c, 476, 344, 58, 36, '#ffc86e44', 5, 1.9, finale);
+      c.globalAlpha = finale * (0.6 + lastTelemetry.energy * 0.25);
+      for (let j = 0; j < 14; j++) {
+        const y = 304 + j * 4.5;
+        const drift = sin(t * 1.7 + j * 1.37) * 6;
+        const w = 4 + round(6 * sin((j / 14) * PI));
+        rect(c, 476 + drift - w / 2, y, w, 1, j % 2 ? '#ffe9a8' : '#ffd07d99');
+      }
+      c.globalAlpha = 1;
+    }
+
+    // Delicate overlapping multi-ripples anywhere the user touched the lake (never overwrites previous ripples!)
+    lakeRipples = lakeRipples.filter(rp => t - rp.born < 2.45);
+    for (const rp of lakeRipples) {
+      const age = t - rp.born;
+      if (age < 0) continue;
+      const sc = rp.scale;
+      // 3 fine, perspective-foreshortened elliptical rings (moonlit ivory-aqua, never giant neon target circles)
+      for (let j = 0; j < 3; j++) {
+        const a = age - j * 0.24;
+        if (a <= 0 || a > 1.85) continue;
+        const p = a / 1.85;
+        const alpha = pow(1 - p, 1.55) * (j === 0 ? 0.68 : 0.44) * (hd2d ? 0.72 : 1);
+        const rx = (2.5 + 19.5 * pow(p, 0.78)) * sc;
+        const ry = rx * 0.29;
+        const steps = max(24, round(rx * 2.8));
+        c.globalAlpha = alpha;
+        for (let i = 0; i < steps; i++) {
+          // Slightly broken organic pixel shimmer along the ellipse
+          if ((i + j) % 5 === 0) continue;
+          const ang = (i * tau) / steps;
+          const col = sin(ang) > 0.2 ? '#ffe9b8' : '#cfeaf7';
+          dot(c, rp.x + cos(ang) * rx, rp.y + sin(ang) * ry, col, 1);
+        }
+      }
+      // Subtle occasional golden koi arc right at the touch point
+      if (rp.hasFish && age < 0.75) {
+        const u = age / 0.75;
+        const fx = rp.x - 8 * sc + u * 16 * sc;
+        const fy = rp.y - sin(u * PI) * 10 * sc;
+        c.globalAlpha = sin(u * PI) * 0.92;
+        oval(c, fx, fy, max(1.5, 2.5 * sc), max(1, 1.3 * sc), '#ffd87e');
+        dot(c, fx - 2.5 * sc, fy, '#e96e30', 1);
+      }
+    }
+    c.globalAlpha = 1;
+  }
+
+  // Architecturally grounded watchtower rooftop bonfire:
+  // Back: pennant at far-left parapet corner -> Mid: stacked firewood & roaring fire seated INSIDE the roof deck (x=696)
+  // -> Front: solid stone battlements occluding the lower fire base so flames blaze cleanly through & above the merlons!
+  function signal(c) {
+    // 1) Pennant pole planted solidly behind the far-left parapet corner (x≈681, occluded at base by watchParapet!)
+    paste(c, flags[round(1.5 + sin(t * 2) * 1.48)], 673, 199, 23, 24);
+
+    // 2) Firewood hearth seated squarely INSIDE the watchtower roof deck (center x=696, floor y=200)
+    const hx = ANCHORS.fire.x, hy = 200;
+    paste(c, fire ? hearthHot : hearthCold, hx, hy, 18, 12);
+
+    if (fire) {
+      const fx = hx, fy = hy - 5; // Burning timber crest seated inside the crenellations (y = 195)
+      const sinceLit = max(0, t - effects.fire);
+      const ignite = smooth(sinceLit / 0.45);
+      const sway1 = sin(t * 7.4) * 1.6 + sin(t * 13.1) * 0.7;
+      const sway2 = sin(t * 5.8 + 1.7) * 1.7;
+      const flicker = 0.88 + 0.12 * sin(t * 8.5 + sin(t * 3.1));
+
+      // Billowing wolf-smoke ("大漠孤烟直") rising straight out of the tower center then sweeping gracefully up-left
+      const puffCount = 24;
+      for (let i = 0; i < puffCount; i++) {
+        const a = (i / puffCount + t * 0.145) % 1;
+        if (a > sinceLit * 0.28) continue;
+        const rise = 82 * a;
+        const windBend = pow(max(0, a - 0.18), 1.85) * 42;
+        const wobble = sin(a * 9.5 - t * 1.6 + i * 0.7) * (1.2 + a * 3.0);
+        const sx = fx - 1 - windBend + wobble;
+        const sy = fy - 12 - rise;
+        const rx = 2.6 + a * 7.4 + sin(i * 2.1 + t * 2) * 0.8;
+        const ry = 2.0 + a * 3.7;
+        const fade = smooth(a / 0.08) * (1 - smooth((a - 0.62) / 0.38));
+        const warmMix = clamp(1 - a / 0.38);
+
+        c.globalAlpha = fade * 0.56;
+        oval(c, sx - rx * 0.25, sy - ry * 0.35, rx * 0.88, ry * 0.9, a < 0.35 ? '#5c3f5d' : '#403961');
+        c.globalAlpha = fade * 0.64;
+        oval(c, sx, sy, rx, ry * 0.82, a < 0.3 ? '#8c5d6b' : '#73688c');
+        c.globalAlpha = fade * (0.48 + 0.32 * warmMix);
+        oval(c, sx + rx * 0.22, sy + ry * 0.26, rx * 0.68, ry * 0.58, warmMix > 0.35 ? '#f5a566' : '#c6bed6');
+        if (a > 0.66 && i % 2 === 0) {
+          c.globalAlpha = fade * 0.5;
+          dot(c, sx - rx * 0.8, sy - 2, '#a7a0c2', 1);
+          dot(c, sx + rx * 0.5, sy - 3, '#c8c2dc', 1);
+        }
+      }
+      c.globalAlpha = 1;
+
+      // Ambient fire halo behind the battlements
+      pixelGlow(c, fx, fy - 6, 24, 17, '#ff7d26a8', 5, 1.8, flicker * ignite);
+      pixelGlow(c, fx, fy - 4, 11, 11, '#ffd452d6', 4, 1.6, flicker * ignite);
+
+      // Multi-layered roaring bonfire leaping up from behind the stone merlons
+      const hMain = round((15.5 + sin(t * 9.2) * 2.2 + cos(t * 15.3) * 1.1) * ignite);
+      const hLeft = round((11.0 + sin(t * 10.6 + 2.1) * 1.8) * ignite);
+      const hRight = round((10.0 + sin(t * 8.4 + 4.0) * 1.6) * ignite);
+
+      poly(c, [
+        fx - 7, fy + 2, fx - 8, fy - 3, fx - 5 + sway2 * 0.5, fy - hLeft,
+        fx - 2, fy - 7, fx - 1 + sway1, fy - hMain,
+        fx + 2, fy - 7, fx + 5 + sway2 * 0.4, fy - hRight,
+        fx + 7, fy - 2, fx + 6, fy + 2
+      ], '#c93322');
+      poly(c, [
+        fx - 5, fy + 2, fx - 6, fy - 2, fx - 4 + sway2 * 0.4, fy - max(3, hLeft - 2),
+        fx - 1, fy - 6, fx - 1 + sway1 * 0.85, fy - max(4, hMain - 2),
+        fx + 2, fy - 5, fx + 4 + sway2 * 0.3, fy - max(3, hRight - 2),
+        fx + 5, fy + 2
+      ], '#ff771c');
+      poly(c, [
+        fx - 4, fy + 2, fx - 3 + sway2 * 0.25, fy - max(2, hLeft - 5),
+        fx - 1 + sway1 * 0.55, fy - max(3, hMain - 6),
+        fx + 3 + sway2 * 0.2, fy - max(2, hRight - 5),
+        fx + 4, fy + 2
+      ], '#ffc942');
+      oval(c, fx, fy - 2, 3.5, 2.4, '#fff7bd');
+      dot(c, fx + round(sway1 * 0.3), fy - 6, '#fffbe0', 1);
+
+      const tipPhase = (t * 2.4) % 1;
+      if (tipPhase < 0.72) {
+        const tx = fx - 2 + sway1 - tipPhase * 4.5;
+        const ty = fy - hMain - tipPhase * 6.5;
+        dot(c, tx, ty, tipPhase < 0.35 ? '#ffbe3d' : '#ff681f', tipPhase < 0.3 ? 2 : 1);
+      }
+
+      // Spiraling embers rising into the desert wind
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12 + t * 0.34) % 1;
+        if (a > sinceLit * 0.7) continue;
+        const ex = fx + sin(a * 12 + i * 2.3) * (2.5 + a * 4) - a * a * 22;
+        const ey = fy - 5 - a * 48;
+        c.globalAlpha = (1 - a) * 0.95;
+        dot(c, ex, ey, a < 0.35 ? '#fff3a8' : a < 0.7 ? '#ff9836' : '#d64628', 1);
+      }
+      c.globalAlpha = 1;
+    }
+
+    // 3) FRONT LAYER: Solid stone crenellations & parapet cornice physically occlude the lower fire base!
+    paste(c, fire ? parapetHot : parapetCold, 698, 253, 53, 62);
+
+    // Subtle warm firelight spill over the upper wall facade when burning
+    if (fire) {
+      const sinceLit = max(0, t - effects.fire);
+      const ignite = smooth(sinceLit / 0.45);
+      const flicker = 0.88 + 0.12 * sin(t * 8.5 + sin(t * 3.1));
+      pixelGlow(c, hx, 203, 25, 11, '#ff923c54', 4, 1.8, flicker * ignite);
+      pixelGlow(c, hx, 217, 18, 15, '#eb762c28', 3, 1.7, flicker * ignite);
+    }
+  }
+
+  function company(c) {
+    const age = t - effects.horse;
+    const nod = age >= 0 ? round(5 * clamp(sin(clamp(age / 2.4) * PI) * 1.45)) : 0;
+    const rest = round(1 + sin(t * 1.7));
+    const wind = round(1 + sin(t * 1.22));
+    const wk = ANCHORS.walker, hs = ANCHORS.horse;
+
+    const flicker = 0.92 + 0.08 * sin(t * 6.5);
+    pixelGlow(c, wk.lanternX + 4, wk.y - 1, 32, 8, '#ffae4d70', 4, 1.8, flicker);
+    path(c, [wk.lanternX - 1, wk.lanternY - 4, wk.lanternX + 6, wk.lanternY - 9, hs.baseX - 22 - round(nod * 0.45), hs.baseY - 44 + nod], '#6c3c4c');
+
+    for (const [sx, sw] of [[wk.x, 9], [hs.baseX, 12]]) {
+      for (let j = 0; j < 18; j++) {
+        rect(c, sx - sw - j * 0.85, wk.y + j, 2 * sw - j * 0.4, 1, `rgba(48,26,56,${(0.64 - j * 0.033).toFixed(3)})`);
+      }
+      oval(c, sx, wk.y, sw + 1, 2, '#4a2944c4');
+    }
+
+    paste(c, horses[nod][wind], hs.baseX, hs.baseY, hs.w, hs.h);
+    paste(c, walkers[rest], wk.x, wk.y, wk.w, wk.h);
+
+    pixelGlow(c, wk.lanternX, wk.lanternY, 21, 19, '#ff9d3572', 5, 1.9, flicker);
+    pixelGlow(c, wk.lanternX, wk.lanternY, 9, 9, '#ffe27ca8', 4, 1.7, flicker);
+    dot(c, wk.lanternX, wk.lanternY, '#fffce8', 1);
+  }
+
+  function boughs(c) {
+    const u = t - effects.tree;
+    const dx = u >= 0 && u < 2 ? round(3 * sin(u * 12) * Math.exp(-u * 1.8)) : 0;
+    oval(c, ANCHORS.tree.baseX - 12, ANCHORS.tree.baseY - 2, 42, 5, '#422541a0');
+    paste(c, oldTree, ANCHORS.tree.baseX + dx, ANCHORS.tree.baseY, 196, 176);
+    for (const f of leafFall) {
+      const a = (t - f.start) / f.d;
+      if (a < 0 || a > 1) continue;
+      const x = f.x + 36 * a + sin(a * 11 + f.p) * 13;
+      const y = f.y * (1 - a) + 366 * a;
+      rect(c, x, y, 3, 2, f.col);
+      dot(c, x + 2, y - 1, '#ffdc56');
+    }
+  }
+
+  // Pixel-exact open water silhouette mask used by BOTH full-lake click hit testing and WebGL2 water refraction
+  function renderWaterMask() {
+    if (waterMask.canvas.width !== W || waterMask.canvas.height !== H) {
+      waterMask.canvas.width = W;
+      waterMask.canvas.height = H;
+      waterMask.imageSmoothingEnabled = false;
+    }
+    waterMask.resetTransform();
+    waterMask.clearRect(0, 0, W, H);
+    if (opening <= 0.05) return;
+    waterMask.save();
+    clipContours(waterMask);
+    waterMask.globalCompositeOperation = 'source-over';
+    onCardCtx(waterMask, 0.04, 408, g => g.drawImage(lakeSolid.canvas, 0, 0));
+    waterMask.globalCompositeOperation = 'destination-out';
+    // Punch out far shore, watchtower headland, mid/near/front banks & trail so ONLY open water remains!
+    onCardCtx(waterMask, -0.36, 289, g => g.drawImage(far.canvas, 0, 0));
+    onCardCtx(waterMask, -0.21, 312, g => g.drawImage(watchBank.canvas, 0, 0));
+    onCardCtx(waterMask, 0.10, 341, g => g.drawImage(mid.canvas, 0, 0));
+    onCardCtx(waterMask, 0.46, 399, g => g.drawImage(near.canvas, 0, 0));
+    onCardCtx(waterMask, 0.83, 408, g => g.drawImage(front.canvas, 0, 0));
+    onCardCtx(waterMask, 0.46, 408, g => g.drawImage(pathArt.canvas, 0, 0));
+    waterMask.restore();
+    waterMask.globalCompositeOperation = 'source-over';
+    waterMaskDirty = false;
+  }
+
+  function isOnLakeScreen(cx, cy) {
+    if (opening < 0.85) return false;
+    if (waterMaskDirty) renderWaterMask();
+    const px = clamp(round(cx), 0, W - 1), py = clamp(round(cy), 0, H - 1);
+    return waterMask.getImageData(px, py, 1, 1).data[3] > 35;
+  }
+
+  function spawnLakeRipple(wx, wy) {
+    const rx = clamp(wx, 280, 690);
+    const ry = clamp(wy, 290, 405);
+    const scale = lerp(0.46, 1.0, clamp((ry - 290) / 110));
+    const hasFish = (t - lastFishTime) > 3.2 && Math.random() < 0.42;
+    if (hasFish) lastFishTime = t;
+    lakeRipples.push({ x: rx, y: ry, born: t, scale, hasFish });
+    if (lakeRipples.length > 8) lakeRipples.shift();
+    effects.lake = t;
+    audio.playInteraction('lake', (rx - 476) / 145);
+  }
+
+  function draw() {
+    const g = introGeom();
+    const introOpen = clamp((introTime - SPROUT_START) / (INTRO_END - SPROUT_START));
+    const studyHide = 1 - smooth(studyFold / 0.46);
+    opening = introOpen * studyHide;
+    main.classList.toggle('intro-mode', introTime < SPROUT_START + 0.25);
+    main.classList.toggle('study-2d', studyFold > 0.25);
+
+    const activeParallax = smooth((g.lay - 0.65) / 0.35) * (1 - smooth(studyFold / 0.35));
+    pan = (yaw / 15) * activeParallax;
+    pitch = (tilt / 5) * activeParallax;
+    stretch = 1 - 0.015 * pan * pan;
+    slant = pan * 0.024;
+    const finale = finished > 0 ? smooth((t - finished) / 1.5) * studyHide : 0;
+    const litRatio = lit.filter(Boolean).length / STARS.length;
+
+    audio.setParallax(pan);
+
+    ctx.resetTransform();
+    rect(ctx, 0, 0, W, H, '#0b1126');
+    night(ctx, finale);
+    frame(finale, g);
+
+    if (opening > 0.002) {
+      ctx.save();
+      clipContours(ctx);
+      for (let i = 0; i < 4; i++) hinge(ridges[i], -0.97 + i * 0.145, 277);
+      onCard(-0.6, 260, c => {
+        pixelGlow(c, 466, 224, 108, 50, '#ff9c5446', 5, 1.9);
+        if (finale > 0.02) pixelGlow(c, 466, 218, 92, 46, '#ffd68238', 4, 1.8, finale);
+        for (let i = 0; i < 4; i++) {
+          const u = 478 + 70 * sin(t * 0.042) - i * 10;
+          const b = 180 + abs(i - 1) * 4 + 3 * sin(t * 0.6 + i * 0.4);
+          const dy = round(2 * cos(t * 3.2 + i * 0.8));
+          path(c, [u - 3, b - dy, u, b, u + 3, b - dy], '#5a3d5a');
+        }
+      });
+      hinge(lake, 0.04, 408, c => waterLight(c, finale));
+      // Paint farBank AFTER lake so its organic feathered shoreline sits seamlessly OVER lake's 18px upward horizon bleed!
+      hinge(far, -0.36, 289);
+      // Soft atmospheric Kunlun horizon mist band bridging mountains, far shore & upper lake at every tilt angle
+      onCard(-0.18, 286, c => {
+        pixelGlow(c, 470, 287, 250, 14, '#e59a722e', 4, 1.7);
+      });
+      hinge(watchBank, -0.21, 312, signal);
+      hinge(mid, 0.10, 341);
+      hinge(near, 0.46, 399);
+      hinge(front, 0.83, 408);
+      hinge(pathArt, 0.46, 408);
+
+      onCard(0.72, 400, c => {
+        for (const [fx, fy] of [[282, 388], [386, 392], [588, 386]]) {
+          for (let j = 0; j < 4; j++) {
+            const b = cos(t * 1.25 + j * 4.7 + fx);
+            if (b > -0.15) {
+              const px = fx + 19 * sin(fx + j * 73 + t * 0.41);
+              const py = fy - 10 - 9 * sin(j * 50 + t * 0.78 + fy);
+              pixelGlow(c, px, py, 4, 4, '#ffbe5966', 3, 1.8);
+              dot(c, px, py, '#ffe17a', b > 0.85 ? 2 : 1);
+            }
+          }
+        }
+      });
+      ctx.restore();
+    }
+
+    edges(g);
+
+    if (opening > 0.002) {
+      onCard(0.46, 374, c => {
+        boughs(c);
+        company(c);
+      });
+      sproutDust();
+    }
+
+    stars(finale, g);
+
+    waterMaskDirty = true;
+    // Run WebGL2 HD-2D Normal-Mapping + Real-Time Multi-Ripple Lake Refraction + Volumetric God-Rays + Pixel Bloom
+    if (hd2d) {
+      renderWaterMask();
+      const [pxPass, pyPass] = point(466, 222, -0.6);
+      const [pxLan, pyLan] = point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
+      const [pxFire, pyFire] = point(ANCHORS.fire.x, ANCHORS.fire.y, -0.21);
+      const fireAmt = fire ? smooth((t - effects.fire) / 0.45) * smooth((opening - 0.3) / 0.5) : 0;
+      const brocadeMix = 1 - smooth((g.lay - 0.12) / 0.78);
+      const gpuRipples = lakeRipples.slice(-6).map(rp => {
+        const [rx, ry] = point(rp.x, rp.y, 0.04);
+        return [rx / W, ry / H, t - rp.born, rp.scale];
+      });
+      hd2d.render(view, waterMask.canvas, {
+        time: t,
+        audioEnergy: lastTelemetry.energy,
+        litRatio,
+        finale,
+        brocadeMix,
+        brocadeRect: [(X + stageShiftX - g.curTopW) / W, (Y + g.curBackY) / H, (X + stageShiftX + g.curTopW) / W, (Y + g.curFrontY) / H],
+        unroll: g.unroll,
+        passPos: [pxPass / W, pyPass / H],
+        lanternPos: [pxLan / W, pyLan / H],
+        lanternAmt: smooth((opening - 0.55) / 0.45),
+        firePos: [pxFire / W, pyFire / H],
+        fireAmt,
+        ripples: gpuRipples,
+        panTilt: [pan, pitch]
+      });
+    }
+
+    updatePins();
+    // Exact CSS pixel rect of the inner 552x336 brocade weave for 2D Study Desk motif spotlighting!
+    const brocadeBox = {
+      left: (X + stageShiftX - g.curTopW + 24) * kx,
+      top: (Y + g.curBackY + 36) * ky,
+      width: max(1, (g.curTopW * 2 - 48) * kx),
+      height: max(1, (g.curFrontY - g.curBackY - 72) * ky)
+    };
+    infoVis.update(point, kx, ky, main.clientWidth, main.clientHeight, lit, lastTelemetry, brocadeBox, studyFold);
+  }
+
+  let toastTimer = null;
+  function toast(s) {
+    $('toast').textContent = s;
+    $('toast').classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').classList.remove('on'), 2300);
+  }
+
+  function label(id, s, active) {
+    const el = $(id);
+    el.title = s;
+    el.setAttribute('aria-label', s);
+    if (active !== undefined) el.setAttribute('aria-pressed', String(active));
+  }
+
+  $('sound').onclick = () => {
+    const next = !audio.enabled;
+    const ok = audio.setEnabled(next);
+    $('sound').classList.remove('cta');
+    if (next && !ok) {
+      toast('当前浏览器暂不支持声音');
+      return;
+    }
+    $('mute').style.display = audio.enabled ? 'none' : '';
+    label('sound', audio.enabled ? '关闭声景与五音' : '开启声景与五音', audio.enabled);
+    if (audio.enabled) {
+      audio.syncStarPads(lit);
+      audio.setFire(fire);
+      audio.playStar(2, 0.8);
+      toast('已开启西域夜风与五音声景');
+    }
+  };
+
+  $('hint').onclick = () => {
+    const active = $('targets').classList.toggle('show');
+    label('hint', active ? '收起互动提示' : '显示互动提示', active);
+    if (active) toast('轻触星辰，也可探访四处微光');
+  };
+
+  $('full').onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      toast('当前浏览器暂不支持全屏');
+    }
+  };
+  document.onfullscreenchange = () => label('full', document.fullscreenElement ? '退出全屏' : '全屏');
+
+  function center() {
+    hold = null;
+    aimX = aimY = 0;
+  }
+  $('reset').onclick = center;
+
+  function progress() {
+    const count = lit.filter(Boolean).length;
+    document.querySelectorAll('#beads i').forEach((e, i) => e.classList.toggle('lit', lit[i]));
+    $('status').textContent = count === 5 ? '五星齐明，星河入锦' : count ? `已点亮 ${count} / 5 颗星` : '轻触星辰，点亮五星';
+    $('again').hidden = !count;
+  }
+
+  function skipIntro() {
+    introTime = INTRO_END;
+    opening = 1;
+    main.classList.remove('intro-mode');
+  }
+
+  function activate(id) {
+    skipIntro();
+    if (id.startsWith('star')) {
+      const i = +id.slice(-1);
+      audio.playStar(i);
+      if (lit[i]) return;
+      lit[i] = true;
+      when[i] = t;
+      pins[i].b.setAttribute('aria-pressed', 'true');
+      audio.syncStarPads(lit);
+      progress();
+      if (lit.every(Boolean)) {
+        finished = t;
+        audio.playFinale(() => lit.every(Boolean));
+        if (workshop) workshop.markCollected(1);
+      }
+    } else {
+      effects[id] = t;
+      if (id === 'tree') {
+        const lr = createRng(round(t * 1000) + 17);
+        leafFall = Array.from({ length: 34 }, () => ({
+          start: t + lr.rand() * 0.9,
+          d: lr.R(2, 3.8),
+          x: lr.R(128, 244),
+          y: lr.R(218, 280),
+          p: lr.R(0, 7),
+          col: lr.pick(['#ffc854', '#f58021', '#c9511e'])
+        }));
+        audio.playInteraction('tree');
+      }
+      if (id === 'fire') {
+        fire = !fire;
+        $('fire').setAttribute('aria-pressed', String(fire));
+        audio.setFire(fire);
+        audio.playInteraction(fire ? 'fireOn' : 'fireOff');
+      }
+      if (id === 'horse') audio.playInteraction('horse');
+      if (id === 'lake') {
+        const jx = (Math.random() - 0.5) * 34;
+        const jy = (Math.random() - 0.5) * 20;
+        spawnLakeRipple(ANCHORS.lake.x + jx, ANCHORS.lake.y + jy);
+      }
+    }
+  }
+
+  // Initialize "收景读纹 · 研习案" Study Desk (观锦 / 析纹 / 识色 / 寻意)
+  const infoVis = createInfoVis({
+    overlayEl: $('vis-overlay'),
+    drawerEl: $('vis-drawer'),
+    waveLeft: $('wave-l'),
+    waveRight: $('wave-r'),
+    getRenderMode: () => (hd2d ? hd2d.backend : 'Canvas 2D'),
+    onReturnScene: () => {
+      toast('复展山河');
+    },
+    onTabChange: tabId => {
+      // Per project design: first time reaching 「寻意」 automatically records Volume 1 into 《锦谱》
+      if (tabId === 'yi' && workshop) workshop.markCollected(1);
+    },
+    onSelectStar: idx => {
+      if (!audio.enabled) {
+        audio.setEnabled(true);
+        $('mute').style.display = 'none';
+        label('sound', '关闭声景与五音', true);
+      }
+      activate('star' + idx);
+    }
+  });
+
+  // Initialize Pre-Scroll Red-Thread Prologue & Shu Brocade Workshop Hub
+  let workshop = null;
+  function openVolume1() {
+    inWorkshop = false;
+    if (workshop) workshop.hide();
+    if (infoVis.active) infoVis.setActive(false);
+    studyFold = 0;
+    stageShiftX = 0;
+    introTime = 0;
+    opening = 0;
+    center();
+    untip();
+    audio.tryUnlock();
+    audio.syncStarPads(lit);
+    audio.setFire(fire);
+    then = performance.now();
+    draw();
+  }
+
+  function openWorkshop(withPrologue = false) {
+    inWorkshop = true;
+    if (infoVis.active) infoVis.setActive(false);
+    untip();
+    center();
+    if (workshop) workshop.show(withPrologue);
+  }
+
+  if (typeof createWorkshop === 'function' && $('workshop')) {
+    workshop = createWorkshop({
+      rootEl: $('workshop'),
+      canvasEl: $('ws-canvas'),
+      audio,
+      onEnterVolume1: openVolume1
+    });
+    if (inWorkshop) workshop.show(true);
+    else workshop.hide();
+  } else {
+    inWorkshop = false;
+  }
+
+  if ($('back-ws')) {
+    $('back-ws').onclick = () => {
+      audio.playInteraction('shuttle');
+      openWorkshop(false);
+    };
+  }
+
+  infoVis.onToggle(active => {
+    label('decode', active ? '收起研习案，复展山河' : '收景研习（观锦·析纹·识色·寻意）', active);
+  });
+
+  $('decode').onclick = () => {
+    skipIntro();
+    const next = !infoVis.active;
+    infoVis.setActive(next);
+    if (next) toast('收景读纹：可切换观锦、析纹、识色、寻意');
+  };
+
+  $('again').onclick = () => {
+    audio.reset();
+    center();
+    untip();
+    if (infoVis.active) infoVis.setActive(false);
+    leafFall = [];
+    lakeRipples = [];
+    fire = false;
+    $('fire').setAttribute('aria-pressed', 'false');
+    for (const k in effects) effects[k] = -99;
+    // Always replay the full 2D brocade -> 3D tilt -> sprout opening sequence!
+    introTime = 0;
+    opening = 0;
+    lit.fill(false);
+    when.fill(-100);
+    finished = -99;
+    pins.slice(0, 5).forEach(p => p.b.setAttribute('aria-pressed', 'false'));
+    progress();
+  };
+
+  function tip(p) {
+    if (introTime < SPROUT_START + 0.25) return;
+    hover = p.id;
+    const b = $('bubble');
+    b.textContent = p.title;
+    b.style.left = p.b.style.left;
+    b.style.top = (parseFloat(p.b.style.top) - p.b.offsetHeight / 2 - 4) + 'px';
+    b.hidden = false;
+  }
+  function untip() {
+    hover = '';
+    $('bubble').hidden = true;
+  }
+
+  function pin(id, title, loc, size, toggleable = false) {
+    const b = document.createElement('button');
+    const p = { id, title, loc, b, size };
+    b.className = 'target ' + (id.startsWith('star') ? 'star' : 'secret');
+    b.id = id;
+    b.setAttribute('aria-label', title);
+    if (toggleable) b.setAttribute('aria-pressed', 'false');
+    $('targets').append(b);
+    b.onpointerenter = e => { if (e.pointerType === 'mouse' && !hold) tip(p); };
+    b.onpointerleave = untip;
+    b.onfocus = () => { if (b.matches(':focus-visible')) tip(p); };
+    b.onblur = untip;
+    b.onclick = e => { if (!e.detail) activate(id); };
+    pins.push(p);
+  }
+
+  STARS.forEach((st, i) => pin('star' + i, st.label, [st.x, st.y, st.d], round(38 * max(1, st.scale * 0.92)), true));
+  pin('tree', ANCHORS.tree.title, [ANCHORS.tree.x, ANCHORS.tree.y, ANCHORS.tree.d], ANCHORS.tree.size);
+  pin('horse', ANCHORS.horse.title, [ANCHORS.horse.x, ANCHORS.horse.y, ANCHORS.horse.d], ANCHORS.horse.size);
+  pin('fire', ANCHORS.fire.title, [ANCHORS.fire.x, ANCHORS.fire.y, ANCHORS.fire.d], ANCHORS.fire.size, true);
+  pin('lake', ANCHORS.lake.title, [ANCHORS.lake.x, ANCHORS.lake.y, ANCHORS.lake.d], ANCHORS.lake.size);
+
+  function updatePins() {
+    for (const p of pins) {
+      const [x, y] = point(...p.loc), s = p.b.style;
+      s.left = round(x * kx) + 'px';
+      s.top = round(y * ky) + 'px';
+      const size = max(p.id.startsWith('star') ? 34 : 36, round(p.size * kx));
+      s.width = s.height = size + 'px';
+      if (hover === p.id) tip(p);
+    }
+  }
+
+  // Transparently unlock Web Audio on the very first user gesture if Chrome paused autoplay on cold load
+  function unlockAudioOnGesture() {
+    if (!audio.enabled) return;
+    const wasRunning = audio.running;
+    audio.tryUnlock();
+    if (!wasRunning) {
+      audio.syncStarPads(lit);
+      audio.setFire(fire);
+    }
+  }
+  window.addEventListener('pointerdown', unlockAudioOnGesture, { capture: true, passive: true });
+  window.addEventListener('keydown', unlockAudioOnGesture, { capture: true, passive: true });
+
+  function start(e) {
+    if (e.button !== 0 || !e.isPrimary || hold) return;
+    if (e.target.closest('#vis-drawer')) return;
+    if (studyFold > 0.1) return;
+    // Clicking during the 2D brocade showcase smoothly triggers the 2D -> 3D fold & sprout transition (never teleports past it!)
+    if (introTime < HOLD_END) {
+      introTime = HOLD_END;
+      return;
+    }
+    if (introTime < INTRO_END) {
+      skipIntro();
+      return;
+    }
+    hold = { x: e.clientX, y: e.clientY, a: yaw, b: tilt, button: e.target.closest('.target'), moved: false, id: e.pointerId };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function drag(e) {
+    if (hold && e.pointerId === hold.id) {
+      const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
+      if (hypot(dx, dy) > 5) hold.moved = true;
+      if (hold.moved) {
+        untip();
+        aimX = clamp(hold.a - dx / (kx * 13), -15, 15);
+        aimY = clamp(hold.b + dy / (ky * 17), -5, 5);
+      }
+    } else if (!quiet && !hold && introTime >= INTRO_END && e.pointerType === 'mouse' && !e.target.closest('button') && !e.target.closest('#vis-drawer')) {
+      aimX = 4 * (e.clientX / innerWidth - 0.5);
+      aimY = 2 * (e.clientY / innerHeight - 0.5);
+    }
+  }
+  function end(e) {
+    if (!hold || e.pointerId !== hold.id) return;
+    if (!hold.moved) {
+      const rectBox = main.getBoundingClientRect();
+      const cx = (e.clientX - rectBox.left) / kx;
+      const cy = (e.clientY - rectBox.top) / ky;
+      if (hold.button) {
+        if (hold.button.id === 'lake') {
+          const [wx, wy] = screenToCard(cx, cy, 0.04);
+          spawnLakeRipple(wx, wy);
+        } else {
+          activate(hold.button.id);
+        }
+      } else if (isOnLakeScreen(cx, cy)) {
+        // Click ANYWHERE on the open lake water to create overlapping delicate ripples right under your cursor!
+        const [wx, wy] = screenToCard(cx, cy, 0.04);
+        spawnLakeRipple(wx, wy);
+      }
+    }
+    center();
+  }
+
+  for (const node of [view, $('targets')]) {
+    node.addEventListener('pointerdown', start);
+    node.addEventListener('pointerup', end);
+    node.addEventListener('pointercancel', center);
+  }
+  main.addEventListener('pointermove', drag);
+  main.onpointerleave = () => { if (!hold) center(); };
+  window.onblur = center;
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if (infoVis.active) infoVis.setActive(false);
+      center();
+      untip();
+    }
+  });
+
+  function buildPortraitSky() {
+    if (H <= 860) {
+      portrait = null;
+      portraitKey = '';
+      return;
+    }
+    const nextKey = `${W}x${H}`;
+    if (portraitKey === nextKey && portrait) return;
+    portraitKey = nextKey;
+    const pr = createRng(805);
+    portrait = sheet(W, H);
+    const skyTop = Y - 145, skyBottom = Y + 450;
+    for (let i = 0; i < 1200; i++) {
+      const x = pr.I(0, W), y = pr.I(0, H);
+      if (y > skyTop && y < skyBottom) continue;
+      if (y < H * 0.08 && (x < 260 || x > W - 210)) continue;
+      if (y > H * 0.84) continue;
+      const col = pr.pick(['#b6b8f548', '#b8deff72', '#a3b2f034', '#f2c47c3e']);
+      if (i % 75 === 0) gleam(portrait, x, y, 1, '#ffe6a878');
+      else dot(portrait, x, y, col, 1);
+    }
+  }
+
+  function resize(immediate = false) {
+    const vw = max(1, main.clientWidth), vh = max(1, main.clientHeight);
+    const scale = min(vw / 960, vh / 540);
+    W = max(960, round(vw / scale / 2) * 2);
+    H = round(vh / scale / 2) * 2;
+    X = W / 2;
+    Y = H / 2 - 270;
+    kx = vw / W;
+    ky = vh / H;
+    view.width = W;
+    view.height = H;
+    ctx.imageSmoothingEnabled = false;
+    if (immediate) {
+      buildPortraitSky();
+    } else {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { buildPortraitSky(); draw(); }, 120);
+    }
+    draw();
+  }
+
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (document.hidden || inWorkshop) {
+      then = now;
+      return;
+    }
+    const elapsed = now - then;
+    if (elapsed < 12) return;
+    const dt = min(0.05, elapsed * 0.001);
+    then = now;
+    t += dt;
+    if (introTime < INTRO_END) {
+      introTime = min(INTRO_END, introTime + dt);
+    }
+    // Symmetric study-fold animation (3D landscape folds flat -> 2D artifact stands upright on left!)
+    const studyTarget = (infoVis.active && infoVis.studyMode === 'artifact') ? 1 : 0;
+    const foldStep = dt / 1.1;
+    if (studyFold < studyTarget) studyFold = min(studyTarget, studyFold + foldStep);
+    else if (studyFold > studyTarget) studyFold = max(studyTarget, studyFold - foldStep);
+
+    // Smooth horizontal framing shift when Study Desk drawer is open on desktop (>= 820px)
+    const drawerOpen = infoVis.active && main.clientWidth >= 820 && infoVis.studyMode === 'artifact';
+    const targetShiftX = drawerOpen ? -(362 * 0.5 / kx) : 0;
+    stageShiftX += (targetShiftX - stageShiftX) * (1 - Math.exp(-dt * 7.5));
+    if (abs(stageShiftX - targetShiftX) < 0.25) stageShiftX = targetShiftX;
+
+    const f = 1 - Math.exp(-dt * (hold ? 15 : 6));
+    yaw += (aimX - yaw) * f;
+    tilt += (aimY - tilt) * f;
+    if (abs(yaw - aimX) < 0.015) yaw = aimX;
+    if (abs(tilt - aimY) < 0.015) tilt = aimY;
+    lastTelemetry = audio.getTelemetry(dt);
+    draw();
+  }
+
+  $('save').onclick = () => {
+    const prevIntro = introTime, prevFold = studyFold, prevShift = stageShiftX, a = yaw, b = tilt, prevHover = hover;
+    introTime = INTRO_END;
+    studyFold = 0;
+    stageShiftX = 0;
+    hover = '';
+    yaw = tilt = 0;
+    draw();
+    const captureSrc = hd2d ? glCanvas : view;
+    const c = sheet(1920, 1080);
+    c.drawImage(captureSrc, X - 480, H / 2 - 270, 960, 540, 0, 0, 1920, 1080);
+    c.shadowColor = '#070b1c';
+    c.shadowBlur = 10;
+    c.fillStyle = '#ffdfad';
+    c.font = '46px "STKaiti","KaiTi","Songti SC","SimSun",serif';
+    c.fillText('卷一  ·  星汉长明', 115, 118);
+    c.font = '26px "Songti SC","SimSun","STKaiti",serif';
+    c.fillText('“五星出东方利中国”锦', 108, 169);
+    c.textAlign = 'center';
+    c.font = '28px "STKaiti","KaiTi","Songti SC","SimSun",serif';
+    c.fillText('湖心收星火，万里照归途。', 960, 1013);
+    c.textAlign = 'right';
+    c.font = '32px "STKaiti","KaiTi","Songti SC","SimSun",serif';
+    c.fillText('纹 生', 1802, 1013);
+
+    introTime = prevIntro;
+    studyFold = prevFold;
+    stageShiftX = prevShift;
+    hover = prevHover;
+    yaw = a;
+    tilt = b;
+    draw();
+
+    const triggerDownload = (href, revoke) => {
+      const link = document.createElement('a');
+      link.download = '纹生·星汉长明.png';
+      link.href = href;
+      link.click();
+      if (revoke) setTimeout(() => URL.revokeObjectURL(href), 1500);
+      toast('已生成画卷');
+    };
+    if (c.canvas.toBlob) {
+      c.canvas.toBlob(blob => {
+        if (blob) triggerDownload(URL.createObjectURL(blob), true);
+        else triggerDownload(c.canvas.toDataURL('image/png'), false);
+      }, 'image/png');
+    } else {
+      triggerDownload(c.canvas.toDataURL('image/png'), false);
+    }
+  };
+
+  window.__WENSHENG__ = {
+    skipIntro,
+    openVolume(n = 1) { if (n === 1) openVolume1(); },
+    openWorkshop,
+    seekIntro(sec) {
+      inWorkshop = false;
+      if (workshop) workshop.hide();
+      introTime = clamp(sec, 0, INTRO_END);
+      draw();
+    },
+    get state() {
+      return {
+        ctx, view, glCanvas, main, X, Y, W, H, inWorkshop,
+        workshopMode: workshop ? workshop.mode : 'hidden',
+        collectedCount: workshop ? workshop.collectedCount : 0,
+        introTime, INTRO_END, opening, studyFold,
+        enabled: audio.enabled, renderMode: hd2d ? hd2d.backend : 'Canvas 2D',
+        yaw, tilt, lit: [...lit], fire, effects: { ...effects }, pins,
+        infoVisActive: infoVis.active,
+        atEdge, border, ridges, far, lake, watchBank, mid, near, front, pathArt,
+        boughs, company, signal
+      };
+    }
+  };
+
+  window.addEventListener('resize', () => resize(false));
+  resize(true);
+  requestAnimationFrame(loop);
+})();

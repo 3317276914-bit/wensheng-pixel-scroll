@@ -1,179 +1,316 @@
 'use strict';
-// Flat cut-paper scenery. All painted heights below are image rows, never surface coordinates.
-const smooth=u=>clamp(u)**2*(3-2*clamp(u));
-const card=()=>sheet(960,540);
-function paste(c,src,x,y,w,h){c.drawImage(src.canvas,round(x-w/2),round(y-h),round(w),round(h))}
-function palette(c,colors,opacity){
- c.save();c.globalCompositeOperation='source-atop';c.globalAlpha=opacity;rect(c,0,0,c.canvas.width,c.canvas.height,ramp(c,0,c.canvas.height,colors));c.restore();return c
+// Layered cut-paper scenery crafted for clear focal hierarchy:
+// Asymmetric Kunlun hero peak -> glowing eastern pass -> sapphire-framed starry lake -> shadowed foreground banks.
+const smooth = u => clamp(u) ** 2 * (3 - 2 * clamp(u));
+const card = () => sheet(960, 540);
+function paste(c, src, x, y, w, h) {
+  c.drawImage(src.canvas, round(x - w / 2), round(y - h), round(w), round(h));
 }
-function autumn(seed,flip){
- let a=euphrates(seed,flip);
- let im=a.getImageData(0,0,284,256),p=im.data;
- for(let j=0;j<p.length;j+=4){
- let u=(j/4)%284, y=floor(j/1136),x=flip?284-u:u;
- let k=clamp((p[j+1]-53)/220+.14*sin(y*.128+x*.05)+.74*(x/284-.62));
- p[j]=min(255,p[j]*(.78+.32*k));p[j+1]=p[j+1]*(.59+.37*k);p[j+2]=p[j+2]*.72+19;
- }
- a.putImageData(im,0,0);return a
-}
-const oldTree=autumn(164,false),sister=autumn(249,true),grove=palette(autumn(704,true),['#a56874','#4f395d'],.38);
-function range(n){
- const lines=[
- [152,267,202,221,238,193,268,177,295,194,342,155,354,141,371,158,381,153,408,179,426,171,453,195,470,184,496,195,521,172,537,178,563,150,585,136,599,117,619,140,628,135,654,169,667,176,691,156,722,194,739,191,761,222,809,267],
- [150,268,201,219,247,212,283,178,317,200,338,186,374,206,390,192,411,202,446,219,464,224,491,213,507,190,526,196,551,172,579,194,591,178,620,185,646,166,674,185,705,204,734,202,773,231,813,269],
- [140,274,225,229,262,220,298,198,312,206,338,202,365,220,399,216,426,232,459,249,492,235,534,219,556,224,573,210,601,217,626,209,665,219,700,200,756,233,827,275],
- [129,278,207,240,250,243,271,238,318,226,338,231,370,231,405,241,431,255,491,265,520,256,554,247,589,234,609,236,628,229,690,239,729,229,810,263,838,280]];
- const cols=[
- ['#696084','#84708b','#a67183','#d78377','#ffb783','#ffdb9e'],
- ['#514d77','#665579','#87617d','#aa6674','#e3826b','#ffae7e'],
- ['#47416b','#50456e','#664867','#85526f','#af6267','#e59171'],
- ['#342f55','#403659','#504061','#61405c','#8e4f63','#bd7360']
- ][n];
- let cc=card(),a=lines[n];key=90+n;
- for(let x=a[0];x<a.at(-2);x++){
- let wiggle=3.1*sin(x*.132+n)+1.4*sin(x*.38)+.7*sin(x*.56)+R(-1.55,1.55);
- let y=round(curve(a,x)+wiggle*(1-.15*n));
- if(n>1)y-=I(0,3);
- const side=x<475?-1:1;
- for(let j=0;j<282-y;j++){
- let u=x+side*(j*.52+1.25*sin(j*.18)+sin(j*.46)+.4*sin(x*.7));
- const slope=side*(curve(a,u-7)-curve(a,u+7))/14;
- const groove=sin(u*.15+n)*.34+sin(u*.52)*.2+sin(u*1.1)*.16+R(-.12,.12);
- let light=slope+groove+.13*sin(x*.22);
- let v=light<-.58?0:light<.14?1:light<.77?2:3;
- if(n<2){
- let ice=(174-curve(a,x)+n*14)*.66+sin(u*.3)*3+groove*10+light*9;
- if(j<ice)v=light>.88?5:light>.12?4:light>-.33?2:1;
- if(j===0&&light>-.24)v=5;
- if(n===1&&j>9&&v>2)v--
- }else if(j>6)v=clamp(v-1,0,3);
- dot(cc,x,y+j,cols[v])
- }
- }
- cc.globalCompositeOperation='source-atop';
- const tint=['#ffa677','#e98b75','#d37574','#a66370'][n];
- rect(cc,0,0,960,290,ramp(cc,165+25*n,95-14*n,[tint+'00',tint+'3e',tint+'b0',tint+'da']));
- for(let j=0;j<85;j++)rect(cc,R(188,753),R(214+n*11,271),I(9,93),I(1,2),'#ffc38a12');
- cc.globalCompositeOperation='source-over';return cc
-}
-function farBank(){
- key=317;let c=card();
- for(let x=156;x<803;x++){
- let u=abs(x-487)/360,y=round(274-25*u**1.08-5*sin(.041*x)-sin(x*.1)*1.6+R(-1,1));
- rect(c,x,y,1,292-y,ramp(c,248,41,['#4c3c62','#6e465b','#ac6060']));
- if(rand()<.74)rect(c,x,y-I(1,4),1,5,'#4e405e');
- if(rand()<.45)rect(c,x,y+I(4,18),I(3,11),1,'#ce775450')
- }
- for(let j=0;j<96;j++){
- let x=R(160,789),y=276+sin(x*.05)*3-abs(466-x)*.025;
- rect(c,x,y,I(2,13),1,pick(['#81536b','#ef9265','#ffc06d','#4c4467']))}
- for(let i=0;i<46;i++){
- let x=I(207,750),y=280-abs(x-480)*.067+I(-3,3),h=R(5,16);if(abs(x-480)>51)paste(c,grove,x,y,h,h)
- }
- paste(c,watch(),398,275,15,18);
- glow(c,480,274,128,24,'#ffb46855');
- rect(c,122,286,724,4,'#654768');rect(c,122,289,724,1,'#e59373');
- for(let i=0;i<180;i++)rect(c,R(167,771),I(279,289),I(2,12),1,pick(['#95535d','#efa167','#694260','#ffcd76']));
- return c
-}
-// Long lake with stepped bands of reflected ridges, broken into short horizontal strokes.
-function lakeArt(ridges){
- let c=card();key=437;
- rect(c,0,286,960,135,ramp(c,285,114,['#ee9971','#cc7767','#865b78','#43517a','#244669','#263959']));
- for(let j=0;j<103;j++){
- let a=round(sin(j*.87)*4+R(-5,6));c.globalAlpha=.34*(1-j/105);
- for(let m of ridges)c.drawImage(m.canvas,0,round(279-j*1.4),960,1,a,287+j,960,1)}
- c.globalAlpha=1;
- glow(c,474,302,99,70,'#ffab5388');
- for(let j=0;j<2050;j++){
- const x=I(125,834),y=I(287,411);rect(c,x,y,I(1,14),1,pick(['#ffc9983c','#45658f4f','#492d5c52','#7297bc32','#ec95852c']))}
- for(let i=0;i<195;i++){let y=R(289,363);rect(c,470+gaussian()*(12+(y-289)*.65),y,I(1,11),1,pick(['#ffec9761','#ffad7579','#ffe38b8e']))}
- return c
-}
-function slope(c,outline,bottom,sun,earth,shade,seed){
- key=seed;const x0=outline[0],x1=outline.at(-2);
- const top=x=>curve(outline,x)+1.7*sin(x*.094+seed)+.81*sin(x*.27);
- for(let x=x1-1;x>=x0;x--){
- let a=round(top(x)+R(-1,1)),b=round(curve(bottom,x));
- if(a>=b)continue;
- let y=round(a+(b-a)*(.19+.08*sin(x*.05))+.8*sin(.32*x));
- rect(c,x,a,1,b-a,shade);
- rect(c,x,a,1,min(y,b)-a,earth);rect(c,x,a,1,1,sun);
- for(let j=a;j<b;j++){
- const q=(j-a)/(b-a),u=x+j*.55;
- const m=sin(u*.091)*.16+sin(u*.23)*.12+sin(u*.048)*.21+sin(j*.45+u*.08)*.13+R(-.115,.115);
- if(q<.35+m) dot(c,x,j,earth);else if(m>.04)dot(c,x,j,earth+'66');
- const grains=sin(x*.054+j*.29)+.58*sin(.63*j-x*.074)+.4*sin(.35*x+j*.39)+R(-.47,.47);
- if(grains>.8)dot(c,x,j,sun+'55');
- if(grains<-.51)dot(c,x,j,shade+'77');
- if(q<.11&&m>.02)dot(c,x,j,sun+'8c');
- if(rand()<.038)rect(c,x,j,I(2,6),1,pick([shade+'70',sun+'68']));
- if(rand()<.035)dot(c,x,j,sun+'58')
- }
- if(b<405){rect(c,x,b-2,1,3,'#473654');if(rand()<.72)rect(c,x,b,1,1,sun)}
- if(x%3===0)rect(c,x,a+I(0,4),I(2,6),1,pick([earth,sun+'90',shade+'65']))
- }
-}
-function bankPlate(){
- const c=card();
- slope(c,[90,287,194,258,236,249,273,244,311,261,348,270,379,286,400,297],[90,329,275,311,334,301,400,296],'#d18259','#814451','#4e354f',721);
- slope(c,[544,297,586,281,616,271,654,252,680,249,715,242,755,245,833,286],[544,298,600,300,678,316,834,348],'#efa457','#935047','#56334d',437);
- for(let [x,y,h] of [[233,272,34],[288,268,43],[312,280,29],[361,287,17],[332,277,22],[642,274,19],[612,282,19],[739,262,37],[754,268,51],[780,259,24]])paste(c,grove,x,y,h,h);
- for(let i=0;i<190;i++){
- let x=pick([R(203,357),R(635,776)]),y=R(281,304);
- rect(c,x,y,I(2,10),1,pick(['#d47747','#5b3447','#e19551','#824044']))}
- poly(c,[625,270,633,259,643,257,664,256,687,250,714,251,718,262,660,263,655,270],'#66394c');
- path(c,[627,266,635,260,656,258,659,259,668,252,700,252],'#e99657');
- for(let i=0;i<40;i++)rect(c,R(637,706),I(259,264),I(1,5),1,pick(['#c96344','#814554','#c1754d']));
- oval(c,694,252,29,3,'#65354a');oval(c,648,260,12,2,'#533247');
- paste(c,watch(),698,253,53,62);paste(c,brazier(),646,260,19,16);
- for(let j=0;j<3;j++){rect(c,686-j,251+j*2,10+j*2,2,'#69384e');rect(c,686-j,251+j*2,10+j*2,1,'#b67351')}
- return c
-}
-function shorePlate(){
- let c=card();
- slope(c,[75,278,184,259,237,266,271,279,295,287,321,295,382,306,417,312],[75,392,282,349,348,328,390,319,417,312],'#d58254','#8f4d4a','#533655',62);
- slope(c,[608,324,645,303,701,278,755,272,831,297],[608,324,664,337,728,358,831,369],'#dd8857','#824550','#493354',134);
- for(let [x,y,h] of [[788,323,66],[731,305,45],[699,307,33],[675,308,25],[636,321,13],[380,312,12],[348,309,24],[259,298,48]])paste(c,grove,x,y,h,h);
 
- 
- for(let i=0;i<155;i++){let x=R(321,415),y=330-(x-320)*.17;rect(c,x,y+R(0,5),I(2,9),1,pick(['#f5a76755','#5e3e6266']))}
- for(let [x,y,w] of [[550,305,58],[418,335,24],[606,340,29],[541,357,37]]){oval(c,x,y,w/2,2,'#68465e');rect(c,x-w*.34,y-2,w*.58,1,'#e48e51');rect(c,x-w*.38,y+3,w*.76,1,'#f9a45699')}
- return c
+function palette(c, colors, opacity) {
+  c.save();
+  c.globalCompositeOperation = 'source-atop';
+  c.globalAlpha = opacity;
+  rect(c, 0, 0, c.canvas.width, c.canvas.height, ramp(c, 0, c.canvas.height, colors));
+  c.restore();
+  return c;
 }
-// A single, continuous meandering trail under the feet of both silhouettes.
-function trail(){
- const c=card();key=781;
- const pts=[282,297,287,328,290,338,293,338,296,331,300,299,303,293,306,296,310,315,314,317,317,309,321,283,326,258,330,251,334,253,339,271,345,308,350,330,354,335,359,331,368,317,379,282,385,276,389,277,394,285,401,319,410,365,424,403];
- for(let y=282;y<=424;y++){
- const q=(y-282)/142, x=curve(pts,y),w=1.2+37*q**2.06+abs(curve(pts,y+1)-x)*.59;
- c.globalAlpha=.82*smooth(.1+q*4.4);
- let u=x-w+R(-2,2),v=x+w+R(-2,2);
- rect(c,u-2,y,v-u+5,1,'#af5e447e');rect(c,u,y,v-u,1,'#bb6847');
- rect(c,u+w*.23,y,w*1.48,1,'#df8d50');
- for(let j=0;j<2+w/3;j++)rect(c,x+R(-w,w),y,R(1,w*.4+1),1,pick(['#ffca6cc2','#e6894b','#a2554ba5','#efa35f','#ffd484a3']));
- if(rand()<.66)rect(c,R(u-6,u+1),y,I(1,5),1,'#ffad61b4');
- if(rand()<.6)rect(c,R(v-3,v+5),y,I(1,7),1,'#e38e54b4')
- }
- c.globalAlpha=1;return c
-}
-function closeBank(){
- let c=card();
- slope(c,[45,333,125,302,178,308,224,315,277,329,308,332,353,349,386,356,428,372,456,383],[45,426,292,424,335,400,389,390,456,384],'#e4924e','#914849','#513652',812);
- slope(c,[560,389,615,366,674,344,688,331,749,323,794,301,899,324],[560,389,637,391,709,412,897,420],'#e7924d','#84464c','#503554',290);
 
- for(let [x,y,w,h] of [[718,354,92,91],[758,365,82,75],[683,359,46,52]])paste(c,sister,x,y,w,h);
- for(let [x,y,w] of [[181,362,55],[241,363,52],[376,371,34],[392,381,48],[634,378,63],[723,381,73],[758,362,55]]){
- paste(c,bluff(w,16,x),x,y,w,16);paste(c,tussock(x,w,15),x+4,y,w,15)}
- return c
+// Left-to-right directional shading so the left grand poplar frames the edge gently while glowing along its right/lake-facing boughs.
+function autumn(seed, flip, variant = 0, shadeBias = 0) {
+  const a = euphrates(seed, flip, variant);
+  const im = a.getImageData(0, 0, 284, 256), p = im.data;
+  for (let j = 0; j < p.length; j += 4) {
+    if (p[j + 3] === 0) continue;
+    const u = (j / 4) % 284, y = floor(j / 1136), x = flip ? 284 - u : u;
+    const k = clamp((p[j + 1] - 58) / 225 + 0.13 * sin(y * 0.128 + x * 0.05) + 0.72 * (x / 284 - 0.62) + shadeBias);
+    p[j] = min(255, p[j] * (0.68 + 0.36 * k));
+    p[j + 1] = p[j + 1] * (0.52 + 0.40 * k);
+    p[j + 2] = min(255, p[j + 2] * 0.74 + 22);
+  }
+  a.putImageData(im, 0, 0);
+  return a;
 }
-function frontBank(){
- let c=card();
- slope(c,[36,343,127,357,158,366,206,373,257,384,323,390,378,399,450,403,508,400,558,395,612,380,665,373,721,368,790,359,859,361,931,350],[36,426,931,426],'#c06c47','#743d48','#393053',819);
- 
- for(let [x,y,w,h] of [[127,397,90,26],[190,396,53,19],[236,403,52,19],[395,413,57,14],[555,411,55,16],[602,403,67,25],[692,399,89,23],[766,395,89,33],[808,398,61,28]]){
- paste(c,bluff(w,h,x),x,y,w,h);
- for(let a=0;a<3;a++)paste(c,tussock(x+a,w/2,h*.83,a===0),x+w*(a-1)*.26,y+2,w/2,h*.83)
- }
- return c
+
+const oldTree = autumn(164, false, 0, -0.08);
+const sister = palette(autumn(249, true, 1, -0.14), ['#84526d', '#3e2d52'], 0.24);
+const grove = palette(autumn(704, true, 1, -0.16), ['#8e5a70', '#402f54'], 0.45);
+
+// Asymmetric Kunlun mountain ranges: commanding eastern hero peak (x≈585), lower western ridge, luminous central pass (x≈466).
+// Outer ends tuck cleanly inside the scroll brocade (x ∈ [166..776]) so silhouettes never slice abruptly off the right rod.
+function range(n) {
+  const { R, I } = createRng(90 + n);
+  const lines = [
+    [168, 267, 212, 232, 256, 206, 294, 186, 326, 166, 352, 154, 376, 174, 398, 169, 422, 192, 446, 206, 466, 212, 488, 201, 514, 176, 540, 146, 566, 122, 586, 104, 608, 126, 624, 134, 650, 166, 676, 174, 706, 194, 738, 224, 774, 266],
+    [164, 268, 214, 229, 260, 216, 298, 192, 336, 205, 366, 194, 396, 208, 434, 224, 464, 232, 494, 220, 524, 195, 558, 174, 588, 184, 616, 166, 648, 182, 682, 202, 720, 214, 756, 240, 778, 268],
+    [156, 274, 224, 236, 268, 224, 310, 206, 344, 212, 376, 224, 414, 232, 456, 250, 488, 242, 528, 224, 564, 216, 604, 208, 646, 214, 686, 206, 734, 234, 784, 274],
+    [146, 278, 212, 244, 262, 242, 314, 230, 358, 236, 404, 246, 456, 264, 492, 262, 542, 248, 590, 234, 636, 232, 686, 240, 736, 238, 792, 276]
+  ];
+  const cols = [
+    ['#4f4972', '#6a5a7f', '#92627b', '#cb7872', '#f7aa79', '#ffe1a6'],
+    ['#3f3c66', '#54466d', '#745373', '#9a5b6e', '#d67867', '#f7a577'],
+    ['#36325c', '#423962', '#573e61', '#754867', '#9e5964', '#d4836b'],
+    ['#29254a', '#342c50', '#443558', '#563856', '#7e465d', '#aa655b']
+  ][n];
+
+  const cc = card(), a = lines[n];
+  for (let x = a[0]; x < a.at(-2); x++) {
+    const wiggle = 2.9 * sin(x * 0.132 + n) + 1.3 * sin(x * 0.38) + 0.65 * sin(x * 0.56) + R(-1.4, 1.4);
+    let y = round(curve(a, x) + wiggle * (1 - 0.15 * n));
+    if (n > 1) y -= I(0, 3);
+    // Light emanates from the central eastern pass (x≈466) onto inner faces; outer flanks cool down gently.
+    const side = x < 466 ? -1 : 1;
+    const flankDim = clamp((abs(x - 495) - 180) / 170, 0, 1);
+    for (let j = 0; j < 306 - y; j++) {
+      const u = x + side * (j * 0.52 + 1.2 * sin(j * 0.18) + sin(j * 0.46) + 0.38 * sin(x * 0.7));
+      const slopeVal = side * (curve(a, u - 7) - curve(a, u + 7)) / 14;
+      const groove = sin(u * 0.15 + n) * 0.34 + sin(u * 0.52) * 0.2 + sin(u * 1.1) * 0.16 + R(-0.12, 0.12);
+      const light = slopeVal + groove + 0.12 * sin(x * 0.22) - flankDim * 0.48;
+      let v = light < -0.52 ? 0 : light < 0.16 ? 1 : light < 0.78 ? 2 : 3;
+      if (n < 2) {
+        const ice = (176 - curve(a, x) + n * 14) * 0.66 + sin(u * 0.3) * 3 + groove * 9 + light * 9;
+        if (j < ice) v = light > 0.84 ? 5 : light > 0.14 ? 4 : light > -0.3 ? 2 : 1;
+        if (j === 0 && light > -0.18 && flankDim < 0.75) v = 5;
+        if (n === 1 && j > 9 && v > 2) v--;
+      } else if (j > 6) {
+        v = clamp(v - 1, 0, 3);
+      }
+      dot(cc, x, y + j, cols[v]);
+    }
+  }
+  cc.globalCompositeOperation = 'source-atop';
+  const tint = ['#f59e72', '#dc8372', '#c36d70', '#965a6b'][n];
+  rect(cc, 0, 0, 960, 308, ramp(cc, 168 + 24 * n, 114 - 14 * n, [tint + '00', tint + '34', tint + '96', tint + 'd0']));
+  // Soft dusk shadow vignette on outer mountain bases to channel focus into the pass
+  for (const ex of [165, 780]) pixelGlow(cc, ex, 240, 120, 75, '#1b193888', 4, 1.5);
+  for (let j = 0; j < 72; j++) rect(cc, R(220, 720), R(218 + n * 10, 271), I(9, 86), I(1, 2), '#ffc38a10');
+  cc.globalCompositeOperation = 'source-over';
+  return cc;
+}
+
+// Seamless far shoreline with soft organic water-edge feathering & generous overlap skirt (zero parallax gap!)
+function farBank() {
+  const { rand, R, I, pick } = createRng(317);
+  const c = card();
+  for (let x = 148; x < 812; x++) {
+    const u = abs(x - 468) / 360;
+    const y = round(274 - 24 * u ** 1.08 - 4.5 * sin(0.041 * x) - sin(x * 0.1) * 1.5 + R(-1, 1));
+    const shoreBot = round(289 + sin(x * 0.032) * 2.2 + sin(x * 0.11) * 0.9);
+    rect(c, x, y, 1, shoreBot - y, ramp(c, 248, 44, ['#3c3054', '#5c3c55', '#965459']));
+    if (rand() < 0.72) rect(c, x, y - I(1, 4), 1, 5, '#3e3352');
+    if (rand() < 0.36 && abs(x - 468) < 220) rect(c, x, y + I(4, 17), I(3, 10), 1, '#c46f5048');
+    // Soft feathered waterline reflection skirt (prevents hard horizontal seam at extreme tilt)
+    for (let dy = 0; dy < 7; dy++) {
+      c.globalAlpha = (1 - dy / 7) * 0.55;
+      dot(c, x, shoreBot + dy, dy < 2 ? '#8f5963' : '#b87664');
+    }
+    c.globalAlpha = 1;
+  }
+  for (let j = 0; j < 86; j++) {
+    const x = R(172, 778), y = 276 + sin(x * 0.05) * 3 - abs(466 - x) * 0.025;
+    rect(c, x, y, I(2, 12), 1, pick(['#6f4863', '#dc875e', '#f0b266', '#3d375b']));
+  }
+  for (let i = 0; i < 42; i++) {
+    const x = I(200, 745), y = 280 - abs(x - 468) * 0.064 + I(-3, 3), h = R(5, 15);
+    if (abs(x - 468) > 58) paste(c, grove, x, y, h, h);
+  }
+  pixelGlow(c, 466, 278, 128, 24, '#ffae6358', 4, 1.8);
+  for (let i = 0; i < 150; i++) {
+    const x = R(172, 770);
+    const sy = 286 + sin(x * 0.032) * 2 + R(-5, 3);
+    rect(c, x, sy, I(2, 11), 1, pick(['#7d4655', '#d98e5c', '#583856', '#ebb96b']));
+  }
+  return c;
+}
+
+// Deep sapphire-indigo lake with 11px upward horizon bleed (y=278..421): mathematically sealed behind farBank at all tilt angles!
+function lakeArt(ridges) {
+  const { R, I, pick, gaussian } = createRng(437);
+  const c = card();
+  rect(c, 0, 278, 960, 143, ramp(c, 278, 132, [
+    '#d6886b', '#cc8066', '#9b5f69', '#5a4970', '#2a3d66', '#183258', '#142544'
+  ]));
+  // Reflected mountain silhouettes
+  for (let j = 0; j < 103; j++) {
+    const a = round(sin(j * 0.87) * 3.5 + R(-4, 5));
+    c.globalAlpha = 0.28 * (1 - j / 106);
+    for (const m of ridges) c.drawImage(m.canvas, 0, round(279 - j * 1.4), 960, 1, a, 287 + j, 960, 1);
+  }
+  c.globalAlpha = 1;
+
+  // Deepen lake margins so the central golden corridor glows with dramatic contrast
+  for (const sx of [210, 745]) pixelGlow(c, sx, 360, 220, 86, '#0d1b38b8', 5, 1.4);
+
+  // Focused central golden pass & star-axis light corridor on the water
+  pixelGlow(c, 468, 304, 96, 62, '#ffa45088', 5, 1.9);
+  pixelGlow(c, 470, 326, 64, 54, '#ffca7558', 5, 2.0);
+
+  for (let j = 0; j < 1950; j++) {
+    const x = I(128, 832), y = I(287, 411);
+    const inAxis = abs(x - 470) < 95;
+    rect(
+      c, x, y, I(1, 13), 1,
+      inAxis
+        ? pick(['#ffc58f38', '#466a9644', '#3928524a', '#7aa2c930', '#ea927d28'])
+        : pick(['#27426e52', '#1728485c', '#3b295248', '#5c7ea624'])
+    );
+  }
+  // Crisp pixel sun/dawn shimmer down the central water axis
+  for (let i = 0; i < 210; i++) {
+    const y = R(289, 376);
+    const spread = 11 + (y - 289) * 0.48;
+    rect(c, 468 + gaussian() * spread, y, I(2, 12), 1, pick(['#ffec9a6b', '#ffae7078', '#ffe18894']));
+  }
+  return c;
+}
+
+function slope(c, outline, bottom, sun, earth, shade, seed, rimAlpha = 0.72) {
+  const { rand, R, I, pick } = createRng(seed);
+  const x0 = outline[0], x1 = outline.at(-2);
+  const top = x => curve(outline, x) + 1.7 * sin(x * 0.094 + seed) + 0.81 * sin(x * 0.27);
+  for (let x = x1 - 1; x >= x0; x--) {
+    const a = round(top(x) + R(-1, 1)), b = round(curve(bottom, x));
+    if (a >= b) continue;
+    const y = round(a + (b - a) * (0.19 + 0.08 * sin(x * 0.05)) + 0.8 * sin(0.32 * x));
+    rect(c, x, a, 1, b - a, shade);
+    rect(c, x, a, 1, min(y, b) - a, earth);
+    rect(c, x, a, 1, 1, sun);
+    for (let j = a; j < b; j++) {
+      const q = (j - a) / (b - a), u = x + j * 0.55;
+      const m = sin(u * 0.091) * 0.16 + sin(u * 0.23) * 0.12 + sin(u * 0.048) * 0.21 + sin(j * 0.45 + u * 0.08) * 0.13 + R(-0.115, 0.115);
+      if (q < 0.35 + m) dot(c, x, j, earth);
+      else if (m > 0.04) dot(c, x, j, earth + '66');
+      const grains = sin(x * 0.054 + j * 0.29) + 0.58 * sin(0.63 * j - x * 0.074) + 0.4 * sin(0.35 * x + j * 0.39) + R(-0.47, 0.47);
+      if (grains > 0.84) dot(c, x, j, sun + '44');
+      if (grains < -0.5) dot(c, x, j, shade + '7a');
+      if (q < 0.1 && m > 0.03) dot(c, x, j, sun + '76');
+      if (rand() < 0.032) rect(c, x, j, I(2, 6), 1, pick([shade + '70', sun + '58']));
+      if (rand() < 0.025) dot(c, x, j, sun + '48');
+    }
+    if (b < 405) {
+      rect(c, x, b - 2, 1, 3, '#3c2d4a');
+      if (rand() < rimAlpha) rect(c, x, b, 1, 1, sun);
+    }
+    if (x % 3 === 0) rect(c, x, a + I(0, 4), I(2, 6), 1, pick([earth, sun + '78', shade + '65']));
+  }
+}
+
+function bankPlate() {
+  const { R, I, pick } = createRng(439);
+  const c = card();
+  slope(c, [96, 287, 194, 258, 236, 249, 273, 244, 311, 261, 348, 270, 379, 286, 400, 297], [96, 329, 275, 311, 334, 301, 400, 296], '#b86f50', '#6d3b4b', '#412c49', 721, 0.62);
+  slope(c, [544, 297, 586, 281, 616, 271, 654, 252, 680, 249, 715, 242, 755, 248, 822, 286], [544, 298, 600, 300, 678, 316, 822, 348], '#d48d52', '#7e4444', '#462b46', 437, 0.64);
+  for (const [x, y, h] of [[233, 272, 32], [288, 268, 41], [312, 280, 27], [361, 287, 16], [332, 277, 21], [642, 274, 18], [612, 282, 18], [739, 264, 35], [758, 270, 46]]) {
+    paste(c, grove, x, y, h, h);
+  }
+  for (let i = 0; i < 160; i++) {
+    const x = pick([R(203, 357), R(635, 768)]), y = R(281, 304);
+    rect(c, x, y, I(2, 9), 1, pick(['#b96743', '#4b2c42', '#cc844b', '#6d3741']));
+  }
+  // Beacon terrace & watchtower with iron beacon brazier mounted atop the battlements
+  poly(c, [625, 270, 633, 259, 643, 257, 664, 256, 687, 250, 714, 251, 718, 262, 660, 263, 655, 270], '#583146');
+  path(c, [627, 266, 635, 260, 656, 258, 659, 259, 668, 252, 700, 252], '#d48550');
+  for (let i = 0; i < 36; i++) rect(c, R(637, 706), I(259, 264), I(1, 5), 1, pick(['#b35840', '#703d4d', '#ad6948']));
+  oval(c, 694, 252, 29, 3, '#542c42');
+  paste(c, watch(), 698, 253, 53, 62);
+  // Dedicated rooftop hearth is painted dynamically (unlit/lit ember states) in signal() atop the left-center parapet
+  for (let j = 0; j < 3; j++) {
+    rect(c, 686 - j, 251 + j * 2, 10 + j * 2, 2, '#5a3046');
+    rect(c, 686 - j, 251 + j * 2, 10 + j * 2, 1, '#a4684b');
+  }
+  return c;
+}
+
+// Midground shore plate: clean lake horizon (no floating dark sandbars), plus the upper distant section of the trail anchored to d=0.10.
+function shorePlate() {
+  const { R, I, pick, rand } = createRng(621);
+  const c = card();
+  slope(c, [78, 278, 184, 259, 237, 266, 271, 279, 295, 287, 321, 295, 382, 306, 417, 312], [78, 392, 282, 349, 348, 328, 390, 319, 417, 312], '#ba704c', '#774046', '#422c4a', 62, 0.56);
+  slope(c, [608, 324, 645, 303, 701, 278, 755, 274, 825, 297], [608, 324, 664, 337, 728, 358, 825, 369], '#be744e', '#6f3b49', '#3b2949', 134, 0.56);
+  for (const [x, y, h] of [[776, 323, 58], [730, 306, 42], [699, 308, 31], [675, 309, 23], [636, 321, 13], [380, 312, 12], [348, 309, 23], [259, 298, 45]]) {
+    paste(c, grove, x, y, h, h);
+  }
+  // Soft water-edge glints along the left cove
+  for (let i = 0; i < 120; i++) {
+    const x = R(324, 414), y = 330 - (x - 320) * 0.17;
+    rect(c, x, y + R(0, 4), I(2, 8), 1, pick(['#df945d44', '#4a325458']));
+  }
+  // Distant trail segment anchored cleanly to midground slope (no parallax detachment!)
+  const farPts = [292, 330, 298, 316, 304, 304, 312, 314, 320, 304, 328, 282, 338, 294, 345, 322];
+  for (let y = 292; y <= 344; y++) {
+    const q = (y - 292) / 52, x = curve(farPts, y), w = 1.1 + 4.4 * q ** 1.5;
+    c.globalAlpha = 0.62 * smooth(q * 2.8) * (1 - smooth((q - 0.72) / 0.28));
+    rect(c, x - w, y, w * 2, 1, '#9d5945');
+    rect(c, x - w * 0.55, y, w * 1.1, 1, '#c87e4c');
+    if (rand() < 0.45) rect(c, x + R(-w, w), y, I(1, 3), 1, '#e8a86399');
+  }
+  c.globalAlpha = 1;
+  return c;
+}
+
+// Foreground meandering trail anchored at d=0.46 right beneath the traveler & pack-horse, warmly catching lantern light.
+function trail() {
+  const { rand, R, I, pick } = createRng(781);
+  const c = card();
+  const pts = [334, 294, 341, 314, 348, 330, 354, 335, 360, 331, 368, 319, 379, 292, 386, 286, 392, 289, 399, 306, 408, 346, 424, 390];
+  for (let y = 334; y <= 424; y++) {
+    const q = (y - 334) / 90;
+    const x = curve(pts, y);
+    const w = 5.2 + 31 * q ** 1.75 + abs(curve(pts, y + 1) - x) * 0.45;
+    // Highlight the stretch beneath the traveler's lantern (y ≈ 352..386) and soften the bottom scroll entry
+    const lanternBoost = clamp(1 - abs(y - 370) / 34, 0, 1);
+    const fadeIn = smooth(q * 4.5);
+    c.globalAlpha = (0.72 + 0.18 * lanternBoost) * fadeIn;
+    const u = x - w + R(-2, 2), v = x + w + R(-2, 2);
+    rect(c, u - 2, y, v - u + 5, 1, '#85463e75');
+    rect(c, u, y, v - u, 1, '#995442');
+    rect(c, u + w * 0.22, y, w * 1.44, 1, lanternBoost > 0.35 ? '#d4874d' : '#b76d47');
+    for (let j = 0; j < 2 + w / 3.4; j++) {
+      rect(
+        c,
+        x + R(-w, w),
+        y,
+        R(1, w * 0.36 + 1),
+        1,
+        lanternBoost > 0.35
+          ? pick(['#ffd379cc', '#e59050', '#964e48a0', '#f0aa60', '#ffe092b0'])
+          : pick(['#c97b4c99', '#a65c47', '#7b3e46a0', '#d8905690'])
+      );
+    }
+    if (rand() < 0.52) rect(c, R(u - 5, u + 1), y, I(1, 4), 1, '#d6895290');
+    if (rand() < 0.48) rect(c, R(v - 3, v + 4), y, I(1, 5), 1, '#c4794a88');
+  }
+  c.globalAlpha = 1;
+  return c;
+}
+
+// Near banks: cooler dusk plum-earth so the lantern-lit traveler and central lake pop forward.
+function closeBank() {
+  const c = card();
+  slope(c, [48, 333, 125, 302, 178, 308, 224, 315, 277, 329, 308, 332, 353, 349, 386, 356, 428, 372, 456, 383], [48, 426, 292, 424, 335, 400, 389, 390, 456, 384], '#bc7346', '#743b44', '#402a46', 812, 0.5);
+  slope(c, [560, 389, 615, 366, 674, 344, 688, 331, 749, 323, 794, 304, 892, 326], [560, 389, 637, 391, 709, 412, 892, 420], '#bc7247', '#6a3845', '#3e2948', 290, 0.5);
+
+  // Distinct companion poplars on right bank (toned down so they support rather than rival the left poplar & focal axis)
+  for (const [x, y, w, h] of [[722, 356, 86, 84], [766, 366, 70, 66], [686, 361, 42, 48]]) {
+    paste(c, sister, x, y, w, h);
+  }
+  for (const [x, y, w] of [[178, 364, 52], [238, 364, 48], [382, 374, 32], [634, 378, 58], [724, 382, 66], [760, 364, 50]]) {
+    paste(c, bluff(w, 15, x, true), x, y, w, 15);
+    paste(c, tussock(x, w, 14, true), x + 4, y, w, 14);
+  }
+  return c;
+}
+
+// Foreground bank acts as a quiet, dark twilight framing vignette along the scroll edge.
+function frontBank() {
+  const c = card();
+  slope(c, [40, 345, 127, 359, 158, 368, 206, 375, 257, 386, 323, 392, 378, 400, 450, 404, 508, 401, 558, 396, 612, 382, 665, 375, 721, 370, 790, 361, 859, 363, 926, 352], [40, 426, 926, 426], '#8f4f3e', '#562d3f', '#2a2240', 819, 0.35);
+
+  for (const [x, y, w, h] of [[127, 398, 86, 25], [190, 397, 50, 18], [236, 404, 50, 18], [398, 413, 52, 13], [556, 411, 52, 15], [604, 404, 64, 24], [694, 400, 86, 22], [766, 396, 86, 31], [808, 399, 58, 26]]) {
+    paste(c, bluff(w, h, x, true), x, y, w, h);
+    for (let a = 0; a < 3; a++) {
+      paste(c, tussock(x + a, w / 2, h * 0.8, a !== 1), x + w * (a - 1) * 0.26, y + 2, w / 2, h * 0.8);
+    }
+  }
+  return c;
 }

@@ -1,0 +1,559 @@
+'use strict';
+// Generative Spatial Web Audio Engine: "五星 ↔ 五行 ↔ 五色 ↔ 五音"
+// 100% offline DSP synthesis: stereo valley reverb, parallax desert wind, rooftop bonfire crackle,
+// poplar foliage rustle, Silk Road harness bell, lake droplet, Guqin/Bianzhong pentatonic voices,
+// progressive harmonic pads, and Silk Road flute climax — plus real-time AnalyserNode telemetry.
+function createAudioEngine() {
+  // Traditional Chinese Pentatonic D-Gong system strictly mapped to the Five Planets:
+  // star0 辰星(水) -> 羽(A4 440Hz), star1 太白(金) -> 商(E4 329.63Hz), star2 岁星(木·主星) -> 角(F#4 369.99Hz),
+  // star3 荧惑(火) -> 徵(B4 493.88Hz), star4 镇星(土) -> 宫(D4 293.66Hz)
+  const STAR_VOICES = [
+    { tone: '羽', note: 'A4',  freq: 440.00, padFreq: 220.00, pan: -0.46, timbre: 'guqin' },
+    { tone: '商', note: 'E4',  freq: 329.63, padFreq: 164.81, pan: -0.22, timbre: 'chime' },
+    { tone: '角', note: 'F#4', freq: 369.99, padFreq: 185.00, pan:  0.00, timbre: 'hero'  },
+    { tone: '徵', note: 'B4',  freq: 493.88, padFreq: 246.94, pan:  0.22, timbre: 'chime' },
+    { tone: '宫', note: 'D4',  freq: 293.66, padFreq: 146.83, pan:  0.46, timbre: 'bell'  }
+  ];
+
+  let ac = null, master = null, dryBus = null, wetBus = null, analyser = null;
+  let windGain = null, windFilter = null, windPan = null;
+  let fireGain = null, firePan = null, fireActive = false, fireCrackleTimer = null;
+  let padVoices = [], enabled = false, chimeTimers = [];
+  let freqData = null, timeData = null;
+  const starEnergies = [0, 0, 0, 0, 0];
+
+  function makeNoiseBuffer(ctx, seconds = 3.5, pink = true) {
+    const len = floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        if (pink) {
+          b0 = 0.99886 * b0 + w * 0.0555179;
+          b1 = 0.99332 * b1 + w * 0.0750759;
+          b2 = 0.96900 * b2 + w * 0.1538520;
+          b3 = 0.86650 * b3 + w * 0.3104856;
+          b4 = 0.55000 * b4 + w * 0.5329522;
+          b5 = -0.7616 * b5 - w * 0.0168980;
+          data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.06;
+          b6 = w * 0.115926;
+        } else {
+          data[i] = w * 0.5;
+        }
+      }
+    }
+    return buf;
+  }
+
+  // Synthesize a warm 2.3s stereo mountain-valley / museum hall convolution reverb IR
+  function makeReverbIR(ctx, duration = 2.35) {
+    const len = floor(ctx.sampleRate * duration);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const u = i / len;
+        const env = pow(1 - u, 2.75) * (0.85 + 0.15 * sin(i * 0.0007 + ch));
+        const raw = (Math.random() * 2 - 1) * env;
+        lp = lp * 0.62 + raw * 0.38;
+        data[i] = lp * 0.55;
+      }
+    }
+    return buf;
+  }
+
+  function makePanner(ctx, panVal = 0) {
+    if (ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = clamp(panVal, -1, 1);
+      return p;
+    }
+    return ctx.createGain();
+  }
+
+  function init() {
+    if (ac) {
+      if (ac.state === 'suspended') ac.resume().catch(() => {});
+      return true;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    ac = new AC();
+
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 18;
+    comp.ratio.value = 5;
+    comp.attack.value = 0.01;
+    comp.release.value = 0.2;
+
+    master = ac.createGain();
+    master.gain.value = 0.0001;
+
+    analyser = ac.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.82;
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+    timeData = new Uint8Array(analyser.fftSize);
+
+    dryBus = ac.createGain();
+    dryBus.gain.value = 0.78;
+
+    wetBus = ac.createGain();
+    wetBus.gain.value = 0.44;
+    const conv = ac.createConvolver();
+    conv.buffer = makeReverbIR(ac, 2.35);
+
+    dryBus.connect(master);
+    wetBus.connect(conv).connect(master);
+    master.connect(comp).connect(analyser).connect(ac.destination);
+
+    // 1) Continuous Kunlun desert night wind soundscape (parallax-steered stereo!)
+    const pinkBuf = makeNoiseBuffer(ac, 4.0, true);
+    const windSrc = ac.createBufferSource();
+    windSrc.buffer = pinkBuf;
+    windSrc.loop = true;
+
+    windFilter = ac.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.value = 310;
+    windFilter.Q.value = 1.4;
+
+    const windLfo = ac.createOscillator();
+    const windLfoGain = ac.createGain();
+    windLfo.frequency.value = 0.11;
+    windLfoGain.gain.value = 125;
+    windLfo.connect(windLfoGain).connect(windFilter.frequency);
+    windLfo.start();
+
+    windGain = ac.createGain();
+    windGain.gain.value = 0.24;
+    windPan = makePanner(ac, 0);
+    windSrc.connect(windFilter).connect(windGain).connect(windPan);
+    windPan.connect(dryBus);
+    windPan.connect(wetBus);
+    windSrc.start();
+
+    // Subtle lakeside shimmer layer
+    const lakeSrc = ac.createBufferSource();
+    lakeSrc.buffer = pinkBuf;
+    lakeSrc.loop = true;
+    const lakeFilter = ac.createBiquadFilter();
+    lakeFilter.type = 'bandpass';
+    lakeFilter.frequency.value = 1350;
+    lakeFilter.Q.value = 2.6;
+    const lakeGain = ac.createGain();
+    lakeGain.gain.value = 0.045;
+    lakeSrc.connect(lakeFilter).connect(lakeGain).connect(wetBus);
+    lakeSrc.start();
+
+    // 2) Continuous watchtower rooftop bonfire rumble (right-panned, fades in when fire is lit!)
+    const fireSrc = ac.createBufferSource();
+    fireSrc.buffer = pinkBuf;
+    fireSrc.loop = true;
+    const fireLp = ac.createBiquadFilter();
+    fireLp.type = 'lowpass';
+    fireLp.frequency.value = 260;
+    fireGain = ac.createGain();
+    fireGain.gain.value = 0.0001;
+    firePan = makePanner(ac, 0.44);
+    fireSrc.connect(fireLp).connect(fireGain).connect(firePan).connect(dryBus);
+    fireSrc.start();
+
+    // 3) Five progressive pentatonic ambient string/choir pads (one per star!)
+    padVoices = STAR_VOICES.map((sv, idx) => {
+      const o1 = ac.createOscillator();
+      const o2 = ac.createOscillator();
+      o1.type = 'sine';
+      o2.type = 'triangle';
+      o1.frequency.value = sv.padFreq;
+      o2.frequency.value = sv.padFreq * 2.002; // gentle warm detune
+      const flt = ac.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.value = 540 + idx * 70;
+      const g = ac.createGain();
+      g.gain.value = 0.0001;
+      const p = makePanner(ac, sv.pan * 0.7);
+      o1.connect(flt);
+      o2.connect(flt);
+      flt.connect(g).connect(p).connect(wetBus);
+      o1.start();
+      o2.start();
+      return { gain: g, lit: false };
+    });
+
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
+    return true;
+  }
+
+  function scheduleFireCrackle() {
+    clearTimeout(fireCrackleTimer);
+    if (!enabled || !fireActive || !ac) return;
+    const n = ac.currentTime;
+    // Crisp high-passed wood crackle pop on the right watchtower channel
+    const dur = 0.018 + Math.random() * 0.025;
+    const buf = ac.createBuffer(1, floor(ac.sampleRate * dur), ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) {
+      d[i] = (Math.random() * 2 - 1) * pow(1 - i / d.length, 3.2);
+    }
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const hp = ac.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.value = 2100 + Math.random() * 2600;
+    hp.Q.value = 2.2;
+    const g = ac.createGain();
+    g.gain.value = 0.04 + Math.random() * 0.055;
+    const p = makePanner(ac, 0.42 + (Math.random() - 0.5) * 0.14);
+    src.connect(hp).connect(g).connect(p).connect(dryBus);
+    src.onended = () => { src.disconnect(); hp.disconnect(); g.disconnect(); p.disconnect(); };
+    src.start(n);
+    fireCrackleTimer = setTimeout(scheduleFireCrackle, 140 + Math.random() * 520);
+  }
+
+  function setEnabled(next) {
+    if (next && !init()) return false;
+    enabled = !!next;
+    if (!ac || !master) return enabled;
+    const n = ac.currentTime;
+    master.gain.cancelScheduledValues(n);
+    master.gain.setTargetAtTime(enabled ? 0.92 : 0.0001, n, 0.16);
+    if (enabled && fireActive) scheduleFireCrackle();
+    else clearTimeout(fireCrackleTimer);
+    return enabled;
+  }
+
+  function setFire(active) {
+    fireActive = !!active;
+    if (!ac || !fireGain) return;
+    const n = ac.currentTime;
+    fireGain.gain.cancelScheduledValues(n);
+    fireGain.gain.setTargetAtTime(fireActive ? 0.36 : 0.0001, n, 0.25);
+    if (enabled && fireActive) scheduleFireCrackle();
+    else clearTimeout(fireCrackleTimer);
+  }
+
+  function setParallax(panNorm) {
+    if (!ac || !windPan || !windFilter) return;
+    const n = ac.currentTime;
+    if (windPan.pan) windPan.pan.setTargetAtTime(clamp(-panNorm * 0.45, -0.6, 0.6), n, 0.12);
+    windFilter.frequency.setTargetAtTime(300 + abs(panNorm) * 140, n, 0.15);
+  }
+
+  function syncStarPads(litArray) {
+    if (!ac || !padVoices.length) return;
+    const n = ac.currentTime;
+    for (let i = 0; i < 5; i++) {
+      const isLit = !!litArray[i];
+      padVoices[i].lit = isLit;
+      padVoices[i].gain.gain.cancelScheduledValues(n);
+      padVoices[i].gain.gain.setTargetAtTime(isLit ? (i === 2 ? 0.044 : 0.032) : 0.0001, n, 0.55);
+    }
+  }
+
+  // Synthesize an expressive Guqin / Bianzhong note mapped strictly to the star's Five-Tone pitch
+  function playStar(idx, accent = 1) {
+    const i = clamp(idx, 0, 4);
+    starEnergies[i] = 1;
+    if (!enabled || !ac) return;
+    const sv = STAR_VOICES[i];
+    const n = ac.currentTime;
+    const p = makePanner(ac, sv.pan);
+    p.connect(dryBus);
+    p.connect(wetBus);
+
+    // Rich acoustic partials: Guqin uses gentle harmonic ratios + subtle pitch glide; Bianzhong adds crystalline bell partial
+    const partials = sv.timbre === 'chime' || sv.timbre === 'bell'
+      ? [[1, 1.0, 2.5], [2, 0.36, 1.8], [2.76, 0.14, 1.1], [4.02, 0.08, 0.7]]
+      : [[1, 1.0, 2.8], [2, 0.42, 2.1], [3, 0.18, 1.4], [4, 0.07, 0.9]];
+
+    for (const [ratio, amp, dur] of partials) {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = ratio === 1 ? 'triangle' : 'sine';
+      const f = sv.freq * ratio;
+      // Subtle expressive Guqin finger-slide on fundamental
+      if (sv.timbre === 'guqin' && ratio === 1) {
+        o.frequency.setValueAtTime(f * 0.975, n);
+        o.frequency.exponentialRampToValueAtTime(f, n + 0.075);
+      } else {
+        o.frequency.setValueAtTime(f, n);
+      }
+      const peak = 0.078 * amp * accent;
+      g.gain.setValueAtTime(0.0001, n);
+      g.gain.linearRampToValueAtTime(peak, n + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, n + dur);
+      o.connect(g).connect(p);
+      o.onended = () => { o.disconnect(); g.disconnect(); };
+      o.start(n);
+      o.stop(n + dur + 0.05);
+    }
+    setTimeout(() => p.disconnect(), 3200);
+  }
+
+  // Expressive Silk Road bamboo flute / Xiao motif upon illuminating all 5 stars ("五星齐明，星河入锦")
+  function playFluteNote(freq, startOffset, dur, vol = 0.055) {
+    if (!enabled || !ac) return;
+    const n = ac.currentTime + startOffset;
+    const o = ac.createOscillator();
+    const o2 = ac.createOscillator();
+    o.type = 'sine';
+    o2.type = 'triangle';
+    o.frequency.setValueAtTime(freq * 0.985, n);
+    o.frequency.exponentialRampToValueAtTime(freq, n + 0.09);
+    o2.frequency.setValueAtTime(freq * 2, n);
+
+    // Expressive breath vibrato
+    const vib = ac.createOscillator();
+    const vibG = ac.createGain();
+    vib.frequency.value = 5.2;
+    vibG.gain.value = freq * 0.011;
+    vib.connect(vibG).connect(o.frequency);
+
+    const g = ac.createGain();
+    const g2 = ac.createGain();
+    g2.gain.value = 0.14;
+    g.gain.setValueAtTime(0.0001, n);
+    g.gain.linearRampToValueAtTime(vol, n + 0.14);
+    g.gain.setValueAtTime(vol * 0.85, n + dur * 0.65);
+    g.gain.exponentialRampToValueAtTime(0.0001, n + dur);
+
+    const flt = ac.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.value = 1800;
+
+    o.connect(flt);
+    o2.connect(g2).connect(flt);
+    flt.connect(g).connect(wetBus);
+    g.connect(dryBus);
+
+    o.onended = () => { o.disconnect(); o2.disconnect(); vib.disconnect(); vibG.disconnect(); flt.disconnect(); g.disconnect(); g2.disconnect(); };
+    o.start(n); o2.start(n); vib.start(n);
+    o.stop(n + dur + 0.05); o2.stop(n + dur + 0.05); vib.stop(n + dur + 0.05);
+  }
+
+  function playFinale(isAllLitFn) {
+    clearChimes();
+    // Pentatonic ascending chime cascade: 宫(4) -> 商(1) -> 角(2) -> 羽(0) -> 徵(3) + high D5 flute answer
+    const seq = [4, 1, 2, 0, 3];
+    seq.forEach((starIdx, k) => {
+      chimeTimers.push(setTimeout(() => {
+        if (isAllLitFn()) playStar(starIdx, 0.85);
+      }, 220 + k * 210));
+    });
+    // Ethereal Silk Road Xiao flute phrase
+    chimeTimers.push(setTimeout(() => {
+      if (!isAllLitFn()) return;
+      playFluteNote(587.33, 0.00, 0.85, 0.052); // D5
+      playFluteNote(659.25, 0.72, 0.55, 0.048); // E5
+      playFluteNote(739.99, 1.18, 0.90, 0.052); // F#5
+      playFluteNote(880.00, 1.98, 1.65, 0.058); // A5 lingering over the starry lake
+    }, 1150));
+  }
+
+  function playInteraction(kind, posNorm = 0) {
+    if (!enabled || !ac) return;
+    const n = ac.currentTime;
+    if (kind === 'tree') {
+      // Left-panned rustling golden leaves burst + soft jade chime
+      const buf = makeNoiseBuffer(ac, 1.4, true);
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1900, n);
+      bp.frequency.exponentialRampToValueAtTime(950, n + 1.2);
+      bp.Q.value = 1.6;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, n);
+      g.gain.linearRampToValueAtTime(0.18, n + 0.14);
+      g.gain.exponentialRampToValueAtTime(0.0001, n + 1.35);
+      const p = makePanner(ac, -0.52);
+      src.connect(bp).connect(g).connect(p).connect(wetBus);
+      g.connect(dryBus);
+      src.onended = () => { src.disconnect(); bp.disconnect(); g.disconnect(); p.disconnect(); };
+      src.start(n);
+      playFluteNote(659.25, 0.05, 0.55, 0.032);
+    } else if (kind === 'horse') {
+      // Warm Silk Road bronze harness bell
+      const p = makePanner(ac, -0.24);
+      p.connect(dryBus); p.connect(wetBus);
+      for (const [f, amp] of [[587.33, 0.05], [1285, 0.028], [1920, 0.015]]) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, n);
+        g.gain.linearRampToValueAtTime(amp, n + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, n + 0.95);
+        o.connect(g).connect(p);
+        o.onended = () => { o.disconnect(); g.disconnect(); };
+        o.start(n); o.stop(n + 1.0);
+      }
+      setTimeout(() => p.disconnect(), 1100);
+    } else if (kind === 'lake') {
+      // Position-aware pentatonic crystalline water droplet (panned left-right across the lake!)
+      const panVal = clamp(posNorm * 0.65, -0.65, 0.65);
+      const p = makePanner(ac, panVal);
+      p.connect(dryBus); p.connect(wetBus);
+      const dropPitches = [587.33, 659.25, 739.99, 880.0, 987.77]; // D5 E5 F#5 A5 B5
+      const pitchIdx = clamp(floor(((posNorm + 1) * 0.5) * dropPitches.length), 0, dropPitches.length - 1);
+      const baseF = dropPitches[pitchIdx];
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(baseF * 0.72, n);
+      o.frequency.exponentialRampToValueAtTime(baseF * 1.48, n + 0.065);
+      g.gain.setValueAtTime(0.0001, n);
+      g.gain.linearRampToValueAtTime(0.075, n + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, n + 0.28);
+      o.connect(g).connect(p);
+      o.onended = () => { o.disconnect(); g.disconnect(); };
+      o.start(n); o.stop(n + 0.32);
+
+      // Soft pentatonic harmonic ripple shimmer
+      const h = ac.createOscillator(), hg = ac.createGain();
+      h.type = 'triangle';
+      h.frequency.value = baseF;
+      hg.gain.setValueAtTime(0.0001, n + 0.02);
+      hg.gain.linearRampToValueAtTime(0.028, n + 0.05);
+      hg.gain.exponentialRampToValueAtTime(0.0001, n + 0.85);
+      h.connect(hg).connect(p);
+      h.onended = () => { h.disconnect(); hg.disconnect(); };
+      h.start(n + 0.02); h.stop(n + 0.9);
+      setTimeout(() => p.disconnect(), 1050);
+    } else if (kind === 'fireOn') {
+      // Warm ignition whoosh on the right watchtower channel
+      const buf = makeNoiseBuffer(ac, 0.9, true);
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      const lp = ac.createBiquadFilter();
+      lp.type = 'bandpass';
+      lp.frequency.setValueAtTime(180, n);
+      lp.frequency.exponentialRampToValueAtTime(760, n + 0.25);
+      lp.frequency.exponentialRampToValueAtTime(240, n + 0.85);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, n);
+      g.gain.linearRampToValueAtTime(0.28, n + 0.14);
+      g.gain.exponentialRampToValueAtTime(0.0001, n + 0.85);
+      const p = makePanner(ac, 0.44);
+      src.connect(lp).connect(g).connect(p).connect(dryBus);
+      p.connect(wetBus);
+      src.onended = () => { src.disconnect(); lp.disconnect(); g.disconnect(); p.disconnect(); };
+      src.start(n);
+      playStar(3, 0.7);
+    } else if (kind === 'fireOff') {
+      playStar(4, 0.4);
+    } else if (kind === 'shuttle') {
+      // Soft wooden loom shuttle glide + delicate silk harmonic when entering a volume or weaving
+      const buf = makeNoiseBuffer(ac, 0.35, true);
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(900, n);
+      bp.frequency.exponentialRampToValueAtTime(1600, n + 0.22);
+      bp.Q.value = 2.4;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, n);
+      g.gain.linearRampToValueAtTime(0.11, n + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, n + 0.32);
+      src.connect(bp).connect(g).connect(wetBus);
+      g.connect(dryBus);
+      src.onended = () => { src.disconnect(); bp.disconnect(); g.disconnect(); };
+      src.start(n);
+      playStar(2, 0.65);
+    } else if (kind === 'lamp') {
+      // Crisp antique brass switch click + tiny warm bell harmonic
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(1680, n);
+      o.frequency.exponentialRampToValueAtTime(520, n + 0.045);
+      g.gain.setValueAtTime(0.0001, n);
+      g.gain.linearRampToValueAtTime(0.09, n + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, n + 0.055);
+      o.connect(g).connect(dryBus);
+      o.onended = () => { o.disconnect(); g.disconnect(); };
+      o.start(n);
+      o.stop(n + 0.065);
+    } else if (kind === 'purr') {
+      // Gentle cozy museum cat purr + soft high chime
+      const o = ac.createOscillator(), lfo = ac.createOscillator(), lfoG = ac.createGain(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(92, n);
+      lfo.type = 'sine'; lfo.frequency.setValueAtTime(24, n);
+      lfoG.gain.value = 0.025;
+      g.gain.setValueAtTime(0.0001, n);
+      g.gain.linearRampToValueAtTime(0.055, n + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.0001, n + 0.55);
+      lfo.connect(lfoG).connect(g.gain);
+      o.connect(g).connect(dryBus);
+      o.onended = () => { o.disconnect(); lfo.disconnect(); lfoG.disconnect(); g.disconnect(); };
+      o.start(n); lfo.start(n);
+      o.stop(n + 0.6); lfo.stop(n + 0.6);
+    }
+  }
+
+  function clearChimes() {
+    chimeTimers.forEach(clearTimeout);
+    chimeTimers = [];
+  }
+
+  function reset() {
+    clearChimes();
+    setFire(false);
+    syncStarPads([false, false, false, false, false]);
+  }
+
+  // Real-time audio telemetry for Audio-Reactive starlight, silk waveform & InfoVis spectrum bars
+  function getTelemetry(dt = 0.016) {
+    for (let i = 0; i < 5; i++) starEnergies[i] = max(0, starEnergies[i] - dt * 1.15);
+    let energy = 0, bass = 0, treble = 0;
+    const wave = new Float32Array(24);
+    if (enabled && analyser && freqData && timeData) {
+      analyser.getByteFrequencyData(freqData);
+      analyser.getByteTimeDomainData(timeData);
+      let sum = 0, bSum = 0, tSum = 0;
+      for (let i = 0; i < 64; i++) {
+        const v = freqData[i] / 255;
+        sum += v;
+        if (i < 10) bSum += v;
+        if (i >= 18 && i < 52) tSum += v;
+      }
+      energy = clamp(sum / 22);
+      bass = clamp(bSum / 6);
+      treble = clamp(tSum / 14);
+      const step = floor(timeData.length / wave.length);
+      for (let i = 0; i < wave.length; i++) {
+        wave[i] = (timeData[i * step] - 128) / 128;
+      }
+    }
+    return { enabled, energy, bass, treble, wave, starEnergies };
+  }
+
+  function tryUnlock() {
+    if (!enabled) return false;
+    if (!ac) init();
+    if (ac && ac.state === 'suspended') {
+      ac.resume().catch(() => {});
+    }
+    return !!ac && ac.state === 'running';
+  }
+
+  return {
+    STAR_VOICES,
+    get enabled() { return enabled; },
+    get running() { return !!ac && ac.state === 'running'; },
+    setEnabled,
+    tryUnlock,
+    setFire,
+    setParallax,
+    syncStarPads,
+    playStar,
+    playFinale,
+    playInteraction,
+    clearChimes,
+    reset,
+    getTelemetry
+  };
+}
