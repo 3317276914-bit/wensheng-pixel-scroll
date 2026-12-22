@@ -33,6 +33,8 @@ function findChrome() {
 
     for (const [width, height] of [[390, 844], [844, 390], [320, 570]]) {
       await pg.setViewportSize({ width, height });
+      await pg.evaluate(() => window.__WENSHENG__.skipIntro());
+      await pg.waitForFunction(() => !document.querySelector('#targets').inert);
       await pg.waitForTimeout(300);
       const result = await pg.evaluate(() => {
         const s = window.__WENSHENG__.state;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b1126">
-<title>纹生 · 卷一 · 星汉长明 · 层叠画卷</title>
+<title>纹生 · 蜀锦馆 · 卷一 星汉长明</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b1126;color:#ffe9b7;font-family:"STKaiti","KaiTi","Songti SC","SimSun",serif;overflow:hidden;user-select:none;-webkit-user-select:none}
@@ -118,8 +118,10 @@ button{justify-content:center;pointer-events:auto}
 .v-foot{margin-top:14px;padding-top:10px;border-top:1px solid #c89f6428}
 .v-return{width:100%;padding:9px 12px;border-radius:4px;background:linear-gradient(90deg,#5b352c,#784534);border:1px solid #e6b86e88;color:#fff2cc;font-size:13.5px;letter-spacing:.14em;font-family:"STKaiti","KaiTi","Songti SC",serif;transition:.2s}
 .v-return:hover{background:linear-gradient(90deg,#6e4034,#8c523d);box-shadow:0 0 14px #d4964c44}
-main.study-2d footer{opacity:0;pointer-events:none}
-main.study-2d #targets{pointer-events:none;opacity:0}
+main.studying footer{opacity:0;visibility:hidden}
+main.studying #scene{cursor:default;pointer-events:none}
+main.studying #hint,main.studying #bubble{display:none}
+main.intro-mode header,main.intro-mode footer{visibility:hidden}
 .back-ws{
   margin-left:14px;padding:5px 11px;border-radius:16px;font-size:12px;letter-spacing:.1em;
   background:#1f25447a;border:1px solid #d8ae6c52;color:#ebd3a2;
@@ -127,58 +129,79 @@ main.study-2d #targets{pointer-events:none;opacity:0}
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:.2s
 }
 .back-ws:hover{background:#5e392d;color:#fff4d2;border-color:#ebbc72}
-
-/* Cozy Isometric Shu Brocade Curio Museum (#workshop) */
-#workshop{position:fixed;inset:0;z-index:40;background:#0a0d1c;overflow:hidden;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
-#ws-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated}
-#ws-fx{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated;display:block;z-index:41;pointer-events:none;transition:opacity .45s ease}
+/* 蜀锦馆 · 展签可收起，绘制范围与交互坐标共用 #ws-stage */
+#workshop{position:fixed;inset:0;z-index:40;overflow:hidden;background:#241e34;color:#fff0cb;font-family:"STKaiti","KaiTi","Songti SC","SimSun",serif}
+#ws-sky,#ws-fx,#ws-ui{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ws-sky,#ws-canvas,.ws-tool canvas,.ws-label canvas{image-rendering:pixelated}
+#ws-sky,#ws-fx,#ws-ui,#ws-signs{pointer-events:none}
+#ws-stage{position:absolute;isolation:isolate;container-type:inline-size}
+#ws-canvas,#ws-signs{position:absolute;inset:0;width:100%;height:100%}
+#ws-canvas{touch-action:none}
+.ws-sign{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;
+  opacity:0;pointer-events:none;transition:opacity .2s;padding:.35em .73em;line-height:1.35;letter-spacing:.055em;
+  border:1px solid #eab761a6;color:#ffe3ad;background:#27192ced;border-radius:3px;
+  box-shadow:0 3px 9px #31182e70;font-size:clamp(12px,1.05cqw,17px)}
+#workshop.shelf-open:not(.quiet-view) .ws-chapter,.ws-sign:focus-visible{opacity:1;pointer-events:auto}
+.ws-sign:hover,.ws-sign.hi,.ws-sign:focus-visible{background:#863627;color:#fff1c9;border-color:#ffda87}
+#ws-fx{z-index:2;object-fit:cover;image-rendering:pixelated;transition:opacity .45s ease}
 #workshop.in-prologue #ws-fx{pointer-events:auto}
-#ws-ui{position:absolute;inset:0;z-index:42;display:flex;flex-direction:column;justify-content:space-between;padding:max(18px,env(safe-area-inset-top,0px) + 12px) max(3%,env(safe-area-inset-left,0px) + 14px) max(14px,env(safe-area-inset-bottom,0px) + 10px);pointer-events:none;transition:opacity .75s ease}
-#workshop.in-prologue #ws-ui{opacity:0;pointer-events:none}
-.ws-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.ws-brand{display:flex;align-items:center;gap:13px;text-shadow:0 2px 10px #060814}
-.ws-title{font-family:"STKaiti","KaiTi","Songti SC",serif;font-size:26px;letter-spacing:.14em;color:#ffebb8;line-height:1.15}
-.ws-title span{font-size:15px;color:#dfc28e;letter-spacing:.16em}
-.ws-sub{font-size:11.5px;color:#b8bdd8;letter-spacing:.06em;margin-top:3px}
-.ws-actions{display:flex;gap:8px;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end}
-.ws-pill{padding:6px 12px;border-radius:18px;font-size:12px;letter-spacing:.07em;background:#191d36cc;border:1px solid #d4ad7252;color:#e8d3a8;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:.2s}
-.ws-pill:hover{background:#4f312b;color:#fff;border-color:#ebbd74}
-.ws-pill.gold{background:linear-gradient(90deg,#4e2c2a,#6d3f32);border-color:#e6b86d88;color:#fff0c6}
-.ws-pill.gold:hover{box-shadow:0 0 14px #d4964c44}
-.ws-pill em{font-style:normal;color:#ffdf8c;margin-left:4px;font-weight:600}
-.ws-dock{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
-.ws-floor-cap{display:flex;justify-content:center;gap:8px;font-size:11px;letter-spacing:.12em;color:#d8c49eb8;text-shadow:0 2px 8px #050712}
-.ws-shelf{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;pointer-events:auto;max-width:1240px;width:100%}
+#ws-ui{z-index:3;display:flex;flex-direction:column;justify-content:space-between;
+  padding:max(23px,env(safe-area-inset-top,0px) + 11px) max(2.4%,env(safe-area-inset-right,0px) + 12px)
+    max(20px,env(safe-area-inset-bottom,0px) + 9px) max(2.4%,env(safe-area-inset-left,0px) + 12px);transition:opacity .75s ease}
+#workshop.in-prologue #ws-ui,#workshop.in-prologue #ws-signs,#workshop.quiet-view #ws-ui{opacity:0;visibility:hidden}
+.ws-top,.ws-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%}
+.ws-brand{display:flex;align-items:center;gap:16px;text-shadow:0 2px 7px #29162e}
+.ws-title{display:flex;align-items:center;font-size:clamp(25px,2.1vw,36px);letter-spacing:.2em;color:#ffeaba;line-height:1.2;white-space:nowrap}
+.ws-title span{margin-left:.55em;border-left:1px solid #e5b77970;padding-left:.94em;font-size:.64em;color:#eac395;letter-spacing:.23em}
+.ws-actions{display:flex;gap:9px;align-items:center;pointer-events:auto}
+.ws-tool{position:relative;min-width:42px;height:40px;padding:0 6px;gap:7px;color:#ffe5b1;
+  border:1px solid #dbac685c;border-radius:6px 2px;background:#161a2adb;box-shadow:inset 0 0 0 2px #1d2136,0 2px 6px #100a1626}
+.ws-tool:hover,.ws-tool:focus-visible,.ws-tool[aria-pressed=true]#ws-zoom{background:#583039;border-color:#e9b375ad;transform:translateY(-1px)}
+#ws-mood-btn span{letter-spacing:.1em;margin-right:5px;font-size:15px}
+@media(max-width:1190px),(max-height:560px){#ws-mood-btn span{display:none}}
+.ws-tool:active{transform:translateY(2px)}
+.ws-tool canvas,.ws-label canvas{width:26px;height:26px}
+#ws-jinpu-btn{padding-right:12px}
+#ws-jinpu-btn span{font-size:16px;letter-spacing:.1em}
+#ws-jinpu-btn em{font:13px Georgia,serif;color:#eebf78;margin-left:3px;letter-spacing:.055em}
+.ws-pill{gap:7px;white-space:nowrap;padding:9px 14px;border-radius:3px;font-size:14px;letter-spacing:.08em;background:#34233bf0;border:1px solid #e4b0788c}
+.ws-pill:hover{background:#512d32;color:#fff;border-color:#ebbd74}
+.ws-pill.gold{background:#792f26;border-color:#e6ad5aab;color:#fff0c6}
+.ws-dock{display:flex;flex-direction:column;align-items:center;pointer-events:none;gap:16px}
+.ws-label{display:flex;gap:9px;align-items:center;font-size:clamp(15px,1.1vw,18px);color:#edc992;letter-spacing:.12em;
+  text-shadow:0 1px 6px #100f24;padding:8px 7px;line-height:1.4;white-space:nowrap}
+.ws-label:hover{color:#fff5c5}
+.ws-label span{display:inline-block;font:18px Georgia,serif;color:#fed395}
+#ws-shelf-btn span{transform:translateY(4px)}
+#ws-shelf-btn[aria-expanded=true] span{transform:rotate(180deg) translateY(2px)}
+#ws-start{color:#ffe4a6}
+.ws-shelf{display:none;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(4px,.55vw,14px);pointer-events:auto;width:min(100%,1400px)}
+.shelf-open .ws-shelf{display:grid}
 .ws-book{
-  display:flex;flex-direction:row;align-items:center;gap:8px;text-align:left;padding:6px 7px;border-radius:6px;
-  background:linear-gradient(180deg,#191d38e6,#121428f2);border:1px solid #c89f643c;
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:transform .2s ease,border-color .2s,box-shadow .2s;
-  justify-content:flex-start;min-width:0
+  display:flex;gap:10px;text-align:left;padding:8px;border-radius:3px;background:linear-gradient(110deg,#182036dc,#10182deb);border:1px solid #bd92514d;
+  transition:transform .22s ease,border-color .22s,background .22s;justify-content:flex-start;min-width:0
 }
-.ws-book.ready{border-color:#f0c372b0;box-shadow:0 6px 20px #050814b0,0 0 16px #d4964c34}
-.ws-book.ready:hover,.ws-book.ready.hi{transform:translateY(-4px);border-color:#ffe196;box-shadow:0 10px 24px #050814d0,0 0 22px #ffbe5c55}
-.ws-book.soon{opacity:.78}
-.ws-book.soon:hover,.ws-book.soon.hi{opacity:.96;transform:translateY(-2px);border-color:#d4ad7280}
-.ws-swatch{position:relative;border-radius:3px;overflow:hidden;width:64px;height:40px;flex-shrink:0;border:1px solid #d4a15860}
+.ws-book.ready{background:linear-gradient(105deg,#632723dc,#2f1b28e0);border-color:#eab164bf}
+.ws-book:hover,.ws-book.hi,.ws-book:focus-visible{transform:translateY(-3px);border-color:#ffda8d;background:#3f2832}
+.ws-swatch{position:relative;border-radius:1px;overflow:hidden;width:32%;aspect-ratio:1.56;flex-shrink:0;border:1px solid #d4a15880}
 .ws-swatch img{width:100%;height:100%;object-fit:cover;image-rendering:pixelated;display:block}
-.ws-bmeta{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.ws-bhead{display:flex;align-items:center;justify-content:space-between;gap:4px}
-.ws-bnum{font-size:10px;color:#c9a672;letter-spacing:.08em}
-.ws-badge{font-size:9.5px;padding:1px 5px;border-radius:2px;background:#10152ce0;color:#d6cba8;border:1px solid #c89f6450;letter-spacing:.04em;flex-shrink:0}
-.ws-book.ready .ws-badge{background:#7d332ce8;color:#fff2cc;border-color:#ffce78aa}
-.ws-book.collected .ws-badge{background:#3c6945eb;color:#f3ffdc;border-color:#a8e09e88}
-.ws-bmeta strong{font-family:"STKaiti","KaiTi","Songti SC",serif;font-size:14.5px;font-weight:500;letter-spacing:.08em;color:#ffebc0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ws-bmeta small{font-size:10px;color:#9ea5c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-bmeta{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.ws-bhead{display:flex;align-items:center;justify-content:space-between;gap:2px}
+.ws-bnum{font-size:12px;color:#d7ae75;letter-spacing:.1em}
+.ws-badge{font:10.5px/1.3 "Microsoft YaHei","PingFang SC",sans-serif;color:#929cba;letter-spacing:.03em;flex-shrink:0}
+.ws-book.ready .ws-badge{color:#ffe296}
+.ws-book.collected .ws-badge{color:#bfefd8}
+.ws-bmeta strong{font-family:"STKaiti","KaiTi","Songti SC",serif;font-size:clamp(15px,1.08vw,20px);font-weight:500;letter-spacing:.13em;color:#ffebc0;white-space:nowrap}
+.ws-bmeta small{font:10.5px "Microsoft YaHei","PingFang SC",sans-serif;color:#b1b6cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ws-tip{
-  position:absolute;z-index:44;pointer-events:none;transform:translate(-50%,-125%);
-  padding:5px 10px;border-radius:4px;background:#181b34ee;border:1px solid #e6be7878;
-  color:#ffebb8;font-size:11.5px;letter-spacing:.06em;white-space:nowrap;
-  box-shadow:0 6px 18px #040612b8;backdrop-filter:blur(6px)
+  position:absolute;z-index:44;pointer-events:none;transform:translate(-50%,-100%);
+  padding:7px 12px;border-radius:3px;background:#2b2035f2;border:1px solid #e6be7878;
+  color:#ffebb8;font-size:14px;letter-spacing:.06em;white-space:nowrap;max-width:95vw;box-shadow:0 6px 18px #040612b8
 }
 #ws-note{
   position:absolute;left:50%;top:max(12%,env(safe-area-inset-top,0px) + 68px);transform:translateX(-50%);
-  background:#1f1c38f2;border:1px solid #d8ae6c66;color:#ffe6b5;padding:9px 16px;border-radius:5px;
-  font-size:12.5px;letter-spacing:.06em;max-width:min(540px,88vw);text-align:center;line-height:1.5;
+  background:#33213af2;border:1px solid #d8ae6c66;color:#ffe6b5;padding:9px 16px;border-radius:5px;
+  font-size:14px;letter-spacing:.06em;max-width:min(540px,88vw);text-align:center;line-height:1.5;
   opacity:0;pointer-events:none;transition:opacity .28s;box-shadow:0 8px 24px #040714a8;z-index:45
 }
 #ws-note.on{opacity:1}
@@ -189,33 +212,77 @@ main.study-2d #targets{pointer-events:none;opacity:0}
   display:flex;align-items:center;justify-content:center;padding:20px;opacity:0;pointer-events:none;transition:opacity .28s;z-index:50
 }
 #jinpu-modal.open{opacity:1;pointer-events:auto}
-.jp-card{width:min(760px,94vw);max-height:84vh;overflow-y:auto;background:linear-gradient(180deg,#141a35,#11152b);border:1px solid #d8ae6c55;border-radius:8px;padding:20px 22px;box-shadow:0 18px 48px #02040cd8;color:#eadfc8}
+.jp-card{width:min(760px,94vw);max-height:84vh;overflow-y:auto;background:linear-gradient(180deg,#342439,#201930);border:1px solid #d8ae6c55;border-radius:8px;padding:20px 22px;box-shadow:0 18px 48px #02040cd8;color:#eadfc8}
 .jp-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px}
 .jp-top h2{margin:0;font-family:"STKaiti","KaiTi","Songti SC",serif;font-weight:500;font-size:24px;color:#ffebb8;letter-spacing:.12em}
 .jp-top h2 span{font-family:-apple-system,"PingFang SC",sans-serif;font-size:12px;color:#d6b884;margin-left:10px;letter-spacing:.06em}
 .jp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
-.jp-item{display:flex;gap:10px;padding:9px;border-radius:5px;background:#192140;border:1px solid #c89f642c;opacity:.68}
+.jp-item{display:flex;gap:10px;padding:9px;border-radius:5px;background:#392a40;border:1px solid #c89f642c;opacity:.68}
 .jp-item.done{opacity:1;border-color:#f0c47699;background:linear-gradient(90deg,#292446,#1b2447)}
 .jp-item img{width:76px;height:46px;object-fit:cover;border-radius:3px;image-rendering:pixelated;flex-shrink:0;border:1px solid #d4a15855}
 .jp-info{min-width:0;flex:1}
 .jp-h{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .jp-h strong{font-family:"STKaiti","KaiTi","Songti SC",serif;font-size:14px;color:#ffebc0;font-weight:500}
-.jp-h span{font-size:10px;padding:1px 6px;border-radius:2px;background:#10152c;color:#c9b489}
+.jp-h span{font-size:10px;padding:1px 6px;border-radius:2px;background:#302238;color:#c9b489}
 .jp-item.done .jp-h span{background:#3c6945;color:#f3ffdc}
 .jp-art{font-size:10.5px;color:#9ea5c4;margin:2px 0 4px}
-.jp-info p{margin:0;font-size:11px;line-height:1.45;color:#cfd4ea}
+.jp-info p{margin:0;font-size:12px;line-height:1.45;color:#cfd4ea}
 .jp-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;border-top:1px solid #c89f6428;font-size:11.5px;color:#a5acc8}
 
-@media(max-width:1040px){
-  .ws-shelf{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+@media(max-width:1220px){
+  .ws-book{gap:7px;padding:7px}.ws-bmeta small{display:none}.ws-bmeta strong{font-size:14px}.ws-swatch{width:34%}
+  .ws-tool{height:37px;min-width:38px}.ws-actions{gap:10px}
 }
-@media(max-width:620px){
-  .ws-brand{gap:8px}.ws-title{font-size:17px;white-space:nowrap}.ws-title span{font-size:11px}.ws-sub,.ws-floor-cap{display:none}
-  .ws-actions{gap:5px}.ws-pill{padding:5px 9px;font-size:10.5px}
-  .ws-shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-  .ws-swatch{width:46px;height:30px}.ws-bmeta strong{font-size:13px}
+@media(max-width:960px),(max-height:560px){
+  #ws-ui{padding:max(12px,env(safe-area-inset-top,0px) + 7px) 2.4% max(10px,env(safe-area-inset-bottom,0px) + 7px)}
+  .ws-title{font-size:22px}.ws-actions{gap:9px}
+  .ws-brand{gap:11px}.ws-brand .mark{width:26px;height:30px}.ws-brand .mark svg{width:23px;height:25px}
+  .ws-tool{min-width:32px;height:32px;padding:0 5px}
+  .ws-tool canvas,.ws-label canvas{width:22px;height:22px}
+  #ws-jinpu-btn{padding-right:5px}#ws-jinpu-btn span{display:none}
+  .ws-label{font-size:14px;gap:5px;padding:6px 2px}.ws-label span{font-size:15px}
+  .ws-shelf{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .ws-bmeta strong{font-size:13px}.ws-bnum{font-size:11px}
+  .ws-dock{gap:10px}
+}
+@media(max-width:640px){
+  .ws-brand{gap:10px}.ws-title{font-size:19px}.ws-title span{font-size:14px}
+  .ws-brand .mark{width:22px;height:25px}.ws-brand .mark svg{width:19px;height:22px}
+  .ws-sign{font-size:10px;padding:2px 4px}
+  .ws-label{font-size:12px;letter-spacing:.045em}
+  .ws-pill{padding:6px 9px;font-size:13px}
+  .ws-book{gap:6px;padding:6px}.ws-badge{font-size:10px}
   .jp-grid{grid-template-columns:1fr}.jp-foot{flex-direction:column;align-items:stretch;text-align:center}
+  .jp-card{padding:16px}.jp-item{padding:7px}.jp-item img{width:62px;height:40px}
   .back-ws{margin-left:6px;padding:4px 8px;font-size:11px}
+}
+@media(max-aspect-ratio:4/5) and (min-height:480px){
+  #ws-ui{padding:max(20px,env(safe-area-inset-top,0px) + 12px) 4% max(15px,env(safe-area-inset-bottom,0px) + 8px)}
+  .ws-top{flex-direction:column;gap:19px}.ws-brand{gap:15px}.ws-title{font-size:26px}.ws-title span{font-size:17px}
+  .ws-actions{justify-content:center;gap:14px}.ws-tool{height:34px;min-width:34px}
+  #ws-jinpu-btn{padding-right:8px}#ws-jinpu-btn span{display:inline;font-size:13px}
+  .ws-shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ws-swatch{width:34%}.ws-book{padding:8px}.ws-bmeta strong{font-size:14px}
+  #workshop.shelf-open .ws-chapter:not(:focus-visible){opacity:0;pointer-events:none}
+  #workshop.shelf-open .ws-chapter.hi{opacity:1}
+}
+@media(max-height:550px){
+  .ws-top{gap:7px}.ws-shelf{grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+  .ws-bhead,.ws-swatch,.ws-book small,.ws-title span{display:none}.ws-book{justify-content:center;padding:6px 0}
+  .ws-book strong{font-size:12px;letter-spacing:0}.ws-bmeta{flex:0 1 auto}
+  .ws-actions{gap:8px}.ws-label{font-size:12px;gap:4px}.ws-dock{gap:4px}
+  .ws-sign{font-size:10px;padding:1px 3px}.ws-tool{height:29px;min-width:30px;padding:2px}
+}
+@media(max-height:690px) and (max-width:440px){
+  .ws-top{gap:11px}.ws-tool{height:30px;min-width:30px}
+  .ws-swatch{display:none}.ws-book{padding:5px}.ws-bmeta{align-items:center}
+  .ws-bhead{gap:7px}.ws-title{font-size:21px}.ws-shelf{gap:4px}
+}
+@media(max-width:385px){
+  .ws-title span{font-size:13px}.ws-actions{gap:10px}#ws-jinpu-btn span{font-size:12px}
+}
+@media(max-width:400px) and (max-height:479px){
+  .ws-title span,#ws-jinpu-btn span{display:none}.ws-actions{gap:7px}.ws-label{font-size:11px}
 }
 .v-meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
 .v-meta span{font-size:11px;padding:3px 7px;border-radius:3px;background:#1d2546;border:1px solid #c89f6438;color:#d8caa9}
@@ -286,13 +353,17 @@ main.study-2d #targets{pointer-events:none;opacity:0}
 </style>
 </head>
 <body>
-<section id="workshop" class="in-prologue" aria-label="纹生 · 蜀锦陈设小馆">
-  <canvas id="ws-canvas" aria-label="蜀锦陈设小馆：等距微缩展馆、恒温文物展柜、汉代提花织机与六卷蜀锦陈设"></canvas>
+<section id="workshop" class="in-prologue" aria-label="纹生 · 蜀锦馆">
+  <canvas id="ws-sky" aria-hidden="true"></canvas>
+  <div id="ws-stage">
+    <canvas id="ws-canvas" aria-label="临水蜀锦馆，卷一居中，五卷环绕。左边读锦，右边织锦，前方有小三花。点江景切换时辰和雨雪。滚轮放大，拖动查看，按 H 隐藏或恢复界面。"></canvas>
+    <div id="ws-signs" role="group" aria-label="馆内展区"></div>
+  </div>
   <canvas id="ws-fx" width="960" height="540" aria-hidden="true"></canvas>
   <div id="ws-ui"></div>
   <div id="ws-tip" hidden></div>
   <div id="ws-note" role="status"></div>
-  <div id="jinpu-modal" aria-hidden="true" role="dialog" aria-label="锦谱"></div>
+  <div id="jinpu-modal" inert aria-hidden="true" aria-modal="true" role="dialog" aria-label="锦谱"></div>
 </section>
 <main class="intro-mode">
   <canvas id="scene" aria-label="星汉长明，东方五星连珠、昆仑雪峰、湖心倒影、胡杨、旅人孤灯与城头烽燧"></canvas>
@@ -303,7 +374,7 @@ main.study-2d #targets{pointer-events:none;opacity:0}
     <div class="brand">
       <div class="mark"><svg viewBox="0 0 28 32" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h6v5l-6 6 11 11 11-11-6-6V4h6M3 28h6v-5l-6-6L14 6l11 11-6 6v5h6M14 12l4 4-4 4-4-4z"/></svg></div>
       <strong>纹生</strong><i class="bar"></i><div class="volume"><span class="num">卷一</span>星汉长明</div>
-      <button class="back-ws" id="back-ws" type="button" title="返回纹生·蜀锦陈设小馆">← 锦馆</button>
+      <button class="back-ws" id="back-ws" type="button" title="返回纹生·蜀锦馆">← 锦馆</button>
     </div>
     <div class="tools">
       <button class="tool" id="sound" aria-label="关闭声景与五音" title="关闭声景与五音" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/><path id="mute" d="M3 3l18 18" stroke-width="2" style="display:none"/></svg></button>
@@ -333,7 +404,7 @@ main.study-2d #targets{pointer-events:none;opacity:0}
       <button class="tool" id="save" title="保存画卷" aria-label="保存画卷"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
     </div>
   </footer>
-  <aside id="vis-drawer" aria-hidden="true" aria-label="纹谱解码信息可视化面板"></aside>
+  <aside id="vis-drawer" inert aria-hidden="true" aria-label="纹谱解码信息可视化面板"></aside>
   <div id="skip-hint">轻触画卷，入卷生山河</div>
   <div id="bubble" hidden></div>
   <div id="toast" role="status"></div>
@@ -344,7 +415,13 @@ main.study-2d #targets{pointer-events:none;opacity:0}
 <script src="audio.js"></script>
 <script src="webgl_hd2d.js"></script>
 <script src="infovis.js"></script>
+<script src="gallery_light.js"></script>
 <script src="museum_engine.js"></script>
+<script src="gallery_art.js"></script>
+<script src="waterside.js"></script>
+<script src="atelier.js"></script>
+<script src="exhibits.js"></script>
+<script src="pavilion.js"></script>
 <script src="workshop.js"></script>
 <script src="world.js"></script>
 </body>

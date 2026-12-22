@@ -18,9 +18,17 @@
 !/开发源文件/webgl_hd2d.js
 !/开发源文件/infovis.js
 !/开发源文件/museum_engine.js
+!/开发源文件/gallery_light.js
+!/开发源文件/gallery_art.js
+!/开发源文件/atelier.js
+!/开发源文件/waterside.js
+!/开发源文件/exhibits.js
+!/开发源文件/pavilion.js
 !/开发源文件/workshop.js
 !/开发源文件/world.js
 !/开发源文件/build.cjs
 !/开发源文件/review.cjs
 !/开发源文件/inspect.cjs
 !/开发源文件/touch.cjs
+!/开发源文件/study.cjs
+!/开发源文件/gallery.cjs

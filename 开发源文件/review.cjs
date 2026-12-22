@@ -31,12 +31,13 @@ function findChrome() {
     const targetHtml = path.resolve(__dirname, process.argv[2] || '../纹生·星汉长明.html');
 
     await page.goto(pathToFileURL(targetHtml).href);
-    await page.waitForTimeout(3500);
+    await page.waitForFunction(() => window.__WENSHENG__.state.workshopMode === 'hall');
     await snap('织坊');
+    await page.locator('#ws-shelf-btn').click();
     await page.locator('.ws-book[data-vol="1"]').click();
     await page.waitForTimeout(1600);
     await snap('2D织锦');
-    await page.waitForTimeout(4200);
+    await page.waitForFunction(() => !document.querySelector('#targets').inert);
     assert(await page.evaluate(() => {
       const s = window.__WENSHENG__.state;
       return typeof THREE === 'undefined' && s.opening === 1 && s.ctx instanceof CanvasRenderingContext2D && !(window.screen instanceof CanvasRenderingContext2D);
@@ -79,6 +80,7 @@ function findChrome() {
     assert(await page.evaluate(() => { const s = window.__WENSHENG__.state; return s.yaw === 0 && s.tilt === 0 && s.lit.every(Boolean) && s.fire; }));
     await page.locator('#again').click(); await page.waitForTimeout(1850);
     assert(await page.evaluate(() => { const s = window.__WENSHENG__.state; return !s.lit.some(Boolean) && !s.fire; }));
+    await page.waitForFunction(() => !document.querySelector('#targets').inert);
     await page.locator('#star2').focus(); await page.keyboard.press('Enter');
     assert(await page.evaluate(() => window.__WENSHENG__.state.lit[2]));
     await page.locator('#again').click();

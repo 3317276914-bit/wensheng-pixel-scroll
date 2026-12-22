@@ -210,8 +210,9 @@ function skyArt() {
     '#090e24', '#0e1530', '#162147', '#2f3460', '#7e5270', '#ec9e64', '#2e2545'
   ]));
   // Focused oriental dawn radiance pouring strictly through the mountain pass (x ≈ 466)
-  pixelGlow(c, 466, 222, 235, 112, '#ff9c5472', 6, 2.0);
-  pixelGlow(c, 466, 214, 128, 66, '#ffd4856e', 5, 1.8);
+  // Only the broad horizon tint is fixed to the sky. The dawn follows the
+  // distant pass as the scroll opens, pans or folds back into the weave.
+  pixelGlow(c, 466, 199, 235, 112, '#ff9c5452', 7, 2.0);
 
   // Diagonal Milky Way drifting from upper-right directly down through the five-star apex into the mountain pass
   for (let j = 0; j < 4800; j++) {

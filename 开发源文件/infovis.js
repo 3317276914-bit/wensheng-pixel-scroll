@@ -368,6 +368,7 @@ function createInfoVis(opts) {
       renderOverlaySvg();
     }
     drawerEl.classList.toggle('open', active);
+    drawerEl.inert = !active;
     drawerEl.setAttribute('aria-hidden', String(!active));
     overlayEl.classList.toggle('on', active);
     if (notify && onToggleCallback) onToggleCallback(active);

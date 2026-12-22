@@ -36,6 +36,31 @@ const oldTree = autumn(164, false, 0, -0.08);
 const sister = palette(autumn(249, true, 1, -0.14), ['#84526d', '#3e2d52'], 0.24);
 const grove = palette(autumn(704, true, 1, -0.16), ['#8e5a70', '#402f54'], 0.45);
 
+// Soft rays radiate upward from just beyond the saddle. Compositing this
+// plate first gives both renderers the exact same mountain silhouette.
+function dawnArt() {
+  const sky = sheet(279, 118);
+  const im = sky.createImageData(279, 118);
+  for (let y = 0; y < 118; y++) for (let x = 0; x < 279; x++) {
+    const dx = x - 139, dy = 116 - y;
+    const d = Math.hypot(dx / 139, dy / 114);
+    if (d >= 1) continue;
+    const angle = Math.atan2(dx, dy);
+    const rays = .78 + .067 * cos(angle * 12 + .9) + .044 * sin(angle * 19);
+    const haze = (1 - d) ** 2 * rays;
+    const warm = clamp(1 - Math.hypot(dx / 57, dy / 36));
+    const threshold = BAYER4[(y & 3) * 4 + (x & 3)] / 16;
+    const a = clamp(.85 * haze + .49 * warm);
+    const i = 4 * (y * 279 + x);
+    im.data[i] = 255;
+    im.data[i + 1] = 167 + 66 * warm;
+    im.data[i + 2] = 102 + 68 * warm;
+    im.data[i + 3] = round(255 * floor(22 * a + threshold) / 22);
+  }
+  sky.putImageData(im, 0, 0);
+  return sky;
+}
+
 // Asymmetric Kunlun mountain ranges: commanding eastern hero peak (x≈585), lower western ridge, luminous central pass (x≈466).
 // Outer ends tuck cleanly inside the scroll brocade (x ∈ [166..776]) so silhouettes never slice abruptly off the right rod.
 function range(n) {
@@ -58,19 +83,21 @@ function range(n) {
     const wiggle = 2.9 * sin(x * 0.132 + n) + 1.3 * sin(x * 0.38) + 0.65 * sin(x * 0.56) + R(-1.4, 1.4);
     let y = round(curve(a, x) + wiggle * (1 - 0.15 * n));
     if (n > 1) y -= I(0, 3);
-    // Light emanates from the central eastern pass (x≈466) onto inner faces; outer flanks cool down gently.
+    // The saddle is backlit. Avoid a bright vertical seam where the slope
+    // changes sign, especially when two layers overlap in the valley.
+    const saddle = clamp(1 - abs(x - 466) / 67);
     const side = x < 466 ? -1 : 1;
     const flankDim = clamp((abs(x - 495) - 180) / 170, 0, 1);
     for (let j = 0; j < 306 - y; j++) {
       const u = x + side * (j * 0.52 + 1.2 * sin(j * 0.18) + sin(j * 0.46) + 0.38 * sin(x * 0.7));
       const slopeVal = side * (curve(a, u - 7) - curve(a, u + 7)) / 14;
       const groove = sin(u * 0.15 + n) * 0.34 + sin(u * 0.52) * 0.2 + sin(u * 1.1) * 0.16 + R(-0.12, 0.12);
-      const light = slopeVal + groove + 0.12 * sin(x * 0.22) - flankDim * 0.48;
+      const light = slopeVal * (1 - saddle) + groove + 0.12 * sin(x * 0.22) - flankDim * 0.48 - saddle * .44;
       let v = light < -0.52 ? 0 : light < 0.16 ? 1 : light < 0.78 ? 2 : 3;
       if (n < 2) {
         const ice = (176 - curve(a, x) + n * 14) * 0.66 + sin(u * 0.3) * 3 + groove * 9 + light * 9;
         if (j < ice) v = light > 0.84 ? 5 : light > 0.14 ? 4 : light > -0.3 ? 2 : 1;
-        if (j === 0 && light > -0.18 && flankDim < 0.75) v = 5;
+        if (j === 0 && (light > -0.18 || (!n && saddle > .55)) && flankDim < 0.75) v = 5;
         if (n === 1 && j > 9 && v > 2) v--;
       } else if (j > 6) {
         v = clamp(v - 1, 0, 3);
@@ -114,7 +141,7 @@ function farBank() {
     const x = I(200, 745), y = 280 - abs(x - 468) * 0.064 + I(-3, 3), h = R(5, 15);
     if (abs(x - 468) > 58) paste(c, grove, x, y, h, h);
   }
-  pixelGlow(c, 466, 278, 128, 24, '#ffae6358', 4, 1.8);
+  pixelGlow(c, 466, 283, 128, 17, '#ffae632e', 4, 1.8);
   for (let i = 0; i < 150; i++) {
     const x = R(172, 770);
     const sy = 286 + sin(x * 0.032) * 2 + R(-5, 3);

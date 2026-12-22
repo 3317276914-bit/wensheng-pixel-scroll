@@ -19,6 +19,7 @@ function createAudioEngine() {
   let windGain = null, windFilter = null, windPan = null;
   let fireGain = null, firePan = null, fireActive = false, fireCrackleTimer = null;
   let padVoices = [], enabled = false, chimeTimers = [];
+  let purrBuffer = null, purring = null;
   let freqData = null, timeData = null;
   const starEnergies = [0, 0, 0, 0, 0];
 
@@ -478,19 +479,31 @@ function createAudioEngine() {
       o.start(n);
       o.stop(n + 0.065);
     } else if (kind === 'purr') {
-      // Gentle cozy museum cat purr + soft high chime
-      const o = ac.createOscillator(), lfo = ac.createOscillator(), lfoG = ac.createGain(), g = ac.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(92, n);
-      lfo.type = 'sine'; lfo.frequency.setValueAtTime(24, n);
-      lfoG.gain.value = 0.025;
-      g.gain.setValueAtTime(0.0001, n);
-      g.gain.linearRampToValueAtTime(0.055, n + 0.08);
-      g.gain.exponentialRampToValueAtTime(0.0001, n + 0.55);
-      lfo.connect(lfoG).connect(g.gain);
-      o.connect(g).connect(dryBus);
-      o.onended = () => { o.disconnect(); lfo.disconnect(); lfoG.disconnect(); g.disconnect(); };
-      o.start(n); lfo.start(n);
-      o.stop(n + 0.6); lfo.stop(n + 0.6);
+      // Two soft breaths. A pulse train with low harmonics and a little
+      // filtered air keeps the purr audible on small speakers.
+      if (purring) return;
+      if (!purrBuffer) {
+        const rate = ac.sampleRate;
+        purrBuffer = ac.createBuffer(1, floor(rate * 1.95), rate);
+        const data = purrBuffer.getChannelData(0);
+        let phase = 0, air = 0;
+        for (let i = 0; i < data.length; i++) {
+          const t = i / rate;
+          const breath = .45 + .55 * abs(sin(t * 3.35));
+          const envelope = clamp(t / .12) * clamp((1.94 - t) / .38) * breath;
+          phase += tau * (24.5 + 1.25 * sin(t * 4.1) + .24 * sin(t * 19)) / rate;
+          const pulse = .53 + .47 * cos(phase);
+          air = .91 * air + .09 * (Math.random() * 2 - 1);
+          data[i] = envelope * pulse * (.052 * sin(phase * 4) + .028 * sin(phase * 6) +
+            .012 * sin(phase * 9) + .068 * air);
+        }
+      }
+      const src = ac.createBufferSource();
+      src.buffer = purrBuffer;
+      src.connect(dryBus);
+      src.onended = () => { src.disconnect(); purring = null; };
+      purring = src;
+      src.start(n);
     }
   }
 

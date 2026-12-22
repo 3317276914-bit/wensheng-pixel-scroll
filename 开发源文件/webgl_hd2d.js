@@ -2,10 +2,10 @@
 // Lightweight zero-dependency WebGL2 HD-2D Post & Lighting Compositor.
 // Upgrades our crisp pixel-art layers with:
 //   1) GPU Sobel relief normal-mapping illuminated dynamically by the traveler's lantern,
-//      watchtower rooftop bonfire, five-star celestial radiance, and 2D silk brocade sheen;
+//      watchtower rooftop bonfire, and 2D silk brocade sheen;
 //   2) Real-time GPU lake wave UV refraction, dynamic ripple-ring reflection distortion & Fresnel depth;
-//   3) Occluded volumetric Kunlun mountain-pass dawn shafts (god-rays);
-//   4) Bayer-4x4 ordered-dithered selective pixel bloom (zero muddy Gaussian blur!) & audio reactivity.
+//   3) Bayer-4x4 ordered-dithered selective pixel bloom & audio reactivity.
+// Dawn is composited behind the far ridge in world.js, before this pass.
 // Gracefully returns null if WebGL2 is unavailable so Canvas 2D fallback runs seamlessly.
 function createHD2DRenderer(glCanvas) {
   let gl = null;
@@ -43,7 +43,6 @@ function createHD2DRenderer(glCanvas) {
   uniform vec2 u_res;          // logical pixel resolution (e.g. 960 x 540 or W x H)
   uniform float u_time;
   uniform float u_audioEnergy; // 0..1 live Web Audio RMS
-  uniform float u_litRatio;    // 0..1 fraction of 5 stars lit
   uniform float u_finale;      // 0..1 all-5-stars climax ramp
 
   // Intro 2D brocade state for real-time 3D silk normal sheen & cylindrical roller edge shading
@@ -52,7 +51,6 @@ function createHD2DRenderer(glCanvas) {
   uniform float u_unroll;      // 0..1
 
   // Dynamic 3D light anchors in top-down UV (0..1, 0..1)
-  uniform vec2 u_passPos;      // Kunlun mountain pass glow center
   uniform vec2 u_lanternPos;   // Traveler lantern
   uniform float u_lanternAmt;  // 0..1 (fades in with opening)
   uniform vec2 u_firePos;      // Watchtower rooftop bonfire
@@ -211,32 +209,6 @@ function createHD2DRenderer(glCanvas) {
         }
       }
 
-      // Light C: Five-Star Celestial & Eastern Pass Illumination (modulates subtly with live audio energy!)
-      float starBoost = (0.28 + 0.52 * u_litRatio + 0.25 * u_finale) * (1.0 + u_audioEnergy * 0.38);
-      float passLight = pixelPointLight(snapUV, u_passPos, 0.68, N, 0.18, aspect, px, 7.0) * u_lanternAmt;
-      col += vec3(0.95, 0.78, 0.54) * passLight * 0.12 * starBoost;
-
-      // 3) Occluded Volumetric Kunlun Mountain-Pass God-Rays (delicate dawn starlight shafts)
-      vec2 toPass = u_passPos - snapUV;
-      float passDist = length(toPass * aspect);
-      if (passDist < 0.62 && snapUV.y < 0.64) {
-        float rayAccum = 0.0;
-        vec2 stepUV = toPass / 6.0;
-        vec2 p = snapUV;
-        for (int i = 0; i < 6; i++) {
-          p += stepUV;
-          float sLum = luma(sampleScene(p));
-          // Bright sky/pass emits light shafts; darker mountain peaks naturally occlude them!
-          rayAccum += smoothstep(0.24, 0.66, sLum);
-        }
-        rayAccum /= 6.0;
-        float angle = atan(toPass.y, toPass.x);
-        float beamPattern = 0.72 + 0.28 * sin(angle * 11.0 + u_time * 0.28);
-        float shaft = rayAccum * pow(1.0 - passDist / 0.62, 2.2) * beamPattern * u_lanternAmt;
-        float ditherShaft = (floor(shaft * 8.0 + bayer4(px)) / 8.0);
-        col += vec3(1.0, 0.76, 0.44) * mix(shaft, ditherShaft, 0.45) * (0.08 + 0.10 * u_finale + 0.06 * u_audioEnergy);
-      }
-
       // Ripple crest highlight on lake
       if (rippleCrest > 0.001) {
         col += vec3(0.68, 0.90, 1.0) * rippleCrest * (0.7 + 0.3 * bayer4(px));
@@ -314,8 +286,8 @@ function createHD2DRenderer(glCanvas) {
 
   const U = {};
   [
-    'u_scene', 'u_waterMask', 'u_res', 'u_time', 'u_audioEnergy', 'u_litRatio', 'u_finale',
-    'u_brocadeMix', 'u_brocadeRect', 'u_unroll', 'u_passPos', 'u_lanternPos', 'u_lanternAmt',
+    'u_scene', 'u_waterMask', 'u_res', 'u_time', 'u_audioEnergy', 'u_finale',
+    'u_brocadeMix', 'u_brocadeRect', 'u_unroll', 'u_lanternPos', 'u_lanternAmt',
     'u_firePos', 'u_fireAmt', 'u_ripples', 'u_rippleCount', 'u_panTilt'
   ].forEach(name => { U[name] = gl.getUniformLocation(prog, name); });
 
@@ -348,12 +320,10 @@ function createHD2DRenderer(glCanvas) {
     gl.uniform2f(U.u_res, w, h);
     gl.uniform1f(U.u_time, params.time);
     gl.uniform1f(U.u_audioEnergy, params.audioEnergy);
-    gl.uniform1f(U.u_litRatio, params.litRatio);
     gl.uniform1f(U.u_finale, params.finale);
     gl.uniform1f(U.u_brocadeMix, params.brocadeMix);
     gl.uniform4f(U.u_brocadeRect, params.brocadeRect[0], params.brocadeRect[1], params.brocadeRect[2], params.brocadeRect[3]);
     gl.uniform1f(U.u_unroll, params.unroll);
-    gl.uniform2f(U.u_passPos, params.passPos[0], params.passPos[1]);
     gl.uniform2f(U.u_lanternPos, params.lanternPos[0], params.lanternPos[1]);
     gl.uniform1f(U.u_lanternAmt, params.lanternAmt);
     gl.uniform2f(U.u_firePos, params.firePos[0], params.firePos[1]);

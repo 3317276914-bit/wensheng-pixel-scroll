@@ -5,6 +5,9 @@
   const ctx = view.getContext('2d', { alpha: false });
   const glCanvas = $('glscene');
   const main = document.querySelector('main');
+  const targets = $('targets');
+  const sceneFooter = main.querySelector('footer');
+  const sceneHeader = main.querySelector('header');
 
   // Initialize WebGL2 HD-2D compositor (transparently falls back to Canvas 2D if unavailable/disabled)
   const hd2d = typeof createHD2DRenderer === 'function' ? createHD2DRenderer(glCanvas) : null;
@@ -50,6 +53,7 @@
 
   // Pre-baked pixel scenery cards & 2D 1:1 Han brocade
   const sky = skyArt();
+  const dawn = dawnArt();
   const silk = cloth();
   const brocade2D = brocadeArt();
   const rod = rollArt();
@@ -736,8 +740,7 @@
     const introOpen = clamp((introTime - SPROUT_START) / (INTRO_END - SPROUT_START));
     const studyHide = 1 - smooth(studyFold / 0.46);
     opening = introOpen * studyHide;
-    main.classList.toggle('intro-mode', introTime < SPROUT_START + 0.25);
-    main.classList.toggle('study-2d', studyFold > 0.25);
+    syncSceneControls();
 
     const activeParallax = smooth((g.lay - 0.65) / 0.35) * (1 - smooth(studyFold / 0.35));
     pan = (yaw / 15) * activeParallax;
@@ -757,10 +760,17 @@
     if (opening > 0.002) {
       ctx.save();
       clipContours(ctx);
-      for (let i = 0; i < 4; i++) hinge(ridges[i], -0.97 + i * 0.145, 277);
+      // Draw the sky and the far ridge in one transform, including during
+      // unfolding. No post-process may paint this light over the mountains.
+      onCard(-0.97, 277, c => {
+        c.save();
+        c.globalAlpha *= clamp(.84 + .07 * litRatio + .07 * finale + .1 * lastTelemetry.energy);
+        c.drawImage(dawn.canvas, 466 - 139, 215 - 116);
+        c.restore();
+        c.drawImage(ridges[0].canvas, 0, 0);
+      });
+      for (let i = 1; i < 4; i++) hinge(ridges[i], -0.97 + i * 0.145, 277);
       onCard(-0.6, 260, c => {
-        pixelGlow(c, 466, 224, 108, 50, '#ff9c5446', 5, 1.9);
-        if (finale > 0.02) pixelGlow(c, 466, 218, 92, 46, '#ffd68238', 4, 1.8, finale);
         for (let i = 0; i < 4; i++) {
           const u = 478 + 70 * sin(t * 0.042) - i * 10;
           const b = 180 + abs(i - 1) * 4 + 3 * sin(t * 0.6 + i * 0.4);
@@ -810,10 +820,9 @@
     stars(finale, g);
 
     waterMaskDirty = true;
-    // Run WebGL2 HD-2D Normal-Mapping + Real-Time Multi-Ripple Lake Refraction + Volumetric God-Rays + Pixel Bloom
+    // WebGL2 surface lights, multi-ripple lake refraction and pixel bloom.
     if (hd2d) {
       renderWaterMask();
-      const [pxPass, pyPass] = point(466, 222, -0.6);
       const [pxLan, pyLan] = point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
       const [pxFire, pyFire] = point(ANCHORS.fire.x, ANCHORS.fire.y, -0.21);
       const fireAmt = fire ? smooth((t - effects.fire) / 0.45) * smooth((opening - 0.3) / 0.5) : 0;
@@ -825,12 +834,10 @@
       hd2d.render(view, waterMask.canvas, {
         time: t,
         audioEnergy: lastTelemetry.energy,
-        litRatio,
         finale,
         brocadeMix,
         brocadeRect: [(X + stageShiftX - g.curTopW) / W, (Y + g.curBackY) / H, (X + stageShiftX + g.curTopW) / W, (Y + g.curFrontY) / H],
         unroll: g.unroll,
-        passPos: [pxPass / W, pyPass / H],
         lanternPos: [pxLan / W, pyLan / H],
         lanternAmt: smooth((opening - 0.55) / 0.45),
         firePos: [pxFire / W, pyFire / H],
@@ -866,7 +873,7 @@
     if (active !== undefined) el.setAttribute('aria-pressed', String(active));
   }
 
-  $('sound').onclick = () => {
+  function toggleSound() {
     const next = !audio.enabled;
     const ok = audio.setEnabled(next);
     $('sound').classList.remove('cta');
@@ -876,15 +883,20 @@
     }
     $('mute').style.display = audio.enabled ? 'none' : '';
     label('sound', audio.enabled ? '关闭声景与五音' : '开启声景与五音', audio.enabled);
-    if (audio.enabled) {
+    if (audio.enabled && inWorkshop) {
+      audio.tryUnlock();
+      audio.playInteraction('lamp');
+    } else if (audio.enabled) {
       audio.syncStarPads(lit);
       audio.setFire(fire);
       audio.playStar(2, 0.8);
       toast('已开启西域夜风与五音声景');
     }
-  };
+  }
+  $('sound').onclick = toggleSound;
 
   $('hint').onclick = () => {
+    if (!sceneEnabled()) return;
     const active = $('targets').classList.toggle('show');
     label('hint', active ? '收起互动提示' : '显示互动提示', active);
     if (active) toast('轻触星辰，也可探访四处微光');
@@ -901,6 +913,7 @@
   document.onfullscreenchange = () => label('full', document.fullscreenElement ? '退出全屏' : '全屏');
 
   function center() {
+    if (hold && hold.owner.hasPointerCapture(hold.id)) hold.owner.releasePointerCapture(hold.id);
     hold = null;
     aimX = aimY = 0;
   }
@@ -916,25 +929,39 @@
   function skipIntro() {
     introTime = INTRO_END;
     opening = 1;
-    main.classList.remove('intro-mode');
+    syncSceneControls();
+  }
+
+  // Study owns input even in 留景对照, where studyFold is zero. Keep it until
+  // the last frame of the return animation, and never leave invisible buttons tabbable.
+  function sceneEnabled() {
+    return !inWorkshop && !infoVis.active && studyFold === 0 && introTime >= INTRO_END;
+  }
+
+  function syncSceneControls() {
+    const enabled = sceneEnabled();
+    const studying = infoVis.active || studyFold > 0;
+    const intro = introTime < SPROUT_START + 0.25;
+    if (main.inert !== inWorkshop) main.inert = inWorkshop;
+    main.classList.toggle('intro-mode', intro);
+    main.classList.toggle('studying', studying);
+    if (sceneHeader.inert !== intro) sceneHeader.inert = intro;
+    if (targets.hidden === enabled) {
+      targets.hidden = !enabled;
+      targets.inert = !enabled;
+      sceneFooter.inert = !enabled;
+      $('hint').disabled = !enabled;
+      if (!enabled) {
+        center();
+        untip();
+      }
+    }
   }
 
   function activate(id) {
-    skipIntro();
+    if (!sceneEnabled()) return;
     if (id.startsWith('star')) {
-      const i = +id.slice(-1);
-      audio.playStar(i);
-      if (lit[i]) return;
-      lit[i] = true;
-      when[i] = t;
-      pins[i].b.setAttribute('aria-pressed', 'true');
-      audio.syncStarPads(lit);
-      progress();
-      if (lit.every(Boolean)) {
-        finished = t;
-        audio.playFinale(() => lit.every(Boolean));
-        if (workshop) workshop.markCollected(1);
-      }
+      playStar(+id.slice(-1));
     } else {
       effects[id] = t;
       if (id === 'tree') {
@@ -964,6 +991,22 @@
     }
   }
 
+  // The study desk's own sound rows may play a note without re-opening the scene.
+  function playStar(i) {
+    audio.playStar(i);
+    if (lit[i]) return;
+    lit[i] = true;
+    when[i] = t;
+    pins[i].b.setAttribute('aria-pressed', 'true');
+    audio.syncStarPads(lit);
+    progress();
+    if (lit.every(Boolean)) {
+      finished = t;
+      audio.playFinale(() => lit.every(Boolean));
+      if (workshop) workshop.markCollected(1);
+    }
+  }
+
   // Initialize "收景读纹 · 研习案" Study Desk (观锦 / 析纹 / 识色 / 寻意)
   const infoVis = createInfoVis({
     overlayEl: $('vis-overlay'),
@@ -979,12 +1022,13 @@
       if (tabId === 'yi' && workshop) workshop.markCollected(1);
     },
     onSelectStar: idx => {
+      if (!infoVis.active || inWorkshop) return;
       if (!audio.enabled) {
         audio.setEnabled(true);
         $('mute').style.display = 'none';
         label('sound', '关闭声景与五音', true);
       }
-      activate('star' + idx);
+      playStar(idx);
     }
   });
 
@@ -1009,7 +1053,11 @@
 
   function openWorkshop(withPrologue = false) {
     inWorkshop = true;
+    // Leaving the valley silences its fire and chords. The collected stars
+    // and the actual bonfire state are restored on the next entry.
+    audio.reset();
     if (infoVis.active) infoVis.setActive(false);
+    syncSceneControls();
     untip();
     center();
     if (workshop) workshop.show(withPrologue);
@@ -1020,6 +1068,7 @@
       rootEl: $('workshop'),
       canvasEl: $('ws-canvas'),
       audio,
+      toggleSound,
       onEnterVolume1: openVolume1
     });
     if (inWorkshop) workshop.show(true);
@@ -1037,6 +1086,14 @@
 
   infoVis.onToggle(active => {
     label('decode', active ? '收起研习案，复展山河' : '收景研习（观锦·析纹·识色·寻意）', active);
+    syncSceneControls();
+    if (active) {
+      center();
+      untip();
+      $('vis-close').focus({ preventScroll: true });
+    } else if (!inWorkshop) {
+      $('decode').focus({ preventScroll: true });
+    }
   });
 
   $('decode').onclick = () => {
@@ -1059,6 +1116,7 @@
     // Always replay the full 2D brocade -> 3D tilt -> sprout opening sequence!
     introTime = 0;
     opening = 0;
+    syncSceneControls();
     lit.fill(false);
     when.fill(-100);
     finished = -99;
@@ -1067,7 +1125,7 @@
   };
 
   function tip(p) {
-    if (introTime < SPROUT_START + 0.25) return;
+    if (!sceneEnabled()) return;
     hover = p.id;
     const b = $('bubble');
     b.textContent = p.title;
@@ -1078,6 +1136,7 @@
   function untip() {
     hover = '';
     $('bubble').hidden = true;
+    $('bubble').textContent = '';
   }
 
   function pin(id, title, loc, size, toggleable = false) {
@@ -1103,6 +1162,7 @@
   pin('lake', ANCHORS.lake.title, [ANCHORS.lake.x, ANCHORS.lake.y, ANCHORS.lake.d], ANCHORS.lake.size);
 
   function updatePins() {
+    if (!sceneEnabled()) return;
     for (const p of pins) {
       const [x, y] = point(...p.loc), s = p.b.style;
       s.left = round(x * kx) + 'px';
@@ -1128,8 +1188,7 @@
 
   function start(e) {
     if (e.button !== 0 || !e.isPrimary || hold) return;
-    if (e.target.closest('#vis-drawer')) return;
-    if (studyFold > 0.1) return;
+    if (inWorkshop || infoVis.active || studyFold > 0) return;
     // Clicking during the 2D brocade showcase smoothly triggers the 2D -> 3D fold & sprout transition (never teleports past it!)
     if (introTime < HOLD_END) {
       introTime = HOLD_END;
@@ -1139,10 +1198,11 @@
       skipIntro();
       return;
     }
-    hold = { x: e.clientX, y: e.clientY, a: yaw, b: tilt, button: e.target.closest('.target'), moved: false, id: e.pointerId };
+    hold = { x: e.clientX, y: e.clientY, a: yaw, b: tilt, button: e.target.closest('.target'), moved: false, id: e.pointerId, owner: e.currentTarget };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function drag(e) {
+    if (!sceneEnabled()) return;
     if (hold && e.pointerId === hold.id) {
       const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
       if (hypot(dx, dy) > 5) hold.moved = true;
@@ -1157,7 +1217,7 @@
     }
   }
   function end(e) {
-    if (!hold || e.pointerId !== hold.id) return;
+    if (!sceneEnabled() || !hold || e.pointerId !== hold.id) return;
     if (!hold.moved) {
       const rectBox = main.getBoundingClientRect();
       const cx = (e.clientX - rectBox.left) / kx;
@@ -1338,6 +1398,7 @@
       return {
         ctx, view, glCanvas, main, X, Y, W, H, inWorkshop,
         workshopMode: workshop ? workshop.mode : 'hidden',
+        workshopRenderer: workshop?.renderer, mood: workshop?.moodName,
         collectedCount: workshop ? workshop.collectedCount : 0,
         introTime, INTRO_END, opening, studyFold,
         enabled: audio.enabled, renderMode: hd2d ? hd2d.backend : 'Canvas 2D',
