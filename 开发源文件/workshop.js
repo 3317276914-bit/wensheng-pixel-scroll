@@ -1,7 +1,7 @@
 'use strict';
 // 纹生 · 蜀锦馆。单一展品编号同时用于立体场景拾取、展签与键盘焦点。
 function createWorkshop(opts) {
-  const { rootEl, onEnterVolume1, audio, toggleSound } = opts;
+  const { rootEl, onEnterVolume, audio, toggleSound } = opts;
   const canvasEl=opts.canvasEl;
   const fxCanvas = rootEl.querySelector('#ws-fx');
   const fxCtx = fxCanvas.getContext('2d');
@@ -22,9 +22,9 @@ function createWorkshop(opts) {
     },
     {
       num: '卷二', id: 2, title: '花树双禽', artifact: '唐黄地花树对鸟纹锦', era: '唐 · 成都博物馆',
-      ready: false, colors: ['#c88e32', '#9c362e', '#4b7a5a', '#f2dcb0', '#3d2842'],
-      action: '触枝引来另一只含绶鸟，对照花树团窠外环与对禽对称骨架。',
-      quote: '繁枝衔绶带，双禽入团窠。'
+      ready: true, colors: ['#c88e32', '#48795d', '#335d91'],
+      action: '轻点空枝，等双鸟相望。收景后找一找鸟喙衔着的绶带。',
+      quote: GARDEN_VERSE
     },
     {
       num: '卷三', id: 3, title: '浣花春晓', artifact: '落花流水锦', era: '传统蜀锦复原',
@@ -85,13 +85,15 @@ function createWorkshop(opts) {
   let collected = new Set();
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    if (Array.isArray(saved)) saved.forEach(id => collected.add(id));
+    if (Array.isArray(saved)) saved.forEach(id => {
+      if (VOLUMES.some(v => v.id === id && v.ready)) collected.add(id);
+    });
   } catch {}
   function saveProgress() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...collected])); } catch {}
   }
   function markCollected(volId) {
-    if (collected.has(volId)) return;
+    if (collected.has(volId) || !VOLUMES.some(v => v.id === volId && v.ready)) return;
     collected.add(volId);
     saveProgress();
     refreshUI();
@@ -111,7 +113,7 @@ function createWorkshop(opts) {
   const pavilion=createPavilion(gb,OBJ,silk,mState);
   const VOL_TO_OBJ=Object.fromEntries(pavilion.stopIds.map((id,i)=>[i+1,id]));
   for(const v of VOLUMES.slice(1)) {
-    OBJ_TIPS[VOL_TO_OBJ[v.id]] = v.num+'《'+v.title+'》 · '+(v.id===4?'开关宫灯':'织造中');
+    OBJ_TIPS[VOL_TO_OBJ[v.id]] = v.num+'《'+v.title+'》 · '+(v.ready?'启卷':v.id===4?'开关宫灯':'织造中');
   }
   let frame = {x:0,y:0,w:CANVAS_W,h:CANVAS_H};
   let previousMood=-1, previousHover=-1, lastDraw=-1;
@@ -122,6 +124,7 @@ function createWorkshop(opts) {
   let mode='prologue',pt=0,t=0,hoverObjId=0,cardHoverObjId=0;
   let rafId=0,lastNow=performance.now(),lastAnimStamp=-1;
   let jinpuOpen=false,enteringTransition=0,noteTimer=null;
+  let enteringVolume = 1;
   const ui=s=>uiHost.querySelector(s);
   function showNote(msg) {
     previewToast.textContent = msg;
@@ -134,6 +137,7 @@ function createWorkshop(opts) {
     if(mode!=='hall' || enteringTransition>0 || jinpuOpen) return;
     if (audio) audio.tryUnlock();
     if (vol.ready) {
+      enteringVolume = vol.id;
       clearHover();
       uiHost.inert=true;
       stage.inert=true;
@@ -362,13 +366,11 @@ function createWorkshop(opts) {
       paintGallerySky(skyCanvas,mState.mood);
       lastAnimStamp=-1;
     }
-    const v1Btn = uiHost.querySelector('.ws-book[data-vol="1"]');
-    if (v1Btn) {
-      const badge = v1Btn.querySelector('.ws-badge');
-      const done = collected.has(1);
-      v1Btn.classList.toggle('collected', done);
-      if (badge) badge.textContent = done ? '已入谱' : '可启卷';
-    }
+    uiHost.querySelectorAll('.ws-book.ready').forEach(btn => {
+      const done = collected.has(Number(btn.dataset.vol));
+      btn.classList.toggle('collected', done);
+      btn.querySelector('.ws-badge').textContent = done ? '已入谱' : '可启卷';
+    });
   }
 
   function openJinpu(show) {
@@ -387,12 +389,13 @@ function createWorkshop(opts) {
     const rows = VOLUMES.map(v => {
       const done = collected.has(v.id);
       return `
-        <div class="jp-item ${done ? 'done' : ''}">
+        <div class="jp-item ${done ? 'done' : ''} ${v.ready ? 'ready' : ''}">
           <img src="${makeSwatchDataUrl(v)}" alt="${v.artifact}">
           <div class="jp-info">
             <div class="jp-h"><strong>${v.num} · ${v.title}</strong><span>${done ? '已收录' : (v.ready ? '待研习收录' : '未织造')}</span></div>
             <div class="jp-art">${v.artifact} · ${v.era}</div>
             <p>${done ? `「${v.quote}」` : v.action}</p>
+            ${v.ready ? `<button class="jp-enter" id="jp-enter-v${v.id}" data-enter="${v.id}" type="button">${done ? '重游' : '启卷'}《${v.title}》 →</button>` : ''}
           </div>
         </div>
       `;
@@ -408,18 +411,19 @@ function createWorkshop(opts) {
         </div>
         <div class="jp-grid">${rows}</div>
         <div class="jp-foot">
-          <span>初次点亮五星或读至「寻意」即自动收录，进度保存于当前浏览器本地。</span>
-          <button class="ws-pill gold" id="jp-enter-v1" type="button">启卷《星汉长明》</button>
+          <span>点亮五星、引来双鸟或读至各卷「寻意」，即可收录该卷。进度保存在当前浏览器。</span>
         </div>
       </div>
     `;
     const close=jinpuModal.querySelector('#jp-close');
     close.onclick=()=>openJinpu(false);
     close.focus({preventScroll:true});
-    jinpuModal.querySelector('#jp-enter-v1').onclick = () => {
-      openJinpu(false);
-      triggerVolume(VOLUMES[0]);
-    };
+    jinpuModal.querySelectorAll('[data-enter]').forEach(btn => {
+      btn.onclick = () => {
+        openJinpu(false);
+        triggerVolume(VOLUMES[Number(btn.dataset.enter) - 1]);
+      };
+    });
   }
 
   const easeOut = u => 1 - (1 - clamp(u)) ** 3;
@@ -536,7 +540,7 @@ function createWorkshop(opts) {
         enteringTransition=0;
         fxCtx.clearRect(0,0,960,540);
         fxCanvas.style.opacity='0';
-        onEnterVolume1();
+        onEnterVolume(enteringVolume);
       }
     }
   }

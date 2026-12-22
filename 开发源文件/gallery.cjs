@@ -114,7 +114,7 @@ async function check(useGL) {
   const state = () => page.evaluate(()=>{
     const s=window.__WENSHENG__.state;
     return {mode:s.workshopMode,renderer:s.workshopRenderer,mood:s.mood,inWorkshop:s.inWorkshop,
-      enabled:s.enabled,count:s.collectedCount,renderMode:s.renderMode};
+      enabled:s.enabled,count:s.collectedCount,renderMode:s.renderMode,volume:s.volume};
   });
   const stage=page.locator('#ws-stage');
   const point=async(x,y)=>{
@@ -201,13 +201,20 @@ async function check(useGL) {
     assert.equal((await state()).enabled,!initial.enabled);
     await page.click('#ws-sound');
     assert.equal((await state()).enabled,initial.enabled);
-    // A preview keeps the selected sky. Volume four toggles its own pair of lamps.
+    // The yellow textile now opens volume two. Volumes three to six are previews.
     for (const [i,x,y] of [[2,182,180],[3,488,119],[4,606,392],[5,460,414],[6,172,315]]){
       await page.mouse.move(...await point(x,y));
       const tip=await page.innerText('#ws-tip');
       assert(tip.includes('卷'+'一二三四五六'[i-1]),'volume '+i+' got '+tip);
       await page.mouse.click(...await point(x,y));
-      await page.waitForSelector('#ws-note.on');
+      if(i===2){
+        await waitOpen();
+        assert.equal((await state()).volume,2);
+        assert.equal(await page.locator('#star0').count(),0);
+        await page.waitForSelector('#branch');
+        await snap('卷二春庭');
+        await page.click('#back-ws');await waitHall();await shotHall();
+      }else await page.waitForSelector('#ws-note.on');
       assert.equal((await state()).mood,initial.mood);
       assert.equal(await page.evaluate(()=>window.__purrCount),1);
       if(i===4)await page.mouse.click(...await point(x,y));
@@ -215,6 +222,7 @@ async function check(useGL) {
     await page.click('#ws-shelf-btn');
     await shotHall();
     assert(await page.isVisible('.ws-book[data-vol="1"]'));
+    assert(await page.isVisible('.ws-book.ready[data-vol="2"]'));
     const cards=await page.locator('#ws-shelf').boundingBox();
     const room=await stage.boundingBox();
     assert(room.y+room.height<cards.y);
@@ -258,6 +266,8 @@ async function check(useGL) {
     assert.match(await page.innerText('#ws-tip'),/织机/);
     await page.mouse.click(...loom);
     await waitOpen();await shotHall();
+    assert.equal((await state()).volume,1);
+    assert.equal(await page.locator('#branch').count(),0);
     await snap('卷一晨光');
     const contrast=await page.evaluate(()=>{
       const {ctx,ridges,X,Y}=window.__WENSHENG__.state;

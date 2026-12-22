@@ -48,14 +48,16 @@
   let opening = 0;
   let studyFold = 0;      // 0 = 3D scroll world, 1 = folded back into 1:1 2D artifact study mode!
   let stageShiftX = 0;    // Smooth horizontal stage offset so the 2D artifact centers cleanly left of the study drawer
-  let inWorkshop = location.hash !== '#v1';
+  let inWorkshop = !['#v1','#v2'].includes(location.hash);
+  let volume = 1, garden = null, exporting = false;
+  const isSpring = () => volume === 2;
+  const firstDescription = view.getAttribute('aria-label');
   let portrait = null, portraitKey = '', resizeTimer = null;
 
   // Pre-baked pixel scenery cards & 2D 1:1 Han brocade
   const sky = skyArt();
   const dawn = dawnArt();
-  const silk = cloth();
-  const brocade2D = brocadeArt();
+  const hanScroll = { silk: cloth(), brocade2D: brocadeArt() };
   const rod = rollArt();
   const ridges = [0, 1, 2, 3].map(range);
   const far = farBank();
@@ -128,14 +130,15 @@
 
   // Scroll geometry & resting trapezoid cache
   const backY = 257, frontY = 429;
-  const flatFrame = (() => {
+  function bakeFrame(silk) {
     const c = sheet(960, 540);
     for (let y = backY; y <= frontY; y++) {
       const v = (y - backY) / (frontY - backY), w = round(306 + 108 * v);
       c.drawImage(silk.canvas, 0, min(459, floor(v * 460)), 800, 1, 480 - w, y, 2 * w, 2);
     }
     return c;
-  })();
+  }
+  hanScroll.flatFrame = bakeFrame(hanScroll.silk);
 
   let pan = 0, pitch = 0, slant = 0, stretch = 1;
   function shift(d) {
@@ -207,6 +210,7 @@
   }
 
   function frame(finale, g) {
+    const {flatFrame, silk, brocade2D} = isSpring() ? garden.scroll : hanScroll;
     const cx = X + stageShiftX;
     const inMorph = g.lay < 0.999 || g.unroll < 0.999;
     if (!inMorph && abs(pan) < 0.001 && abs(pitch) < 0.001) {
@@ -702,6 +706,12 @@
     waterMask.save();
     clipContours(waterMask);
     waterMask.globalCompositeOperation = 'source-over';
+    if (isSpring()) {
+      garden.mask(waterMask, onCardCtx);
+      waterMask.restore();
+      waterMaskDirty = false;
+      return;
+    }
     onCardCtx(waterMask, 0.04, 408, g => g.drawImage(lakeSolid.canvas, 0, 0));
     waterMask.globalCompositeOperation = 'destination-out';
     // Punch out far shore, watchtower headland, mid/near/front banks & trail so ONLY open water remains!
@@ -724,6 +734,10 @@
   }
 
   function spawnLakeRipple(wx, wy) {
+    if (isSpring()) {
+      garden.activate('pond',wx,wy);
+      return;
+    }
     const rx = clamp(wx, 280, 690);
     const ry = clamp(wy, 290, 405);
     const scale = lerp(0.46, 1.0, clamp((ry - 290) / 110));
@@ -747,17 +761,24 @@
     pitch = (tilt / 5) * activeParallax;
     stretch = 1 - 0.015 * pan * pan;
     slant = pan * 0.024;
-    const finale = finished > 0 ? smooth((t - finished) / 1.5) * studyHide : 0;
+    const spring = isSpring();
+    const finale = spring ? garden.progress * studyHide : finished > 0 ? smooth((t - finished) / 1.5) * studyHide : 0;
     const litRatio = lit.filter(Boolean).length / STARS.length;
 
-    audio.setParallax(pan);
+    audio.setParallax(pan, spring);
 
     ctx.resetTransform();
-    rect(ctx, 0, 0, W, H, '#0b1126');
-    night(ctx, finale);
+    rect(ctx, 0, 0, W, H, spring ? '#0e192f' : '#0b1126');
+    if (spring) {
+      ctx.drawImage(garden.sky.canvas, X - 720, Y - 160);
+      if (portrait) ctx.drawImage(portrait.canvas, 0, 0);
+    } else night(ctx, finale);
     frame(finale, g);
 
-    if (opening > 0.002) {
+    if (spring && opening > .002) {
+      garden.render({ctx,onCard,clipContours,hover,guides:!exporting && sceneEnabled(),
+        study:infoVis.active,arrival:clamp(1+(introTime-INTRO_END)/.62)});
+    } else if (opening > 0.002) {
       ctx.save();
       clipContours(ctx);
       // Draw the sky and the far ridge in one transform, including during
@@ -810,26 +831,26 @@
     edges(g);
 
     if (opening > 0.002) {
-      onCard(0.46, 374, c => {
+      if (!spring) onCard(0.46, 374, c => {
         boughs(c);
         company(c);
       });
       sproutDust();
     }
 
-    stars(finale, g);
+    if (!spring) stars(finale, g);
 
     waterMaskDirty = true;
     // WebGL2 surface lights, multi-ripple lake refraction and pixel bloom.
     if (hd2d) {
       renderWaterMask();
-      const [pxLan, pyLan] = point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
+      const [pxLan, pyLan] = spring ? point(687,264,-.15) : point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
       const [pxFire, pyFire] = point(ANCHORS.fire.x, ANCHORS.fire.y, -0.21);
-      const fireAmt = fire ? smooth((t - effects.fire) / 0.45) * smooth((opening - 0.3) / 0.5) : 0;
+      const fireAmt = !spring && fire ? smooth((t - effects.fire) / 0.45) * smooth((opening - 0.3) / 0.5) : 0;
       const brocadeMix = 1 - smooth((g.lay - 0.12) / 0.78);
-      const gpuRipples = lakeRipples.slice(-6).map(rp => {
+      const gpuRipples = (spring ? garden.rings : lakeRipples).slice(-6).map(rp => {
         const [rx, ry] = point(rp.x, rp.y, 0.04);
-        return [rx / W, ry / H, t - rp.born, rp.scale];
+        return [rx / W, ry / H, (spring ? garden.age : t) - rp.born, rp.scale];
       });
       hd2d.render(view, waterMask.canvas, {
         time: t,
@@ -839,7 +860,7 @@
         brocadeRect: [(X + stageShiftX - g.curTopW) / W, (Y + g.curBackY) / H, (X + stageShiftX + g.curTopW) / W, (Y + g.curFrontY) / H],
         unroll: g.unroll,
         lanternPos: [pxLan / W, pyLan / H],
-        lanternAmt: smooth((opening - 0.55) / 0.45),
+        lanternAmt: smooth((opening - 0.55) / 0.45) * (spring ? (garden.light ? .6 : .035) : 1),
         firePos: [pxFire / W, pyFire / H],
         fireAmt,
         ripples: gpuRipples,
@@ -848,14 +869,15 @@
     }
 
     updatePins();
-    // Exact CSS pixel rect of the inner 552x336 brocade weave for 2D Study Desk motif spotlighting!
+    // Coordinates refer to the photo inside the mat, excluding its ornamental trim.
+    const insetX = spring ? TANG_WINDOW.x : 24;
     const brocadeBox = {
-      left: (X + stageShiftX - g.curTopW + 24) * kx,
+      left: (X + stageShiftX - g.curTopW + insetX) * kx,
       top: (Y + g.curBackY + 36) * ky,
-      width: max(1, (g.curTopW * 2 - 48) * kx),
+      width: max(1, (g.curTopW * 2 - 2*insetX) * kx),
       height: max(1, (g.curFrontY - g.curBackY - 72) * ky)
     };
-    infoVis.update(point, kx, ky, main.clientWidth, main.clientHeight, lit, lastTelemetry, brocadeBox, studyFold);
+    infoVis.update(point, kx, ky, view.clientWidth, view.clientHeight, lit, lastTelemetry, brocadeBox, studyFold);
   }
 
   let toastTimer = null;
@@ -873,6 +895,11 @@
     if (active !== undefined) el.setAttribute('aria-pressed', String(active));
   }
 
+  function syncSoundLabel() {
+    $('mute').style.display = audio.enabled ? 'none' : '';
+    label('sound', (audio.enabled ? '关闭' : '开启') + (isSpring() ? '庭院声景与鸟鸣' : '声景与五音'), audio.enabled);
+  }
+
   function toggleSound() {
     const next = !audio.enabled;
     const ok = audio.setEnabled(next);
@@ -881,11 +908,13 @@
       toast('当前浏览器暂不支持声音');
       return;
     }
-    $('mute').style.display = audio.enabled ? 'none' : '';
-    label('sound', audio.enabled ? '关闭声景与五音' : '开启声景与五音', audio.enabled);
+    syncSoundLabel();
     if (audio.enabled && inWorkshop) {
       audio.tryUnlock();
       audio.playInteraction('lamp');
+    } else if (audio.enabled && isSpring()) {
+      audio.playBirds(garden.paired ? 'pair' : 'call');
+      toast('已开启庭院声景与鸟鸣');
     } else if (audio.enabled) {
       audio.syncStarPads(lit);
       audio.setFire(fire);
@@ -899,7 +928,7 @@
     if (!sceneEnabled()) return;
     const active = $('targets').classList.toggle('show');
     label('hint', active ? '收起互动提示' : '显示互动提示', active);
-    if (active) toast('轻触星辰，也可探访四处微光');
+    if (active) toast(isSpring() ? '轻触枝头、花丛、团扇、池水或水榭' : '轻触星辰，也可探访四处微光');
   };
 
   $('full').onclick = async () => {
@@ -920,8 +949,30 @@
   $('reset').onclick = center;
 
   function progress() {
+    if (isSpring()) {
+      document.querySelectorAll('#beads i').forEach((e,i) => {
+        e.hidden = i > 1;
+        e.classList.toggle('lit', i===0 || (i===1 && garden.paired));
+      });
+      view.setAttribute('aria-label', '花树双禽，春庭池上有拱桥、水榭和一只鹿。' +
+        (garden.paired ? '双鸟隔枝相望，轻触枝头可再听和鸣。' : garden.flying ? '第二只鸟正从柳树后飞来。' : '花枝上停着一只鸟，轻触右侧空枝引来另一只鸟。'));
+      const title = garden.paired ? '再听双鸟和鸣' : garden.flying ? '飞鸟正在归枝' : '轻点空枝，引来另一只鸟';
+      const pin = pins.find(p => p.id === 'branch');
+      if (pin) {
+        pin.title = title;
+        pin.b.setAttribute('aria-label',title);
+        pin.b.setAttribute('aria-pressed',String(garden.paired));
+      }
+      $('hallLamp').setAttribute('aria-pressed',String(garden.light));
+      $('status').textContent = garden.paired ? '双鸟相望，花树入锦' : garden.flying ? '循声而来，花枝轻颤' : '轻点右侧空枝，引鸟归来';
+      $('again').hidden = !garden.paired && !garden.flying;
+      return;
+    }
     const count = lit.filter(Boolean).length;
-    document.querySelectorAll('#beads i').forEach((e, i) => e.classList.toggle('lit', lit[i]));
+    document.querySelectorAll('#beads i').forEach((e, i) => {
+      e.hidden=false;
+      e.classList.toggle('lit',lit[i]);
+    });
     $('status').textContent = count === 5 ? '五星齐明，星河入锦' : count ? `已点亮 ${count} / 5 颗星` : '轻触星辰，点亮五星';
     $('again').hidden = !count;
   }
@@ -960,6 +1011,17 @@
 
   function activate(id) {
     if (!sceneEnabled()) return;
+    if (isSpring()) {
+      untip();
+      garden.activate(id);
+      if (id==='branch' && garden.flying) {
+        targets.classList.remove('show');
+        label('hint','显示互动提示',false);
+        $('toast').classList.remove('on');
+      }
+      progress();
+      return;
+    }
     if (id.startsWith('star')) {
       playStar(+id.slice(-1));
     } else {
@@ -1015,14 +1077,13 @@
     waveRight: $('wave-r'),
     getRenderMode: () => (hd2d ? hd2d.backend : 'Canvas 2D'),
     onReturnScene: () => {
-      toast('复展山河');
+      toast(isSpring() ? '重回春庭' : '复展山河');
     },
     onTabChange: tabId => {
-      // Per project design: first time reaching 「寻意」 automatically records Volume 1 into 《锦谱》
-      if (tabId === 'yi' && workshop) workshop.markCollected(1);
+      if (tabId === 'yi' && !inWorkshop && infoVis.active) workshop?.markCollected(volume);
     },
     onSelectStar: idx => {
-      if (!infoVis.active || inWorkshop) return;
+      if (!infoVis.active || inWorkshop || isSpring()) return;
       if (!audio.enabled) {
         audio.setEnabled(true);
         $('mute').style.display = 'none';
@@ -1034,25 +1095,56 @@
 
   // Initialize Pre-Scroll Red-Thread Prologue & Shu Brocade Workshop Hub
   let workshop = null;
-  function openVolume1() {
-    inWorkshop = false;
-    if (workshop) workshop.hide();
+  function prepareGarden() {
+    if (garden) return;
+    garden = createGarden(audio, () => {
+      workshop?.markCollected(2);
+      progress();
+    },quiet);
+    garden.scroll.flatFrame = bakeFrame(garden.scroll.silk);
+  }
+
+  function openVolume(id = 1) {
+    if (id !== 1 && id !== 2) return;
     if (infoVis.active) infoVis.setActive(false);
+    if (id === 2) prepareGarden();
+    volume = id;
+    inWorkshop = false;
+    workshop?.hide();
+    main.dataset.volume = String(volume);
+    document.title = isSpring() ? '纹生 · 卷二 花树双禽' : '纹生 · 卷一 星汉长明';
+    main.querySelector('.volume').innerHTML = isSpring()
+      ? '<span class="num">卷二</span>花树双禽' : '<span class="num">卷一</span>星汉长明';
+    if (!isSpring()) view.setAttribute('aria-label',firstDescription);
+    $('skip-hint').textContent = isSpring() ? '轻触画卷，入园听春' : '轻触画卷，入卷生山河';
+    targets.classList.remove('show');
+    label('hint','显示互动提示',false);
+    $('toast').classList.remove('on');
+    clearTimeout(toastTimer);
+    installPins();
+    infoVis.setVolume(id, garden?.scroll.image);
+    progress();
     studyFold = 0;
     stageShiftX = 0;
     introTime = 0;
     opening = 0;
     center();
     untip();
+    yaw = tilt = 0;
+    audio.reset();
     audio.tryUnlock();
-    audio.syncStarPads(lit);
-    audio.setFire(fire);
+    syncSoundLabel();
+    if (!isSpring()) {
+      audio.syncStarPads(lit);
+      audio.setFire(fire);
+    }
     then = performance.now();
-    draw();
+    resize(true);
   }
 
   function openWorkshop(withPrologue = false) {
     inWorkshop = true;
+    document.title = '纹生 · 蜀锦馆';
     // Leaving the valley silences its fire and chords. The collected stars
     // and the actual bonfire state are restored on the next entry.
     audio.reset();
@@ -1069,7 +1161,7 @@
       canvasEl: $('ws-canvas'),
       audio,
       toggleSound,
-      onEnterVolume1: openVolume1
+      onEnterVolume: openVolume
     });
     if (inWorkshop) workshop.show(true);
     else workshop.hide();
@@ -1085,7 +1177,13 @@
   }
 
   infoVis.onToggle(active => {
-    label('decode', active ? '收起研习案，复展山河' : '收景研习（观锦·析纹·识色·寻意）', active);
+    label('decode', active ? (isSpring() ? '收起研习案，重回春庭' : '收起研习案，复展山河') : '收景研习（观锦·析纹·识色·寻意）', active);
+    main.classList.toggle('garden-desk', active && isSpring());
+    if (active && isSpring()) {
+      clearTimeout(toastTimer);
+      $('toast').classList.remove('on');
+    }
+    if (isSpring()) resize(true);
     syncSceneControls();
     if (active) {
       center();
@@ -1100,7 +1198,7 @@
     skipIntro();
     const next = !infoVis.active;
     infoVis.setActive(next);
-    if (next) toast('收景读纹：可切换观锦、析纹、识色、寻意');
+    if (next && !isSpring()) toast('收景读纹，可切换观锦、析纹、识色、寻意');
   };
 
   $('again').onclick = () => {
@@ -1108,6 +1206,13 @@
     center();
     untip();
     if (infoVis.active) infoVis.setActive(false);
+    if (isSpring()) {
+      garden.reset();
+      introTime = opening = 0;
+      syncSceneControls();
+      progress();
+      return;
+    }
     leafFall = [];
     lakeRipples = [];
     fire = false;
@@ -1126,6 +1231,7 @@
 
   function tip(p) {
     if (!sceneEnabled()) return;
+    if (isSpring() && garden.flying && p.id==='branch') return;
     hover = p.id;
     const b = $('bubble');
     b.textContent = p.title;
@@ -1155,11 +1261,24 @@
     pins.push(p);
   }
 
-  STARS.forEach((st, i) => pin('star' + i, st.label, [st.x, st.y, st.d], round(38 * max(1, st.scale * 0.92)), true));
-  pin('tree', ANCHORS.tree.title, [ANCHORS.tree.x, ANCHORS.tree.y, ANCHORS.tree.d], ANCHORS.tree.size);
-  pin('horse', ANCHORS.horse.title, [ANCHORS.horse.x, ANCHORS.horse.y, ANCHORS.horse.d], ANCHORS.horse.size);
-  pin('fire', ANCHORS.fire.title, [ANCHORS.fire.x, ANCHORS.fire.y, ANCHORS.fire.d], ANCHORS.fire.size, true);
-  pin('lake', ANCHORS.lake.title, [ANCHORS.lake.x, ANCHORS.lake.y, ANCHORS.lake.d], ANCHORS.lake.size);
+  function installPins() {
+    targets.replaceChildren();
+    pins = [];
+    if (isSpring()) {
+      for (const [key,title,x,y,d,size] of garden.anchors)
+        pin(key,title,[x,y,d],size,key==='branch'||key==='hallLamp');
+      return;
+    }
+    STARS.forEach((st,i)=>{
+      pin('star'+i,st.label,[st.x,st.y,st.d],round(38*max(1,st.scale*.92)),true);
+      pins[i].b.setAttribute('aria-pressed',String(lit[i]));
+    });
+    for (const key of ['tree','horse','fire','lake']) {
+      const a=ANCHORS[key];
+      pin(key,a.title,[a.x,a.y,a.d],a.size,key==='fire');
+    }
+    $('fire').setAttribute('aria-pressed',String(fire));
+  }
 
   function updatePins() {
     if (!sceneEnabled()) return;
@@ -1178,7 +1297,7 @@
     if (!audio.enabled) return;
     const wasRunning = audio.running;
     audio.tryUnlock();
-    if (!wasRunning) {
+    if (!wasRunning && !isSpring() && !inWorkshop) {
       audio.syncStarPads(lit);
       audio.setFire(fire);
     }
@@ -1223,8 +1342,11 @@
       const cx = (e.clientX - rectBox.left) / kx;
       const cy = (e.clientY - rectBox.top) / ky;
       if (hold.button) {
-        if (hold.button.id === 'lake') {
-          const [wx, wy] = screenToCard(cx, cy, 0.04);
+        if (hold.button.id === 'lake' || hold.button.id === 'pond') {
+          // The smallest touch target can extend beyond the water on narrow phones.
+          const [wx, wy] = isSpring() && !isOnLakeScreen(cx,cy)
+            ? hold.button.id === 'pond' && pins.find(p=>p.id==='pond').loc
+            : screenToCard(cx, cy, 0.04);
           spawnLakeRipple(wx, wy);
         } else {
           activate(hold.button.id);
@@ -1278,7 +1400,7 @@
   }
 
   function resize(immediate = false) {
-    const vw = max(1, main.clientWidth), vh = max(1, main.clientHeight);
+    const vw = max(1, view.clientWidth), vh = max(1, view.clientHeight);
     const scale = min(vw / 960, vh / 540);
     W = max(960, round(vw / scale / 2) * 2);
     H = round(vh / scale / 2) * 2;
@@ -1319,7 +1441,7 @@
     else if (studyFold > studyTarget) studyFold = max(studyTarget, studyFold - foldStep);
 
     // Smooth horizontal framing shift when Study Desk drawer is open on desktop (>= 820px)
-    const drawerOpen = infoVis.active && main.clientWidth >= 820 && infoVis.studyMode === 'artifact';
+    const drawerOpen = !isSpring() && infoVis.active && main.clientWidth >= 820 && infoVis.studyMode === 'artifact';
     const targetShiftX = drawerOpen ? -(362 * 0.5 / kx) : 0;
     stageShiftX += (targetShiftX - stageShiftX) * (1 - Math.exp(-dt * 7.5));
     if (abs(stageShiftX - targetShiftX) < 0.25) stageShiftX = targetShiftX;
@@ -1329,11 +1451,15 @@
     tilt += (aimY - tilt) * f;
     if (abs(yaw - aimX) < 0.015) yaw = aimX;
     if (abs(tilt - aimY) < 0.015) tilt = aimY;
+    if (isSpring() && sceneEnabled()) garden.tick(dt);
     lastTelemetry = audio.getTelemetry(dt);
     draw();
   }
 
   $('save').onclick = () => {
+    if (!sceneEnabled()) return;
+    const spring = isSpring();
+    exporting = true;
     const prevIntro = introTime, prevFold = studyFold, prevShift = stageShiftX, a = yaw, b = tilt, prevHover = hover;
     introTime = INTRO_END;
     studyFold = 0;
@@ -1348,12 +1474,12 @@
     c.shadowBlur = 10;
     c.fillStyle = '#ffdfad';
     c.font = '46px "STKaiti","KaiTi","Songti SC","SimSun",serif';
-    c.fillText('卷一  ·  星汉长明', 115, 118);
+    c.fillText(spring ? '卷二  ·  花树双禽' : '卷一  ·  星汉长明', 115, 118);
     c.font = '26px "Songti SC","SimSun","STKaiti",serif';
-    c.fillText('“五星出东方利中国”锦', 108, 169);
+    c.fillText(spring ? '唐黄地花树对鸟纹锦' : '“五星出东方利中国”锦', 108, 169);
     c.textAlign = 'center';
     c.font = '28px "STKaiti","KaiTi","Songti SC","SimSun",serif';
-    c.fillText('湖心收星火，万里照归途。', 960, 1013);
+    c.fillText(spring ? GARDEN_VERSE : '湖心收星火，万里照归途。', 960, 1013);
     c.textAlign = 'right';
     c.font = '32px "STKaiti","KaiTi","Songti SC","SimSun",serif';
     c.fillText('纹 生', 1802, 1013);
@@ -1362,13 +1488,14 @@
     studyFold = prevFold;
     stageShiftX = prevShift;
     hover = prevHover;
+    exporting = false;
     yaw = a;
     tilt = b;
     draw();
 
     const triggerDownload = (href, revoke) => {
       const link = document.createElement('a');
-      link.download = '纹生·星汉长明.png';
+      link.download = spring ? '纹生·花树双禽.png' : '纹生·星汉长明.png';
       link.href = href;
       link.click();
       if (revoke) setTimeout(() => URL.revokeObjectURL(href), 1500);
@@ -1386,7 +1513,7 @@
 
   window.__WENSHENG__ = {
     skipIntro,
-    openVolume(n = 1) { if (n === 1) openVolume1(); },
+    openVolume,
     openWorkshop,
     seekIntro(sec) {
       inWorkshop = false;
@@ -1396,7 +1523,8 @@
     },
     get state() {
       return {
-        ctx, view, glCanvas, main, X, Y, W, H, inWorkshop,
+        ctx, view, glCanvas, main, X, Y, W, H, inWorkshop, volume,
+        garden: isSpring() ? garden.state : null,
         workshopMode: workshop ? workshop.mode : 'hidden',
         workshopRenderer: workshop?.renderer, mood: workshop?.moodName,
         collectedCount: workshop ? workshop.collectedCount : 0,
@@ -1411,6 +1539,9 @@
   };
 
   window.addEventListener('resize', () => resize(false));
-  resize(true);
+  if (inWorkshop) {
+    installPins();
+    resize(true);
+  } else openVolume(location.hash === '#v2' ? 2 : 1);
   requestAnimationFrame(loop);
 })();

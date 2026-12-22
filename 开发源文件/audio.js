@@ -20,6 +20,7 @@ function createAudioEngine() {
   let fireGain = null, firePan = null, fireActive = false, fireCrackleTimer = null;
   let padVoices = [], enabled = false, chimeTimers = [];
   let purrBuffer = null, purring = null;
+  const birdNotes = new Set();
   let freqData = null, timeData = null;
   const starEnergies = [0, 0, 0, 0, 0];
 
@@ -219,6 +220,7 @@ function createAudioEngine() {
   function setEnabled(next) {
     if (next && !init()) return false;
     enabled = !!next;
+    if (!enabled) stopBirds();
     if (!ac || !master) return enabled;
     const n = ac.currentTime;
     master.gain.cancelScheduledValues(n);
@@ -238,11 +240,46 @@ function createAudioEngine() {
     else clearTimeout(fireCrackleTimer);
   }
 
-  function setParallax(panNorm) {
+  function setParallax(panNorm, spring = false) {
     if (!ac || !windPan || !windFilter) return;
     const n = ac.currentTime;
     if (windPan.pan) windPan.pan.setTargetAtTime(clamp(-panNorm * 0.45, -0.6, 0.6), n, 0.12);
-    windFilter.frequency.setTargetAtTime(300 + abs(panNorm) * 140, n, 0.15);
+    windFilter.frequency.setTargetAtTime((spring ? 720 : 300) + abs(panNorm) * 140, n, 0.15);
+    windGain.gain.setTargetAtTime(spring ? 0.115 : 0.24, n, 0.18);
+  }
+
+  // The two calls have different contours and positions. Use the audio clock,
+  // so a delayed animation frame cannot break the spacing between syllables.
+  function playBirds(phrase) {
+    if (!ac || !enabled) return;
+    const now = ac.currentTime;
+    const left = [[0, .135, 1410, 2230, 1810], [.21, .12, 1740, 2390, 1920], [.35, .16, 1900, 2190, 1130]];
+    const right = [[0, .17, 1730, 2620, 2080], [.22, .12, 1940, 2400, 1850], [.37, .21, 1480, 2100, 1210]];
+    function notes(pattern, pan, delay) {
+      for (const [at, len, a, b, c] of pattern) {
+        const start=now+at+delay;
+        const src=ac.createOscillator(), gain=ac.createGain(), pos=makePanner(ac,pan);
+        src.type='sine';
+        src.frequency.setValueAtTime(a,start);
+        src.frequency.exponentialRampToValueAtTime(b,start+len*.43);
+        src.frequency.exponentialRampToValueAtTime(c,start+len);
+        gain.gain.setValueAtTime(.0001,start);
+        gain.gain.exponentialRampToValueAtTime(.058,start+.016);
+        gain.gain.exponentialRampToValueAtTime(.026,start+len*.65);
+        gain.gain.exponentialRampToValueAtTime(.0001,start+len);
+        src.connect(gain).connect(pos);
+        pos.connect(dryBus);pos.connect(wetBus);
+        birdNotes.add(src);
+        src.onended=()=>{birdNotes.delete(src);src.disconnect();gain.disconnect();pos.disconnect()};
+        src.start(start);src.stop(start+len+.02);
+      }
+    }
+    if(phrase!=='answer')notes(left,-.32,0);
+    if(phrase!=='call')notes(right,.26,phrase==='pair'?.59:0);
+  }
+  function stopBirds() {
+    for (const note of birdNotes) note.stop();
+    birdNotes.clear();
   }
 
   function syncStarPads(litArray) {
@@ -513,6 +550,7 @@ function createAudioEngine() {
   }
 
   function reset() {
+    stopBirds();
     clearChimes();
     setFire(false);
     syncStarPads([false, false, false, false, false]);
@@ -564,6 +602,7 @@ function createAudioEngine() {
     syncStarPads,
     playStar,
     playFinale,
+    playBirds,
     playInteraction,
     clearChimes,
     reset,

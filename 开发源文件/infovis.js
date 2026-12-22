@@ -91,6 +91,21 @@ function createInfoVis(opts) {
   let activeMotif = 'stars';
   let quizRevealed = false;
   let rowEls = [], meterEls = [];
+  let gardenDesk = null;
+
+  function setVolume(id, image) {
+    gardenDesk = id === 2 ? createGardenStudy(drawerEl,overlayEl,image) : null;
+    currentTab = 'guan';
+    studyMode = 'artifact';
+    activeMotif = gardenDesk ? 'pair' : 'stars';
+    quizRevealed = false;
+    drawerEl.scrollTop = 0;
+    if (gardenDesk) {
+      drawerEl.innerHTML = gardenDesk.markup;
+      wireDrawer();
+    } else buildDrawer();
+    renderOverlaySvg();
+  }
 
   function buildDrawer() {
     const warpSegs = WARP_COLORS.map(w =>
@@ -250,11 +265,16 @@ function createInfoVis(opts) {
       </div>
     `;
 
-    // Wire tab buttons
+    wireDrawer();
+  }
+
+  function wireDrawer() {
+    // The two volumes share the navigation and folding state, not the exhibits.
     const tabs = Array.from(drawerEl.querySelectorAll('.v-tab'));
     const panels = Array.from(drawerEl.querySelectorAll('.v-panel'));
     function selectTab(tabId) {
       currentTab = tabId;
+      if (gardenDesk) drawerEl.scrollTop = 0;
       tabs.forEach(tb => {
         const on = tb.dataset.tab === tabId;
         tb.classList.toggle('on', on);
@@ -266,7 +286,16 @@ function createInfoVis(opts) {
       if (onTabChange) onTabChange(tabId);
       renderOverlaySvg();
     }
-    tabs.forEach(tb => { tb.onclick = () => selectTab(tb.dataset.tab); });
+    tabs.forEach((tb,i) => {
+      tb.onclick = () => selectTab(tb.dataset.tab);
+      tb.onkeydown = e => {
+        if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+        e.preventDefault();
+        const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+        tabs[next].focus();
+        selectTab(tabs[next].dataset.tab);
+      };
+    });
 
     // Wire motif selection inside "析纹"
     const mBtns = Array.from(drawerEl.querySelectorAll('.v-motif'));
@@ -281,7 +310,8 @@ function createInfoVis(opts) {
 
     // Wire micro-quiz ("画卷五星 vs 实物二星")
     const quizAns = drawerEl.querySelector('#vis-quiz-ans');
-    drawerEl.querySelectorAll('.v-quiz-btn').forEach(btn => {
+    if (gardenDesk) gardenDesk.bind(selectTab, setStudyMode);
+    else drawerEl.querySelectorAll('.v-quiz-btn').forEach(btn => {
       btn.onclick = () => {
         quizRevealed = true;
         const ok = btn.dataset.ans === '2';
@@ -321,6 +351,10 @@ function createInfoVis(opts) {
   }
 
   function renderOverlaySvg() {
+    if (gardenDesk) {
+      gardenDesk.render(studyMode,currentTab,activeMotif);
+      return;
+    }
     if (studyMode === 'scene') {
       const items = SCENE_CALLOUTS.map(c => `
         <g class="vo-item" data-id="${c.id}">
@@ -363,6 +397,7 @@ function createInfoVis(opts) {
     if (active) {
       // Default to authentic symmetric "收景观锦" mode upon entering Study Desk
       studyMode = 'artifact';
+      drawerEl.scrollTop = 0;
       const mb = drawerEl.querySelector('#vis-mode-btn');
       if (mb) mb.textContent = '留景对照';
       renderOverlaySvg();
@@ -380,6 +415,10 @@ function createInfoVis(opts) {
     drawSilkWave(waveRight, telemetry, 1);
 
     if (!active) return;
+    if (gardenDesk) {
+      gardenDesk.update(pointFn,kx,ky,vw,vh,brocadeBox,studyFold);
+      return;
+    }
 
     // 2) Live Five-Planet matrix status & meters
     for (let i = 0; i < rowEls.length; i++) {
@@ -522,6 +561,7 @@ function createInfoVis(opts) {
     get active() { return active; },
     get studyMode() { return studyMode; },
     get currentTab() { return currentTab; },
+    setVolume,
     setActive,
     onToggle(fn) { onToggleCallback = fn; },
     update
