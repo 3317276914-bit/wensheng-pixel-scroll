@@ -35,12 +35,15 @@ const LANTERN_LABELS = [
   {m:3,x:520,y:115,d:.2,dx:-126,dy:-44,title:'绕灯金蜂',sub:'黄色小纹（待核）'},
   {m:2,x:285,y:264,d:.1,dx:-92,dy:58,title:'檐下谷穗',sub:'灯旁垂穗'}
 ];
-// 火星从街口宫灯出发，沿右檐走到牌坊，再从左檐回到谷穗灯，最后升上字灯。
+// 火星从街口宫灯出发，沿右檐走到牌坊，再从左檐回到谷穗灯，最后横掠字灯。
 const LANTERN_PATH = [
-  [775,214],[666,260],[613,236],[578,220],[556,210],[542,204],[480,193],
-  [417,204],[401,212],[376,223],[338,240],[285,264],[306,186],[360,113],[440,117],[520,117]
+  [760,196],[666,260],[613,236],[578,220],[556,210],[542,204],[480,193],
+  [417,204],[401,212],[376,223],[338,240],[285,264],[306,186],[360,113],[440,117],[520,117],[600,117]
 ];
-const LANTERN_STAGE_U = [6/15, 11/15, .985];
+const LANTERN_PATH_N = LANTERN_PATH.length - 1;
+// 街口宫灯：单独挂在近处灯杆上，放大到 1.55 倍，与灯摊、走马灯拉开距离。
+const LANTERN_ENTRY = {x:760,y:196,s:1.55,d:.43};
+const LANTERN_STAGE_U = [6/LANTERN_PATH_N, 11/LANTERN_PATH_N, 1];
 function lanternAt(xw,h,z){return [480+xw/z,176+(253-h)/z]}
 function _lanternCR(a,b,c,d,u){return b+.5*u*((c-a)+u*((2*a-5*b+4*c-d)+u*(-a+3*b-3*c+d)))}
 function lanternPathAt(u){
@@ -48,12 +51,39 @@ function lanternPathAt(u){
   const a=LANTERN_PATH[max(0,i-1)],b=LANTERN_PATH[i],c=LANTERN_PATH[i+1],d=LANTERN_PATH[min(i+2,n-1)];
   return [_lanternCR(a[0],b[0],c[0],d[0],f),_lanternCR(a[1],b[1],c[1],d[1],f)];
 }
-// 横绳系在两座近楼屋顶的挑杆上，字灯挂在绳下 30 像素。
+// 横绳系在两座近楼屋顶的挑杆上，字灯挂在绳下 30 像素。四盏字灯同属第三段，按阅读顺序自左向右依次亮起。
 const LANTERN_ROPE = x => 66+(x-226)/508*4+20*(1-((x-480)/254)**2);
-const LANTERN_WORDS = [['五',360,1,13/15],['谷',440,1,14/15],['丰',520,2,.985],['登',600,0,9]];
+const LANTERN_WORDS = [['五',360,2,13/LANTERN_PATH_N],['谷',440,2,14/LANTERN_PATH_N],['丰',520,2,15/LANTERN_PATH_N],['登',600,2,1]];
+// 字灯点阵：18×18 手绘像素字。不用系统字体，各平台笔画一致，笔画不粘连。
+const LANTERN_GLYPHS = {
+  '五':[
+    '..................','..##############..','......###.........','......###.........',
+    '......###.........','......###########.','......###......##.','......###......##.',
+    '......###......##.','......###......##.','......###......##.','......###......##.',
+    '......###......##.','......###......##.','##################','..................',
+    '..................','..................'],
+  '谷':[
+    '..................','..###........###..','.###..........###.','###............###',
+    '..................','........##........','.......####.......','......##..##......',
+    '.....##....##.....','....##......##....','...##........##...','..................',
+    '....##########....','....##......##....','....##......##....','....##......##....',
+    '....##########....','..................'],
+  '丰':[
+    '..................','........###.......','........###.......','..##############..',
+    '..##############..','........###.......','........###.......','........###.......',
+    '....##########....','....##########....','........###.......','........###.......',
+    '........###.......','##################','##################','........###.......',
+    '........###.......','..................'],
+  '登':[
+    '..................','..###........###..','...###......###...','.....###..###.....',
+    '......######......','.....###..###.....','....###....###....','..###........###..',
+    '..................','..##############..','..................','....##########....',
+    '....##......##....','....##......##....','....##########....','.....##....##.....',
+    '..##############..','..................']
+};
 
 // 宫灯取锦上方框灯：华盖、八角灯身、短座，两侧垂饰。kind 1 为圆灯笼。
-function lanternLamp(c,x,y,s=1,lit=0,kind=0,ears=0,sway=0){
+function lanternLamp(c,x,y,s=1,lit=0,kind=0,ears=0,sway=0,earLen=16){
   x=round(x);y=round(y);
   const k=v=>max(1,round(v*s));
   if(lit>.02)pixelGlow(c,x,y+k(2),k(34),k(30),'#ff8f3a8c',5,1.45,lit);
@@ -89,7 +119,7 @@ function lanternLamp(c,x,y,s=1,lit=0,kind=0,ears=0,sway=0){
     const px=x+side*k(15)+round(sway*.4);
     line(c,x+side*k(13),y-bh-k(1),px,y-k(4),'#cfa56a');
     if(ears){
-      lanternEar(c,px,y-k(4),k(16),sway*.6+side,on?ears:0,s);
+      lanternEar(c,px,y-k(4),k(earLen),sway*.6+side,on?ears:0,s);
     }else{
       dot(c,px-k(1),y-k(4),'#f1e6d0',k(3));
       dot(c,px-k(1),y+k(1),'#f0b43c',k(2));
@@ -116,14 +146,21 @@ function lanternEar(c,x,y,len,sway=0,glint=0,s=1){
 }
 function lanternBee(c,x,y,flap=0,dir=1,lit=1){
   x=round(x);y=round(y);
-  const wing=flap>.5?-2:-1;
-  c.globalAlpha*=.75;
-  rect(c,x-1,y+wing,2,1,'#f4f1ff');rect(c,x+1,y+wing-(flap>.5?1:0),2,1,'#dad8ff');
-  c.globalAlpha/=.75;
-  rect(c,x-2,y,5,2,'#f0b23a');
-  rect(c,x-dir,y,1,2,'#2a1a14');rect(c,x+dir,y,1,2,'#2a1a14');
-  dot(c,x+dir*3,y,'#2a1a14');
-  if(lit>.5)dot(c,x,y-1,'#fff2a6');
+  // 翅膀：一上一下扇动。
+  const up=flap>.5?-3:-1;
+  c.save();c.globalAlpha*=.82;
+  rect(c,x-2,y+up,3,2,'#f4f1ff');rect(c,x+1,y+up-(flap>.5?1:0),3,2,'#dad8ff');
+  rect(c,x-1,y+up-1,2,1,'#ffffff');
+  c.restore();
+  // 身体：金色，带两道黑环。
+  rect(c,x-3,y-1,7,3,'#f0b23a');
+  rect(c,x-1,y-1,1,3,'#2a1a14');rect(c,x+2,y-1,1,3,'#2a1a14');
+  // 头与触角。
+  rect(c,x+dir*4,y-1,2,3,'#2a1a14');
+  dot(c,x+dir*5,y-2,'#2a1a14');dot(c,x+dir*6,y-3,'#2a1a14');
+  // 尾刺。
+  dot(c,x-dir*4,y,'#2a1a14');
+  if(lit>.5)dot(c,x,y,'#fff2a6');
 }
 
 function lanternScroll(){
@@ -165,25 +202,28 @@ function lanternScroll(){
 // 两侧木楼按纵深由远及近绘制，近楼的山墙压住远楼。檐下灯位、灯串和窗纸亮面单独存放，由画卷按进度点亮。
 function createLanternArt(){
   const sky=sheet(1440,860),far=card(),ground=card(),puddleMask=card(),houses=card(),windows=card(),
-    people=card(),front=card();
+    people=card(),front=card(),stallGlow=card(),paifang=card();
   const r=createRng(140508),{I,R,pick,rand}=r;
   const lamps=[],strings=[],banners=[];
   const P=(xw,h,z)=>lanternAt(xw,h,z);
 
-  // 夜空。月在右上，城光从街尾泛起。
+  // 天色：黄昏掌灯时分。上方还是深靛，越靠近街尾越暖，留着一抹没退尽的暮色余晖。
   sky.translate(240,160);
-  rect(sky,-240,-160,1440,860,ramp(sky,-160,860,['#06040f','#0c0a20','#1a1232','#2c1838','#3a1d33','#160c1c','#0b0612']));
-  glow(sky,480,180,520,150,'#ff8a4a30');glow(sky,480,176,240,70,'#ffb26a2a');
-  for(let i=0;i<260;i++){
-    const x=I(-200,1160),y=I(-150,150),b=rand();
-    dot(sky,x,y,b>.92?'#fff1cf':b>.6?'#c8c4ff66':'#9a8fd844');
+  rect(sky,-240,-160,1440,860,ramp(sky,-160,860,['#080a26','#14153c','#2c2358','#55306a','#8a4468','#b05c4c','#3a1c2a','#120a16']));
+  glow(sky,480,182,640,132,'#ff9a5a5c');glow(sky,480,178,320,70,'#ffc27a70');glow(sky,480,176,130,32,'#ffe2a860');
+  // 暮色里只剩几颗亮星，暗的已经被天光吃掉。
+  for(let i=0;i<150;i++){
+    const x=I(-200,1160),y=I(-150,90),b=rand();
+    if(b<.55)continue;
+    dot(sky,x,y,b>.93?'#fff1cf':b>.78?'#d8d0ff88':'#a89ce050');
   }
   glow(sky,652,52,92,92,'#ffe9b832');
   oval(sky,652,52,13,13,'#f8e4b8');oval(sky,650,50,11,11,'#fff4d6');
   for(const [x,y] of [[647,47],[656,56],[651,57]])dot(sky,x,y,'#e8d2a8',2);
-  for(let j=0;j<5;j++){
-    const y=70+j*13,x=R(300,700),w=R(90,220);
-    for(let i=0;i<w;i++)dot(sky,x+i,y+sin(i*.05+j)*3,j%2?'#4a3a6a30':'#6a5a8a26');
+  // 晚霞：几道被余晖染红的薄云。
+  for(let j=0;j<7;j++){
+    const y=92+j*12,x=R(230,720),w=R(120,280);
+    for(let i=0;i<w;i++)dot(sky,x+i,y+sin(i*.05+j)*3,j%2?'#c8584a4c':'#f09a6a3e');
   }
   sky.resetTransform();
   rect(sky,0,0,1440,120,ramp(sky,0,120,['#06040f','#06040f00']));
@@ -221,36 +261,41 @@ function createLanternArt(){
         }
       }
     }
-    glow(far,480,190,90,26,'#c86a5a30');
-    // 牌坊：四柱三间，中间高
+    glow(far,480,186,170,56,'#ff9a5a70');glow(far,480,176,90,30,'#ffd27a60');
+  }
+  for(const [x,u] of [[440,6/LANTERN_PATH_N],[480,6/LANTERN_PATH_N],[520,6/LANTERN_PATH_N]])lamps.push({x,y:191,s:.4,kind:1,stage:0,u,side:0,z:5.2});
+
+  // 牌坊单独一层，画在木楼之后：它立在街尾正中，远楼的屋檐不该把它盖住。
+  {
+    // 牌坊：四柱三间，中间高。朱漆描金，柱脚有抱鼓石，枋下悬灯。柱身加粗加高，远看也能认出。
     const z=5.2,pp=(xw,h)=>P(xw,h,z);
     for(const xw of [-300,-110,110,300]){
-      const [x0,y0]=pp(xw-8,0),[x1,y1]=pp(xw+8,xw===-300||xw===300?170:210);
-      rect(far,x0,y1,x1-x0,y0-y1,'#3d1418');rect(far,x0,y1,1,y0-y1,'#8a2c24');
-      rect(far,x0-1,y0-3,x1-x0+2,3,'#4a4058');
+      const tall=xw===-300||xw===300?192:240;
+      const [x0,y0]=pp(xw-13,0),[x1,y1]=pp(xw+13,tall);
+      rect(paifang,x0,y1,x1-x0,y0-y1,'#8a2020');rect(paifang,x0,y1,max(1,x1-x0-1),y0-y1,'#d8452e');
+      rect(paifang,x0,y1,1,y0-y1,'#f6b85a');
+      rect(paifang,x0-1,y0-3,x1-x0+2,3,'#7a6a80');
     }
-    const bar=(x0,x1,h0,h1,col)=>{const [a,b]=pp(x0,h1),[c2,d]=pp(x1,h0);rect(far,a,b,c2-a,d-b,col)};
-    bar(-310,310,150,162,'#5a1c1c');bar(-118,118,192,210,'#6a2020');
-    bar(-118,118,207,209,'#e0a548');bar(-310,310,159,160,'#c88a3e');
-    for(const [x0,x1,h0,lift] of [[-322,-98,172,5],[98,322,172,5],[-136,136,212,8]]){
-      const [a,b]=pp(x0,h0),[c2]=pp(x1,h0),[,top]=pp(0,h0+28);
-      poly(far,[a-lift,b-lift+1,c2+lift,b-lift+1,c2-3,top,a+3,top],'#1c1930');
-      line(far,a-lift,b-lift+1,c2+lift,b-lift+1,'#4d4870');
-      line(far,a+3,top,c2-3,top,'#5e5a86');
-      dot(far,a-lift-1,b-lift,'#5e5a86');dot(far,c2+lift+1,b-lift,'#5e5a86');
+    const bar=(x0,x1,h0,h1,col)=>{const [a,b]=pp(x0,h1),[c2,d]=pp(x1,h0);rect(paifang,a,b,c2-a,d-b,col)};
+    bar(-310,310,166,182,'#b8342a');bar(-118,118,214,236,'#c83c2e');
+    bar(-118,118,232,236,'#f6b85a');bar(-310,310,180,182,'#e0a548');
+    for(const [x0,x1,h0,lift] of [[-322,-98,194,5],[98,322,194,5],[-136,136,240,8]]){
+      const [a,b]=pp(x0,h0),[c2]=pp(x1,h0),[,top]=pp(0,h0+32);
+      poly(paifang,[a-lift,b-lift+1,c2+lift,b-lift+1,c2-3,top,a+3,top],'#2c2646');
+      line(paifang,a-lift,b-lift+1,c2+lift,b-lift+1,'#6a6498');
+      line(paifang,a+3,top,c2-3,top,'#8a84b8');
+      dot(paifang,a-lift-1,b-lift,'#8a84b8');dot(paifang,c2+lift+1,b-lift,'#8a84b8');
     }
-    const [px0,py0]=pp(-26,214),[px1,py1]=pp(26,236);
-    rect(far,px0,py1,px1-px0,py0-py1,'#1a1428');rect(far,px0,py1,px1-px0,1,'#e0a548');
-    rect(far,px0,py0-1,px1-px0,1,'#e0a548');
-    for(let i=0;i<3;i++)dot(far,px0+3+i*3,py1+2,'#e6c27a');
+    const [px0,py0]=pp(-40,242),[px1,py1]=pp(40,272);
+    rect(paifang,px0,py1,px1-px0,py0-py1,'#1a1428');rect(paifang,px0,py1,px1-px0,1,'#f6b85a');
+    rect(paifang,px0,py0-1,px1-px0,1,'#f6b85a');
+    for(let i=0;i<4;i++)dot(paifang,px0+3+i*4,py1+2,'#ffe08a');
   }
-  for(const [x,u] of [[440,6/15],[480,6/15],[520,6/15]])lamps.push({x,y:191,s:.22,kind:1,stage:0,u,side:0,z:5.2});
-
   // 湿石板街面，逐像素写入。
   {
     const img=ground.createImageData(960,540),d=img.data;
     const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
-    const stone=['#100f1c','#161624','#1c1c2d','#232336','#2b2a40','#34324b','#3f3b57','#4c4565'].map(hex);
+    const stone=['#16111c','#1e1822','#272029','#332a33','#40343c','#4e4044','#5d4d4c','#6e5b55'].map(hex);
     const hash=(a,b)=>{const v=sin(a*127.1+b*311.7)*43758.5453;return v-floor(v)};
     for(let y=178;y<446;y++){
       const z=253/(y-176),zr=(z-1)/.1,row=floor(zr);
@@ -387,7 +432,7 @@ function createLanternArt(){
     const zm=(z0+z1)/2,[lx,ly]=Q(300,118,zm),[,hy]=Q(300,150,zm);
     lamps.push({x:lx,y:ly,s:1/zm,kind:0,stage:s<0?1:0,u:0,side:s,z:zm,hook:hy,ears:s<0});
     // 屋檐灯串
-    for(let zz=f0+.05;zz<f1-.04;zz+=max(.11,zz*.07)){
+    for(let zz=f0+.05;zz<f1-.04;zz+=max(.07,zz*.042)){
       const [x,y]=Q(W-78,H-96,zz);
       strings.push({x,y,s:.42/zz,stage:s<0?1:0,side:s,z:zz,hook:Q(W-78,H-84,zz)[1]});
     }
@@ -397,11 +442,11 @@ function createLanternArt(){
   for(const l of lamps)if(l.kind===0){
     let best=0;
     LANTERN_PATH.forEach(([x,y],i)=>{if(hypot(x-l.x,y-l.y)<hypot(LANTERN_PATH[best][0]-l.x,LANTERN_PATH[best][1]-l.y))best=i});
-    l.u=best/15;
+    l.u=best/LANTERN_PATH_N;
   }
 
-  // 行人：提兔灯的孩子、并肩的两人、远处老者。
-  function figure(x,y,h,dir,robe,lamp){
+  // 行人：整条街的赏灯人。提灯的孩子、并肩的两人、挑担的货郎、二层凭栏的看客。
+  function figure(x,y,h,dir,robe,lamp,o={}){
     const k=h/40;
     oval(people,x,y,round(9*k),max(1,round(2*k)),'#0a0812a0');
     const sh=y-h*.78,hem=y-h*.1;
@@ -412,29 +457,94 @@ function createLanternArt(){
     oval(people,x,y-h*.88,max(1,round(3.6*k)),max(1,round(4*k)),'#1a1018');
     rect(people,x-3.6*k,y-h*.98,7.2*k,max(1,2*k),'#0c0810');
     line(people,x+dir*3*k,sh+1,x+dir*3*k,hem-2,'#c86a3a');
+    if(o.pole){
+      // 挑担：一根扁担横在肩上，两头各挂一只筐。
+      const py=sh+k,hw=13*k;
+      line(people,x-hw,py,x+hw,py,'#8a5a30',max(1,round(k)));
+      for(const s of [-1,1]){
+        const bx=x+s*hw;
+        line(people,bx,py,bx,py+9*k,'#3a2a2a');
+        rect(people,bx-4*k,py+9*k,8*k,max(1,round(4*k)),'#7a4a22');
+        rect(people,bx-4*k,py+9*k,8*k,1,'#c88a30');
+        if(o.pole==='lamp'){
+          oval(people,bx,py+7*k,max(1,round(3*k)),max(1,round(3*k)),'#f26a3a');
+          pixelGlow(people,bx,py+7*k,round(9*k),round(8*k),'#ffb45a70',4,1.6);
+        }
+      }
+    }
     if(lamp){
       const lx=x+dir*7*k,ly=sh+16*k;
       line(people,x+dir*4.5*k,sh+12*k,lx,ly-4*k,'#3a2a2a');
       pixelGlow(people,lx,ly,round(10*k),round(9*k),'#ffb45a70',4,1.6);
       if(lamp==='rabbit'){oval(people,lx,ly,round(4*k),round(3*k),'#fff0dc');dot(people,lx+dir*3*k,ly-1,'#e23a2a');line(people,lx-dir*k,ly-3*k,lx-dir*2*k,ly-6*k,'#fff0dc')}
+      else if(lamp==='lotus'){oval(people,lx,ly,round(4*k),round(3*k),'#ffc8c8');oval(people,lx,ly,round(2*k),round(2*k),'#e07080')}
       else{oval(people,lx,ly,round(3*k),round(4*k),'#f26a3a');rect(people,lx-2*k,ly-4*k,4*k,1,'#e6a83c')}
     }
   }
+  // 二层凭栏的看客：只露出栏杆以上的半身。
+  function balcony(s,z,robe){
+    const [x,y]=P(s*336,206,z),k=1/z;
+    rect(people,x-round(4.5*k),y-round(20*k),max(2,round(9*k)),round(20*k),robe);
+    oval(people,x,y-round(24*k),max(1,round(3.4*k)),max(1,round(3.8*k)),'#1a1018');
+    rect(people,x-round(3.4*k),y-round(28*k),max(2,round(6.8*k)),max(1,round(2*k)),'#0c0810');
+  }
   {
-    const [cx,cy]=P(-120,0,2.4);figure(cx,cy,30,1,'#4a2a4a','rabbit');
-    const [ax,ay]=P(120,0,3.0);figure(ax-5,ay,40,-1,'#3a2440',0);figure(ax+6,ay,37,-1,'#5a2a36','round');
-    const [ex,ey]=P(-220,0,3.7);figure(ex,ey,34,1,'#2e2438',0);
-    const [gx,gy]=P(60,0,4.6);figure(gx,gy,26,-1,'#2a2034','round');
+    const ROBES=['#7a2a2a','#2a4a6a','#4a2a4a','#5a3a22','#3a5a4a','#8a5a2a','#6a2a3a','#3a2e48','#9a4a2a','#2a5a5a'];
+    // [横向位置, 纵深, 朝向, 袍色序号, 手里的灯, 挑担]
+    const crowd=[
+      [-250,5.0,1,0,'round'],[210,4.9,-1,1,0],[-60,4.8,1,2,0],[90,4.7,-1,3,'lotus'],
+      [-170,4.4,1,4,'round'],[-140,4.35,1,5,0],[160,4.3,-1,6,0],[260,4.2,-1,7,'rabbit'],
+      [-40,3.9,1,8,0],[10,3.85,-1,9,'round'],[-230,3.7,1,0,'lotus'],[120,3.6,-1,2,0],[152,3.55,-1,3,0],
+      [-110,3.3,1,5,'rabbit'],[-80,3.25,1,6,0],[200,3.1,-1,4,0],[-190,3.0,1,7,'round'],
+      [60,2.7,-1,8,0],[96,2.65,-1,9,'lotus'],[-150,2.5,1,1,'rabbit'],[-30,2.35,1,0,0],[130,2.2,-1,2,'round'],
+      [-200,2.1,1,3,0],
+      [-90,1.75,1,4,'rabbit'],[-58,1.7,1,5,0],[40,1.6,-1,6,'round'],[76,1.55,-1,7,0],
+      [-20,1.42,1,8,'lotus'],[150,1.38,-1,9,0]
+    ];
+    crowd.sort((a,b)=>b[1]-a[1]);
+    for(const [xw,z,dir,rc,lamp] of crowd){
+      const [x,y]=P(xw,0,z);
+      figure(x,y,78/z,dir,ROBES[rc],lamp);
+    }
+    // 挑担的货郎，一前一后从街心走过。
+    {const [x,y]=P(-120,0,2.9);figure(x,y,78/2.9,1,'#5a3a22',0,{pole:'lamp'})}
+    {const [x,y]=P(180,0,2.25);figure(x,y,78/2.25,-1,'#3a5a4a',0,{pole:'basket'})}
+    // 跑在街口的孩子。
+    {const [x,y]=P(-170,0,1.5);figure(x,y,54/1.5,1,'#9a4a2a','rabbit')}
+    // 二层凭栏。
+    balcony(-1,2.1,'#7a2a2a');balcony(-1,3.8,'#2a4a6a');balcony(1,1.6,'#8a5a2a');balcony(1,3.05,'#6a2a3a');balcony(1,4.8,'#3a5a4a');
+  }
+
+  // 横跨街道的灯串：五道，由近及远排开，把视线一路引向街尾。暗的画在 spans，亮的画在 spanLit。
+  const spans=card(),spanLit=card();
+  for(const [z,n] of [[1.62,5],[2.2,6],[2.95,7],[3.8,8],[4.7,9]]){
+    const k=1/z,y0=P(0,300,z)[1],sag=30/z,xl=P(-350,300,z)[0],xr=P(350,300,z)[0];
+    let px=xl,py=y0;
+    for(let i=1;i<=48;i++){
+      const f=i/48,x=xl+(xr-xl)*f,y=y0+sag*4*f*(1-f);
+      line(spans,px,py,x,y,'#2a1a22');
+      px=x;py=y;
+    }
+    for(let i=1;i<n;i++){
+      const f=i/n,x=xl+(xr-xl)*f,y=y0+sag*4*f*(1-f);
+      const col=pick(['#c4302a','#e6a83c','#f2552f','#e6a83c','#d9402e']);
+      for(const c of [spans,spanLit]){
+        rect(c,x-1,y,1,round(5*k),'#2a1a22');
+        oval(c,x,y+round(8*k),max(1,round(4*k)),max(1,round(5*k)),c===spanLit?col:'#5a161c');
+      }
+      oval(spanLit,x,y+round(8*k),max(1,round(2*k)),max(1,round(3*k)),'#ffe08a');
+      pixelGlow(spanLit,x,y+round(8*k),round(17*k),round(15*k),'#ff9a4a88',4,1.5);
+    }
   }
 
   // 街口前景：左为谷物摊，右为灯杆与灯摊。前景可伸出卷面。
   {
-    // 灯杆
+    // 灯杆：挑杆抬到 132，街口宫灯单独悬在灯摊上方，不再和摊子挤在一起。
     oval(front,828,431,11,3,'#0a0812');rect(front,820,420,16,10,'#3a3448');rect(front,820,420,16,2,'#6a6488');
-    rect(front,825,170,6,252,'#24100f');rect(front,825,170,2,252,'#7a3a26');rect(front,830,170,1,252,'#120808');
-    rect(front,766,170,64,4,'#24100f');rect(front,766,170,64,1,'#9a5230');
-    path(front,[808,174,800,184,790,176],'#24100f',2);path(front,[792,174,786,182,778,175],'#24100f',2);
-    diamond(front,828,166,4,'#e0a548');dot(front,828,166,'#fff0b0');
+    rect(front,825,128,6,294,'#24100f');rect(front,825,128,2,294,'#7a3a26');rect(front,830,128,1,294,'#120808');
+    rect(front,752,132,78,4,'#24100f');rect(front,752,132,78,1,'#9a5230');
+    path(front,[808,136,800,146,790,138],'#24100f',2);path(front,[792,136,786,144,778,137],'#24100f',2);
+    diamond(front,828,124,4,'#e0a548');dot(front,828,124,'#fff0b0');
     // 灯摊
     for(const x of [688,792]){rect(front,x-2,268,5,164,'#2a1410');rect(front,x-2,268,1,164,'#8a4a2a')}
     poly(front,[676,256,804,256,798,270,682,270],'#701a22');
@@ -446,7 +556,7 @@ function createLanternArt(){
     for(const x of [686,798])rect(front,x,381,4,50,'#2a1410');
     for(const [x,col] of [[700,'#c4302a'],[722,'#e6a83c'],[784,'#c4302a']]){
       oval(front,x,366,7,8,'#3a0d14');oval(front,x,366,6,7,col);rect(front,x-4,357,8,2,'#d79a3e');
-      pixelGlow(front,x,366,13,11,'#ff9a4a55',4,1.6);
+      pixelGlow(stallGlow,x,366,15,13,'#ff9a4a66',4,1.6);
     }
     // 兔儿灯
     oval(front,754,365,10,7,'#efe4d0');oval(front,760,360,5,4,'#efe4d0');
@@ -455,11 +565,11 @@ function createLanternArt(){
     // 荷花灯与鱼灯挂在横梁上
     line(front,706,276,706,288,'#cfa56a');
     for(let i=0;i<6;i++){const a=PI+i*PI/5;poly(front,[706,298,706+cos(a)*10,298+sin(a)*8,706+cos(a+.3)*7,298+sin(a+.3)*5],i%2?'#f0a0a8':'#ffc8c8')}
-    oval(front,706,299,8,3,'#e07080');pixelGlow(front,706,294,14,12,'#ffb4a060',4,1.5);
+    oval(front,706,299,8,3,'#e07080');pixelGlow(stallGlow,706,294,16,14,'#ffb4a070',4,1.5);
     line(front,772,276,772,290,'#cfa56a');
     oval(front,772,298,10,5,'#ff8a3a');poly(front,[780,298,788,292,788,304],'#ffb24a');dot(front,766,297,'#2a1410');
     for(let i=0;i<3;i++)dot(front,770+i*3,300,'#ffe08a');
-    pixelGlow(front,772,298,16,11,'#ff9a4a60',4,1.5);
+    pixelGlow(stallGlow,772,298,18,13,'#ff9a4a70',4,1.5);
     // 谷物摊
     rect(front,92,398,142,8,'#4a2418');rect(front,92,398,142,1,'#b8763e');
     for(const x of [98,226])rect(front,x,406,5,26,'#2a1410');
@@ -479,8 +589,19 @@ function createLanternArt(){
     rect(front,140,300,3,98,'#2a1410');rect(front,140,300,62,3,'#2a1410');rect(front,200,300,3,92,'#2a1410');
     for(let n=0;n<7;n++)lanternEar(front,148+n*8,303,I(16,24),R(-1,1),0,1);
     rect(front,140,300,62,1,'#9a5a30');
+    pixelGlow(stallGlow,170,330,58,40,'#ffb45a3a',4,1.6);
+  }
+
+  // 掌灯后罩在街面上的暖光：街心最亮，向两侧和远处退开。叠在街面与木楼之上。
+  const warm=card();
+  {
+    const g=warm.createLinearGradient(0,176,0,446);
+    g.addColorStop(0,'#4a2412');g.addColorStop(.4,'#7a3c18');g.addColorStop(1,'#3a1c0c');
+    rect(warm,0,176,960,270,g);
+    glow(warm,480,300,320,120,'#ff9a4a78');
+    glow(warm,480,236,230,74,'#ffb45a66');
   }
 
   // 画外光照的蒙版：前景、行人遮住水洼。
-  return {sky,far,ground,puddleMask,houses,windows,people,front,lamps,strings,banners};
+  return {sky,far,ground,puddleMask,houses,windows,people,front,paifang,spans,spanLit,stallGlow,warm,lamps,strings,banners};
 }

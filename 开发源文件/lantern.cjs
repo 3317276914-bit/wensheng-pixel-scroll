@@ -161,7 +161,7 @@ async function check(label,touch,quiet=false){
       await stage(1);
       assert.deepEqual(await saved(),[]);
       assert.equal(await page.locator('#beads .lit').count(),1);
-      assert.equal((await state()).litWords,'登');
+      assert.equal((await state()).litWords,'','第一段点亮时字灯应当还没亮');
       await press('#decode');
       const paused=await state();
       await page.waitForTimeout(340);
@@ -180,7 +180,8 @@ async function check(label,touch,quiet=false){
     assert.equal(await page.locator('#beads .lit').count(),3);
     await page.waitForFunction(()=>window.__WENSHENG__.state.lantern.heroCount===0);
     const lit=await state();
-    assert.equal([...lit.litWords].sort().join(''),[...'五谷丰登'].sort().join(''));
+    assert.equal(lit.litWords,'五谷丰登');
+    assert.equal(lit.wordOrder,'五谷丰登','字灯应当按阅读顺序依次亮起');
     assert(lit.lampCount>=10&&lit.litLamps===lit.lampCount,'满街宫灯应当都已点亮：'+lit.litLamps+' / '+lit.lampCount);
     if(gl)await page.mouse.move(2,4);
     await snap('千灯满城');
@@ -285,7 +286,7 @@ async function check(label,touch,quiet=false){
     assert.deepEqual((await state()).activated,[false,false,false]);
     assert.equal((await state()).mainLit,false);
     assert.deepEqual(await saved(),[4]);
-    await spot(775,208);
+    await spot(760,192);
     assert((await state()).heroCount>0,'街口宫灯的灯身应可点燃');
     await press('#again');await skip();
     await press('#lamp');assert((await state()).heroCount>0);
