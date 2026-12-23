@@ -406,7 +406,7 @@ function createLantern(audio,onChange,quiet=false){
     if(near(.43,LANTERN_ENTRY.x,LANTERN_ENTRY.y-4,34))return 'lamp';
     if(near(.43,738,318,19))return 'spin';
     if(words.some(w=>near(.1,w.x,w.y,22)))return 'bees';
-    {const [u,v]=local(.1);if(u>418&u<542&v>170&v<226)return 'arch'}
+    {const [u,v]=local(.1);if(u>418&&u<542&&v>170&&v<226)return 'arch'}
     if(eaves.some(l=>l.ears&&near(.1,l.x,l.y,max(9,24*l.s))))return 'tassel';
     {const [u,v]=local(.43);if(u>136&&u<206&&v>296&&v<334)return 'tassel'}
     return '';
@@ -426,7 +426,7 @@ function createLantern(audio,onChange,quiet=false){
   // 锦上的方框宫灯、垂穗和黄色小纹离开原位，落到街口灯杆、谷穗灯和字灯旁。
   function lift(c,point,project,opening){
     const {x,y,w,h}=LANTERN_WINDOW;
-    const flights=[[0,775,214,.43,.02,.7,96],[2,285,264,.1,.12,.62,72],[3,520,117,.1,.22,.6,58]];
+    const flights=[[0,760,196,.43,.02,.7,96],[2,285,264,.1,.12,.62,72],[3,520,117,.1,.22,.6,58]];
     for(const [i,tx,ty,d,delay,duration,height] of flights){
       const t=clamp((opening-delay)/duration);
       if(t<=0||t>=1)continue;
