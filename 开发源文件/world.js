@@ -2,6 +2,7 @@
 (() => {
   const $ = s => document.getElementById(s);
   const view = $('scene');
+  const plateView = $('stream-plate');
   const ctx = view.getContext('2d', { alpha: false });
   const glCanvas = $('glscene');
   const main = document.querySelector('main');
@@ -48,9 +49,12 @@
   let opening = 0;
   let studyFold = 0;      // 0 = 3D scroll world, 1 = folded back into 1:1 2D artifact study mode!
   let stageShiftX = 0;    // Smooth horizontal stage offset so the 2D artifact centers cleanly left of the study drawer
-  let inWorkshop = !['#v1','#v2'].includes(location.hash);
-  let volume = 1, garden = null, exporting = false;
+  let artZoom = 1, artZoomTarget = 1, artPanX = 0, artPanTargetX = 0, artPanY = 0, artPanTargetY = 0;
+  let inWorkshop = !['#v1', '#v2', '#v3'].includes(location.hash);
+  let volume = 1, garden = null, stream = null, exporting = false;
   const isSpring = () => volume === 2;
+  const isStream = () => volume === 3;
+  const isLightVol = () => volume === 2 || volume === 3;
   const firstDescription = view.getAttribute('aria-label');
   let portrait = null, portraitKey = '', resizeTimer = null;
 
@@ -130,7 +134,7 @@
 
   // Scroll geometry & resting trapezoid cache
   const backY = 257, frontY = 429;
-  function bakeFrame(silk) {
+  function bakeFrame(silk, backY=257, frontY=429) {
     const c = sheet(960, 540);
     for (let y = backY; y <= frontY; y++) {
       const v = (y - backY) / (frontY - backY), w = round(306 + 108 * v);
@@ -157,7 +161,12 @@
   }
   function onCardCtx(target, d, baseline, drawFn, animated = true) {
     const [dx, dy] = shift(d);
-    const u = animated ? smooth((opening - 0.145 * (d + 1)) / 0.71) : 1;
+    // 卷三水面平铺，随斜向水线显露。花树和后岸竹林从各自根部展开。
+    let u = animated ? smooth((opening - 0.145 * (d + 1)) / 0.71) : 1;
+    if (animated && isStream()) {
+      u = d === .28 ? smooth((opening - .20) / .55)
+        : d === -.32 ? smooth((opening - .13) / .54) : 1;
+    }
     if (u < 0.002) return 0;
     target.save();
     target.translate(X + stageShiftX + dx, Y + dy + baseline);
@@ -170,7 +179,7 @@
   }
   function onCard(d, baseline, drawFn, animated = true) {
     const u = onCardCtx(ctx, d, baseline, drawFn, animated);
-    if (animated && u > 0.04 && u < 0.94) {
+    if (animated && !isStream() && u > 0.04 && u < 0.94) {
       const [dx, dy] = shift(d);
       const glowAlpha = sin(u * PI) * 0.45;
       pixelGlow(ctx, X + stageShiftX + dx, Y + dy + baseline - 2, 180, 7, '#ffcf7655', 3, 1.7, glowAlpha);
@@ -193,8 +202,8 @@
     // Symmetric study fold: once landscape folds down (studyFold 0..0.38), brocade stands cleanly back up into 2D!
     const studyStand = easeInOutCubic((studyFold - 0.34) / 0.66);
     const lay = introLay * (1 - studyStand);
-    const curBackY = lerp(66, backY, lay);
-    const curFrontY = lerp(474, frontY, lay);
+    const curBackY = lerp(66, isStream()?STREAM_BACK:backY, lay);
+    const curFrontY = lerp(474, isStream()?STREAM_FRONT:frontY, lay);
     const fullTopW = lerp(300, 306, lay);
     const fullBotW = lerp(300, 414, lay);
     const curTopW = lerp(28, fullTopW, unroll);
@@ -210,9 +219,11 @@
   }
 
   function frame(finale, g) {
-    const {flatFrame, silk, brocade2D} = isSpring() ? garden.scroll : hanScroll;
+    const {flatFrame, silk, brocade2D} = isStream() ? stream.scroll : isSpring() ? garden.scroll : hanScroll;
     const cx = X + stageShiftX;
-    const inMorph = g.lay < 0.999 || g.unroll < 0.999;
+    // 溪景铺开前保留投影在卷面的织锦，避免图版和画景之间出现空白底绢。
+    const creekPrint = isStream() ? 1 - smooth((opening - .38) / .55) : 0;
+    const inMorph = g.lay < 0.999 || g.unroll < 0.999 || creekPrint > .001;
     if (!inMorph && abs(pan) < 0.001 && abs(pitch) < 0.001) {
       ctx.drawImage(flatFrame.canvas, round(cx - 480), Y);
     } else if (g.lay < 0.001) {
@@ -225,7 +236,7 @@
     } else {
       const yStart = round(g.curBackY), yEnd = round(g.curFrontY);
       const span = max(1, g.curFrontY - g.curBackY);
-      const brocadeMix = 1 - smooth((g.lay - 0.12) / 0.78);
+      const brocadeMix = isStream() ? creekPrint : 1 - smooth((g.lay - 0.12) / 0.78);
       const bw = brocade2D.canvas.width, bh = brocade2D.canvas.height;
       for (let y = yStart; y <= yEnd; y++) {
         const v = clamp((y - g.curBackY) / span);
@@ -252,7 +263,7 @@
       ctx.resetTransform();
     }
 
-    if (introTime > 0.60 && introTime < 2.45 && g.lay < 0.35 && studyFold < 0.05) {
+    if (!isStream() && introTime > 0.60 && introTime < 2.45 && g.lay < 0.35 && studyFold < 0.05) {
       const sheenU = (introTime - 0.60) / 1.55;
       if (sheenU >= 0 && sheenU <= 1.15) {
         const sx = cx - g.curTopW + sheenU * (g.curTopW * 2 + 120) - 60;
@@ -328,8 +339,8 @@
   const border = [[-30, 0], [990, 0], [990, 199], [825, 199], [781, 262], [874, 408], [86, 408], [179, 262], [135, 199], [-30, 199]];
   function clipContours(target) {
     target.beginPath();
-    border.forEach(([x, y], i) => {
-      const d = clamp((y - backY) / 172) * 2 - 1;
+    (isStream()?STREAM_BORDER:border).forEach(([x, y], i) => {
+      const d = (isStream()?clamp((y-STREAM_BACK)/(STREAM_FRONT-STREAM_BACK)):clamp((y-backY)/172))*2-1;
       const [u, v] = point(x, y, d);
       target[i ? 'lineTo' : 'moveTo'](u, v);
     });
@@ -706,6 +717,15 @@
     waterMask.save();
     clipContours(waterMask);
     waterMask.globalCompositeOperation = 'source-over';
+    if (isStream()) {
+      waterMask.save();
+      if (opening < 1) stream.reveal(waterMask, point, opening);
+      stream.mask(waterMask, onCardCtx);
+      waterMask.restore();
+      waterMask.restore();
+      waterMaskDirty = false;
+      return;
+    }
     if (isSpring()) {
       garden.mask(waterMask, onCardCtx);
       waterMask.restore();
@@ -734,6 +754,11 @@
   }
 
   function spawnLakeRipple(wx, wy) {
+    if (isStream()) {
+      stream.activate('pond', wx, wy);
+      progress();
+      return;
+    }
     if (isSpring()) {
       garden.activate('pond',wx,wy);
       return;
@@ -762,22 +787,47 @@
     stretch = 1 - 0.015 * pan * pan;
     slant = pan * 0.024;
     const spring = isSpring();
-    const finale = spring ? garden.progress * studyHide : finished > 0 ? smooth((t - finished) / 1.5) * studyHide : 0;
+    const creek = isStream();
+    const finale = creek ? stream.progress * studyHide : spring ? garden.progress * studyHide : finished > 0 ? smooth((t - finished) / 1.5) * studyHide : 0;
     const litRatio = lit.filter(Boolean).length / STARS.length;
 
-    audio.setParallax(pan, spring);
+    audio.setParallax(pan, spring || creek);
 
     ctx.resetTransform();
-    rect(ctx, 0, 0, W, H, spring ? '#0e192f' : '#0b1126');
-    if (spring) {
+    rect(ctx, 0, 0, W, H, creek ? '#07161e' : spring ? '#0e192f' : '#0b1126');
+    if (creek) {
+      ctx.drawImage(stream.sky.canvas, X - 720, Y - 160);
+    } else if (spring) {
       ctx.drawImage(garden.sky.canvas, X - 720, Y - 160);
       if (portrait) ctx.drawImage(portrait.canvas, 0, 0);
     } else night(ctx, finale);
-    frame(finale, g);
 
-    if (spring && opening > .002) {
+    // 竖屏收卷使图版占满可用宽度。倾斜前退回原倍率，场景拖动与导出的坐标不变。
+    const plateFit=creek ? 1+.42*clamp((H-725)/300)*max(1-smooth((introTime-1.90)/.50),smooth((studyFold-.89)/.11)) : 1;
+    const displayZoom=plateFit*artZoom;
+    const zActive = displayZoom > 1.001 && g.lay < 0.001;
+    if (zActive) {
+      ctx.save();
+      ctx.translate(X, Y + 270);
+      ctx.scale(displayZoom, displayZoom);
+      ctx.translate(-X + artPanX, -(Y + 270) + artPanY);
+    }
+    frame(finale, g);
+    if (zActive) ctx.restore();
+
+    if (creek && opening > 0.002) {
+      ctx.save();
+      if (opening < 1) stream.reveal(ctx, point, opening);
+      stream.render({
+        ctx, onCard, clipContours, hover, study: isStudyActive(),
+        guides: !exporting && sceneEnabled(),
+        audioEnergy: lastTelemetry.energy
+      });
+      ctx.restore();
+      if (!quiet && opening < 1) stream.lift(ctx, point, (u,v)=>onBrocadeScreen(u,v,g), opening);
+    } else if (spring && opening > .002) {
       garden.render({ctx,onCard,clipContours,hover,guides:!exporting && sceneEnabled(),
-        study:infoVis.active,arrival:clamp(1+(introTime-INTRO_END)/.62)});
+        study:lightStudy.active,arrival:clamp(1+(introTime-INTRO_END)/.62)});
     } else if (opening > 0.002) {
       ctx.save();
       clipContours(ctx);
@@ -828,39 +878,53 @@
       ctx.restore();
     }
 
+    if (zActive) {
+      ctx.save();
+      ctx.translate(X, Y + 270);
+      ctx.scale(displayZoom, displayZoom);
+      ctx.translate(-X + artPanX, -(Y + 270) + artPanY);
+    }
     edges(g);
+    if (zActive) ctx.restore();
 
     if (opening > 0.002) {
-      if (!spring) onCard(0.46, 374, c => {
+      if (!spring && !creek) onCard(0.46, 374, c => {
         boughs(c);
         company(c);
       });
       sproutDust();
     }
 
-    if (!spring) stars(finale, g);
+    if (!spring && !creek) stars(finale, g);
+
+    const zoomPt = (lx, ly) => !zActive ? [lx, ly] : [
+      X + (lx - X + artPanX) * displayZoom,
+      (Y + 270) + (ly - (Y + 270) + artPanY) * displayZoom
+    ];
+    const [zL, zT] = zoomPt(X + stageShiftX - g.curTopW, Y + g.curBackY);
+    const [zR, zB] = zoomPt(X + stageShiftX + g.curTopW, Y + g.curFrontY);
 
     waterMaskDirty = true;
     // WebGL2 surface lights, multi-ripple lake refraction and pixel bloom.
     if (hd2d) {
       renderWaterMask();
-      const [pxLan, pyLan] = spring ? point(687,264,-.15) : point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
+      const [pxLan, pyLan] = creek ? point(302, 376, 0.04) : spring ? point(687, 264, -0.15) : point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
       const [pxFire, pyFire] = point(ANCHORS.fire.x, ANCHORS.fire.y, -0.21);
-      const fireAmt = !spring && fire ? smooth((t - effects.fire) / 0.45) * smooth((opening - 0.3) / 0.5) : 0;
+      const fireAmt = !spring && !creek && fire ? smooth((t - effects.fire) / 0.45) * smooth((opening - 0.3) / 0.5) : 0;
       const brocadeMix = 1 - smooth((g.lay - 0.12) / 0.78);
-      const gpuRipples = (spring ? garden.rings : lakeRipples).slice(-6).map(rp => {
+      const gpuRipples = (creek ? stream.rings : spring ? garden.rings : lakeRipples).slice(-6).map(rp => {
         const [rx, ry] = point(rp.x, rp.y, 0.04);
-        return [rx / W, ry / H, (spring ? garden.age : t) - rp.born, rp.scale];
+        return [rx / W, ry / H, (creek ? stream.age : spring ? garden.age : t) - rp.born, rp.scale];
       });
       hd2d.render(view, waterMask.canvas, {
         time: t,
         audioEnergy: lastTelemetry.energy,
         finale,
         brocadeMix,
-        brocadeRect: [(X + stageShiftX - g.curTopW) / W, (Y + g.curBackY) / H, (X + stageShiftX + g.curTopW) / W, (Y + g.curFrontY) / H],
+        brocadeRect: [zL / W, zT / H, zR / W, zB / H],
         unroll: g.unroll,
         lanternPos: [pxLan / W, pyLan / H],
-        lanternAmt: smooth((opening - 0.55) / 0.45) * (spring ? (garden.light ? .6 : .035) : 1),
+        lanternAmt: smooth((opening - 0.55) / 0.45) * (creek ? 0.32 : spring ? (garden.light ? 0.6 : 0.035) : 1),
         firePos: [pxFire / W, pyFire / H],
         fireAmt,
         ripples: gpuRipples,
@@ -869,15 +933,29 @@
     }
 
     updatePins();
-    // Coordinates refer to the photo inside the mat, excluding its ornamental trim.
-    const insetX = spring ? TANG_WINDOW.x : 24;
+    // Coordinates refer to the photo/woven field inside the mat, excluding its ornamental trim.
+    const insetX = creek ? LUOHUA_WINDOW.x : spring ? TANG_WINDOW.x : 24;
+    const insetY = creek ? LUOHUA_WINDOW.y : 36;
+    const [bx0, by0] = zoomPt(X + stageShiftX - g.curTopW + insetX, Y + g.curBackY + insetY);
+    const [bx1, by1] = zoomPt(X + stageShiftX + g.curTopW - insetX, Y + g.curFrontY - insetY);
     const brocadeBox = {
-      left: (X + stageShiftX - g.curTopW + insetX) * kx,
-      top: (Y + g.curBackY + 36) * ky,
-      width: max(1, (g.curTopW * 2 - 2*insetX) * kx),
-      height: max(1, (g.curFrontY - g.curBackY - 72) * ky)
+      left: bx0 * kx,
+      top: by0 * ky,
+      width: max(1, (bx1 - bx0) * kx),
+      height: max(1, (by1 - by0) * ky)
     };
-    infoVis.update(point, kx, ky, view.clientWidth, view.clientHeight, lit, lastTelemetry, brocadeBox, studyFold);
+    // 观锦时直接使用原始 PNG，避免把已经缩过的卷面再次放大或套入光效。
+    const showPlate=creek && !exporting && g.unroll>.999 && g.lay<.001 && plateView.naturalWidth>0;
+    plateView.hidden=!showPlate;
+    if(showPlate) {
+      Object.assign(plateView.style,{left:brocadeBox.left+'px',top:brocadeBox.top+'px',width:brocadeBox.width+'px',height:brocadeBox.height+'px'});
+    }
+    main.classList.toggle('art-zoomed', lightStudy.active && (artZoom > 1.05 || lightStudy.mode === 'artifact'));
+    if (lightStudy.active) {
+      lightStudy.update(point, kx, ky, view.clientWidth, view.clientHeight, brocadeBox, studyFold);
+    } else {
+      infoVis.update(point, kx, ky, view.clientWidth, view.clientHeight, lit, lastTelemetry, brocadeBox, studyFold);
+    }
   }
 
   let toastTimer = null;
@@ -897,7 +975,7 @@
 
   function syncSoundLabel() {
     $('mute').style.display = audio.enabled ? 'none' : '';
-    label('sound', (audio.enabled ? '关闭' : '开启') + (isSpring() ? '庭院声景与鸟鸣' : '声景与五音'), audio.enabled);
+    label('sound', (audio.enabled ? '关闭' : '开启') + (isStream() ? '溪水与五音' : isSpring() ? '庭院声景与鸟鸣' : '声景与五音'), audio.enabled);
   }
 
   function toggleSound() {
@@ -912,6 +990,9 @@
     if (audio.enabled && inWorkshop) {
       audio.tryUnlock();
       audio.playInteraction('lamp');
+    } else if (audio.enabled && isStream()) {
+      audio.playStar(2, 0.75);
+      toast('已开启浣花溪水与五音');
     } else if (audio.enabled && isSpring()) {
       audio.playBirds(garden.paired ? 'pair' : 'call');
       toast('已开启庭院声景与鸟鸣');
@@ -928,7 +1009,7 @@
     if (!sceneEnabled()) return;
     const active = $('targets').classList.toggle('show');
     label('hint', active ? '收起互动提示' : '显示互动提示', active);
-    if (active) toast(isSpring() ? '轻触枝头、花丛、团扇、池水或水榭' : '轻触星辰，也可探访四处微光');
+    if (active) toast(isStream() ? '点花枝、分水石、木桥、回水湾或竹篮' : isSpring() ? '轻触枝头、花丛、团扇、池水或水榭' : '轻触星辰，也可探访四处微光');
   };
 
   $('full').onclick = async () => {
@@ -949,6 +1030,18 @@
   $('reset').onclick = center;
 
   function progress() {
+    if (isStream()) {
+      const done = stream.activated.filter(Boolean).length;
+      document.querySelectorAll('#beads i').forEach((e, i) => {
+        e.hidden = i > 2;
+        e.classList.toggle('lit', !!stream.activated[i]);
+      });
+      view.setAttribute('aria-label', '浣花春晓，红花从右上枝头落下，沿溪过石、穿过木桥，漂向左下回水湾。' +
+        (stream.completed ? '一瓣牵水线，满溪落花锦。' : '轻点右上花枝，跟着落花看水纹。'));
+      $('status').textContent = stream.completed ? '一瓣牵水线，满溪落花锦' : done ? (stream.activated[0]&&done===1?'花过青石，浪花初卷  ·  1 / 3':stream.activated[0]&&stream.activated[1]?'水线穿桥，红花入湾  ·  2 / 3':`已点亮 ${done} / 3 段水纹`) : stream.state.heroCount ? '花落溪中，随水穿桥' : '轻点右上花枝，让一朵花顺水而下';
+      $('again').hidden = done === 0 && !stream.state.heroCount;
+      return;
+    }
     if (isSpring()) {
       document.querySelectorAll('#beads i').forEach((e,i) => {
         e.hidden = i > 1;
@@ -983,16 +1076,19 @@
     syncSceneControls();
   }
 
+  const isStudyActive = () => lightStudy.active || infoVis.active;
+
   // Study owns input even in 留景对照, where studyFold is zero. Keep it until
   // the last frame of the return animation, and never leave invisible buttons tabbable.
   function sceneEnabled() {
-    return !inWorkshop && !infoVis.active && studyFold === 0 && introTime >= INTRO_END;
+    return !inWorkshop && !isStudyActive() && studyFold === 0 && introTime >= INTRO_END;
   }
 
   function syncSceneControls() {
     const enabled = sceneEnabled();
-    const studying = infoVis.active || studyFold > 0;
+    const studying = isStudyActive() || studyFold > 0;
     const intro = introTime < SPROUT_START + 0.25;
+    if(isStream()) $('skip-hint').classList.toggle('plate-caption',introTime>=.48 && introTime<2.64);
     if (main.inert !== inWorkshop) main.inert = inWorkshop;
     main.classList.toggle('intro-mode', intro);
     main.classList.toggle('studying', studying);
@@ -1011,6 +1107,13 @@
 
   function activate(id) {
     if (!sceneEnabled()) return;
+    if (isStream()) {
+      if (id==='bough') { targets.classList.remove('show');label('hint','显示互动提示',false); }
+      untip();
+      stream.activate(id);
+      progress();
+      return;
+    }
     if (isSpring()) {
       untip();
       garden.activate(id);
@@ -1077,13 +1180,24 @@
     waveRight: $('wave-r'),
     getRenderMode: () => (hd2d ? hd2d.backend : 'Canvas 2D'),
     onReturnScene: () => {
-      toast(isSpring() ? '重回春庭' : '复展山河');
+      if (isStream() && stream) stream.setColorHighlight(-1);
+      toast(isStream() ? '重回春溪' : isSpring() ? '重回春庭' : '复展山河');
+    },
+    onSwitchLight: motifId => {
+      if (isLightVol()) {
+        toggleLightStudy(true);
+        lightStudy.setMode('artifact');
+        if (isStream() && motifId) lightStudy.focusMotif(STREAM_MOTIFS.findIndex(m=>m.id===motifId));
+      }
+    },
+    onStreamColor: idx => {
+      if (isStream() && stream) stream.setColorHighlight(idx);
     },
     onTabChange: tabId => {
       if (tabId === 'yi' && !inWorkshop && infoVis.active) workshop?.markCollected(volume);
     },
     onSelectStar: idx => {
-      if (!infoVis.active || inWorkshop || isSpring()) return;
+      if (!infoVis.active || inWorkshop || isSpring() || isStream()) return;
       if (!audio.enabled) {
         audio.setEnabled(true);
         $('mute').style.display = 'none';
@@ -1092,6 +1206,53 @@
       playStar(idx);
     }
   });
+
+  // Light-UI single-canvas 3-state visualization for Vol 2 & Vol 3 (default lightweight mode + one-click 深读纹谱!)
+  const lightStudy = createLightStudy($('vis-overlay'), $('light-hud'), {
+    onClose: () => toggleLightStudy(false),
+    onOpenDeep: motif => {
+      toggleLightStudy(false);
+      infoVis.setActive(true);
+      if (isStream() && motif) infoVis.focusStreamMotif(motif.id);
+    },
+    onModeChange: m => {
+      if (m === 'artifact' && !inWorkshop && !isStream()) workshop?.markCollected(volume);
+    },
+    onSwatch: (vol, idx) => {
+      if (vol === 3 && stream) stream.setColorHighlight(idx);
+    },
+    onFocusMotif: m => {
+      if (!m) {
+        artZoomTarget = 1;
+        artPanTargetX = 0;
+        artPanTargetY = 0;
+        return;
+      }
+      const insetX = isStream() ? LUOHUA_WINDOW.x : isSpring() ? TANG_WINDOW.x : 24;
+      const insetY = isStream() ? LUOHUA_WINDOW.y : 36;
+      const innerW = 600 - 2 * insetX;
+      const innerH = 408 - 2 * insetY;
+      const mx = X + (m.u - 0.5) * innerW;
+      const my = (Y + 66 + insetY) + m.v * innerH;
+      artZoomTarget = m.zoom || 2.35;
+      artPanTargetX = clamp(X - mx, -210, 210);
+      artPanTargetY = clamp((Y + 270) - my, -150, 150);
+    }
+  });
+  function toggleLightStudy(next) {
+    lightStudy.setActive(next);
+    label('decode', next ? '复展画卷' : '透纹对照 · 收卷观锦', next);
+    main.classList.toggle('light-studying', next);
+    if (next) {
+      clearTimeout(toastTimer);
+      $('toast').classList.remove('on');
+      center();
+      untip();
+    } else if (!inWorkshop) {
+      $('decode').focus({ preventScroll: true });
+    }
+    syncSceneControls();
+  }
 
   // Initialize Pre-Scroll Red-Thread Prologue & Shu Brocade Workshop Hub
   let workshop = null;
@@ -1103,29 +1264,58 @@
     },quiet);
     garden.scroll.flatFrame = bakeFrame(garden.scroll.silk);
   }
+  function prepareStream() {
+    if (stream) return;
+    stream = createStream(audio, done => {
+      if (done) workshop?.markCollected(3);
+      progress();
+    }, quiet);
+    plateView.src=LUOHUA_PHOTO;
+    stream.scroll.flatFrame = bakeFrame(stream.scroll.silk, STREAM_BACK, STREAM_FRONT);
+    stream.scroll.onImageReady = () => {
+      stream.scroll.flatFrame = bakeFrame(stream.scroll.silk, STREAM_BACK, STREAM_FRONT);
+      if (isStream() && !inWorkshop) draw();
+    };
+  }
 
   function openVolume(id = 1) {
-    if (id !== 1 && id !== 2) return;
+    if (id !== 1 && id !== 2 && id !== 3) return;
     if (infoVis.active) infoVis.setActive(false);
+    if (lightStudy.active) toggleLightStudy(false);
     if (id === 2) prepareGarden();
+    if (id === 3) prepareStream();
     volume = id;
     inWorkshop = false;
     workshop?.hide();
     main.dataset.volume = String(volume);
-    document.title = isSpring() ? '纹生 · 卷二 花树双禽' : '纹生 · 卷一 星汉长明';
-    main.querySelector('.volume').innerHTML = isSpring()
-      ? '<span class="num">卷二</span>花树双禽' : '<span class="num">卷一</span>星汉长明';
-    if (!isSpring()) view.setAttribute('aria-label',firstDescription);
-    $('skip-hint').textContent = isSpring() ? '轻触画卷，入园听春' : '轻触画卷，入卷生山河';
+    $('skip-hint').classList.remove('plate-caption');
+    main.classList.remove('light-studying', 'garden-desk');
+    document.title = isStream() ? '纹生 · 卷三 浣花春晓' : isSpring() ? '纹生 · 卷二 花树双禽' : '纹生 · 卷一 星汉长明';
+    main.querySelector('.volume').innerHTML = isStream()
+      ? '<span class="num">卷三</span>浣花春晓'
+      : isSpring()
+        ? '<span class="num">卷二</span>花树双禽'
+        : '<span class="num">卷一</span>星汉长明';
+    if (!isSpring() && !isStream()) view.setAttribute('aria-label',firstDescription);
+    $('skip-hint').textContent = isStream() ? '轻触画卷，入溪寻春' : isSpring() ? '轻触画卷，入园听春' : '轻触画卷，入卷生山河';
+    label('decode', isLightVol() ? '透纹对照 · 收卷观锦' : '收景研习（观锦·析纹·识色·寻意）', false);
     targets.classList.remove('show');
     label('hint','显示互动提示',false);
     $('toast').classList.remove('on');
     clearTimeout(toastTimer);
     installPins();
-    infoVis.setVolume(id, garden?.scroll.image);
+    if (isLightVol()) {
+      const asset = id === 2 ? garden.scroll.image : stream.scroll.image;
+      lightStudy.setVolume(id, asset);
+      infoVis.setVolume(id, asset);
+    } else {
+      infoVis.setVolume(1);
+    }
     progress();
     studyFold = 0;
     stageShiftX = 0;
+    artZoom = artZoomTarget = 1;
+    artPanX = artPanTargetX = artPanY = artPanTargetY = 0;
     introTime = 0;
     opening = 0;
     center();
@@ -1134,7 +1324,7 @@
     audio.reset();
     audio.tryUnlock();
     syncSoundLabel();
-    if (!isSpring()) {
+    if (!isSpring() && !isStream()) {
       audio.syncStarPads(lit);
       audio.setFire(fire);
     }
@@ -1149,6 +1339,7 @@
     // and the actual bonfire state are restored on the next entry.
     audio.reset();
     if (infoVis.active) infoVis.setActive(false);
+    if (lightStudy.active) toggleLightStudy(false);
     syncSceneControls();
     untip();
     center();
@@ -1177,28 +1368,37 @@
   }
 
   infoVis.onToggle(active => {
-    label('decode', active ? (isSpring() ? '收起研习案，重回春庭' : '收起研习案，复展山河') : '收景研习（观锦·析纹·识色·寻意）', active);
-    main.classList.toggle('garden-desk', active && isSpring());
-    if (active && isSpring()) {
+    const deskVol = isSpring() || isStream();
+    label('decode', active ? (isStream() ? '收起研习案，重回春溪' : isSpring() ? '收起研习案，重回春庭' : '收起研习案，复展山河') : (deskVol ? '透纹对照 · 收卷观锦' : '收景研习（观锦·析纹·识色·寻意）'), active);
+    main.classList.toggle('garden-desk', active && deskVol);
+    if (!active && isStream()) stream.setColorHighlight(-1);
+    if (active && deskVol) {
       clearTimeout(toastTimer);
       $('toast').classList.remove('on');
     }
-    if (isSpring()) resize(true);
+    if (deskVol) resize(true);
     syncSceneControls();
     if (active) {
       center();
       untip();
       $('vis-close').focus({ preventScroll: true });
-    } else if (!inWorkshop) {
+    } else if (!inWorkshop && !lightStudy.active) {
       $('decode').focus({ preventScroll: true });
     }
   });
 
   $('decode').onclick = () => {
     skipIntro();
-    const next = !infoVis.active;
-    infoVis.setActive(next);
-    if (next && !isSpring()) toast('收景读纹，可切换观锦、析纹、识色、寻意');
+    if (infoVis.active) {
+      infoVis.setActive(false);
+      return;
+    }
+    if (isLightVol()) {
+      toggleLightStudy(!lightStudy.active);
+      return;
+    }
+    infoVis.setActive(true);
+    toast('收景读纹，可切换观锦、析纹、识色、寻意');
   };
 
   $('again').onclick = () => {
@@ -1206,6 +1406,16 @@
     center();
     untip();
     if (infoVis.active) infoVis.setActive(false);
+    if (lightStudy.active) toggleLightStudy(false);
+    if (isStream()) {
+      targets.classList.remove('show');
+      label('hint','显示互动提示',false);
+      stream.reset();
+      introTime = opening = 0;
+      syncSceneControls();
+      progress();
+      return;
+    }
     if (isSpring()) {
       garden.reset();
       introTime = opening = 0;
@@ -1264,6 +1474,11 @@
   function installPins() {
     targets.replaceChildren();
     pins = [];
+    if (isStream()) {
+      for (const [key, title, x, y, d, size] of stream.anchors)
+        pin(key, title, [x, y, d], size, false);
+      return;
+    }
     if (isSpring()) {
       for (const [key,title,x,y,d,size] of garden.anchors)
         pin(key,title,[x,y,d],size,key==='branch'||key==='hallLamp');
@@ -1297,7 +1512,7 @@
     if (!audio.enabled) return;
     const wasRunning = audio.running;
     audio.tryUnlock();
-    if (!wasRunning && !isSpring() && !inWorkshop) {
+    if (!wasRunning && !isLightVol() && !inWorkshop) {
       audio.syncStarPads(lit);
       audio.setFire(fire);
     }
@@ -1307,7 +1522,7 @@
 
   function start(e) {
     if (e.button !== 0 || !e.isPrimary || hold) return;
-    if (inWorkshop || infoVis.active || studyFold > 0) return;
+    if (inWorkshop || isStudyActive() || studyFold > 0) return;
     // Clicking during the 2D brocade showcase smoothly triggers the 2D -> 3D fold & sprout transition (never teleports past it!)
     if (introTime < HOLD_END) {
       introTime = HOLD_END;
@@ -1351,10 +1566,11 @@
         } else {
           activate(hold.button.id);
         }
-      } else if (isOnLakeScreen(cx, cy)) {
-        // Click ANYWHERE on the open lake water to create overlapping delicate ripples right under your cursor!
-        const [wx, wy] = screenToCard(cx, cy, 0.04);
-        spawnLakeRipple(wx, wy);
+      } else {
+        // 小屏上花冠、桥头的可见像素同样可点，键盘仍使用固定热点。
+        const item = isStream() && stream.hit(d=>screenToCard(cx, cy, d));
+        if (item) activate(item);
+        else if (isOnLakeScreen(cx, cy)) spawnLakeRipple(...screenToCard(cx, cy, 0.04));
       }
     }
     center();
@@ -1370,6 +1586,11 @@
   window.onblur = center;
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
+      if (lightStudy.active && lightStudy.focusedMotif >= 0) {
+        lightStudy.focusMotif(-1);
+        return;
+      }
+      if (lightStudy.active) toggleLightStudy(false);
       if (infoVis.active) infoVis.setActive(false);
       center();
       untip();
@@ -1433,15 +1654,31 @@
     t += dt;
     if (introTime < INTRO_END) {
       introTime = min(INTRO_END, introTime + dt);
+      if (quiet && isStream()) introTime = introTime < UNROLL_END ? UNROLL_END : introTime>HOLD_END ? INTRO_END : introTime;
     }
-    // Symmetric study-fold animation (3D landscape folds flat -> 2D artifact stands upright on left!)
-    const studyTarget = (infoVis.active && infoVis.studyMode === 'artifact') ? 1 : 0;
-    const foldStep = dt / 1.1;
+    // Symmetric study-fold animation (3D landscape folds flat -> 2D artifact stands upright!)
+    const studyTarget = (lightStudy.active && lightStudy.mode === 'artifact')
+      || (infoVis.active && infoVis.studyMode === 'artifact') ? 1 : 0;
+    const foldStep = (quiet && isStream()) ? 1 : dt / 1.1;
     if (studyFold < studyTarget) studyFold = min(studyTarget, studyFold + foldStep);
     else if (studyFold > studyTarget) studyFold = max(studyTarget, studyFold - foldStep);
 
-    // Smooth horizontal framing shift when Study Desk drawer is open on desktop (>= 820px)
-    const drawerOpen = !isSpring() && infoVis.active && main.clientWidth >= 820 && infoVis.studyMode === 'artifact';
+    // Smooth real-canvas zoom & pan when inspecting 2D brocade motifs via breathing dots
+    if (!lightStudy.active || lightStudy.mode !== 'artifact') {
+      artZoomTarget = 1;
+      artPanTargetX = 0;
+      artPanTargetY = 0;
+    }
+    const zf = quiet && isStream() ? 1 : 1 - Math.exp(-dt * 8.5);
+    artZoom += (artZoomTarget - artZoom) * zf;
+    artPanX += (artPanTargetX - artPanX) * zf;
+    artPanY += (artPanTargetY - artPanY) * zf;
+    if (abs(artZoom - artZoomTarget) < 0.002) artZoom = artZoomTarget;
+    if (abs(artPanX - artPanTargetX) < 0.2) artPanX = artPanTargetX;
+    if (abs(artPanY - artPanTargetY) < 0.2) artPanY = artPanTargetY;
+
+    // Smooth horizontal framing shift when Study Desk drawer is open on desktop (Vol 1 only; Vol 2/3 use .garden-desk split)
+    const drawerOpen = !isLightVol() && infoVis.active && main.clientWidth >= 820 && infoVis.studyMode === 'artifact';
     const targetShiftX = drawerOpen ? -(362 * 0.5 / kx) : 0;
     stageShiftX += (targetShiftX - stageShiftX) * (1 - Math.exp(-dt * 7.5));
     if (abs(stageShiftX - targetShiftX) < 0.25) stageShiftX = targetShiftX;
@@ -1451,7 +1688,11 @@
     tilt += (aimY - tilt) * f;
     if (abs(yaw - aimX) < 0.015) yaw = aimX;
     if (abs(tilt - aimY) < 0.015) tilt = aimY;
-    if (isSpring() && sceneEnabled()) garden.tick(dt);
+    const sceneLive = sceneEnabled()
+      || (lightStudy.active && lightStudy.mode === 'scene')
+      || (infoVis.active && infoVis.studyMode === 'scene');
+    if (isSpring() && sceneLive) garden.tick(dt);
+    if (isStream() && sceneEnabled()) stream.tick(dt);
     lastTelemetry = audio.getTelemetry(dt);
     draw();
   }
@@ -1459,6 +1700,7 @@
   $('save').onclick = () => {
     if (!sceneEnabled()) return;
     const spring = isSpring();
+    const creek = isStream();
     exporting = true;
     const prevIntro = introTime, prevFold = studyFold, prevShift = stageShiftX, a = yaw, b = tilt, prevHover = hover;
     introTime = INTRO_END;
@@ -1474,12 +1716,12 @@
     c.shadowBlur = 10;
     c.fillStyle = '#ffdfad';
     c.font = '46px "STKaiti","KaiTi","Songti SC","SimSun",serif';
-    c.fillText(spring ? '卷二  ·  花树双禽' : '卷一  ·  星汉长明', 115, 118);
+    c.fillText(creek ? '卷三  ·  浣花春晓' : spring ? '卷二  ·  花树双禽' : '卷一  ·  星汉长明', 115, 118);
     c.font = '26px "Songti SC","SimSun","STKaiti",serif';
-    c.fillText(spring ? '唐黄地花树对鸟纹锦' : '“五星出东方利中国”锦', 108, 169);
+    c.fillText(creek ? '取意《落花流水锦》' : spring ? '唐黄地花树对鸟纹锦' : '“五星出东方利中国”锦', 108, 169);
     c.textAlign = 'center';
     c.font = '28px "STKaiti","KaiTi","Songti SC","SimSun",serif';
-    c.fillText(spring ? GARDEN_VERSE : '湖心收星火，万里照归途。', 960, 1013);
+    c.fillText(creek ? STREAM_VERSE : spring ? GARDEN_VERSE : '湖心收星火，万里照归途。', 960, 1013);
     c.textAlign = 'right';
     c.font = '32px "STKaiti","KaiTi","Songti SC","SimSun",serif';
     c.fillText('纹 生', 1802, 1013);
@@ -1495,7 +1737,7 @@
 
     const triggerDownload = (href, revoke) => {
       const link = document.createElement('a');
-      link.download = spring ? '纹生·花树双禽.png' : '纹生·星汉长明.png';
+      link.download = creek ? '纹生·浣花春晓.png' : spring ? '纹生·花树双禽.png' : '纹生·星汉长明.png';
       link.href = href;
       link.click();
       if (revoke) setTimeout(() => URL.revokeObjectURL(href), 1500);
@@ -1525,6 +1767,7 @@
       return {
         ctx, view, glCanvas, main, X, Y, W, H, inWorkshop, volume,
         garden: isSpring() ? garden.state : null,
+        stream: isStream() ? stream.state : null,
         workshopMode: workshop ? workshop.mode : 'hidden',
         workshopRenderer: workshop?.renderer, mood: workshop?.moodName,
         collectedCount: workshop ? workshop.collectedCount : 0,
@@ -1532,6 +1775,10 @@
         enabled: audio.enabled, renderMode: hd2d ? hd2d.backend : 'Canvas 2D',
         yaw, tilt, lit: [...lit], fire, effects: { ...effects }, pins,
         infoVisActive: infoVis.active,
+        studyTab: infoVis.currentTab, audioRunning:audio.running,
+        lightStudyActive: lightStudy.active,
+        lightStudyMode: lightStudy.mode,
+        artZoom,
         atEdge, border, ridges, far, lake, watchBank, mid, near, front, pathArt,
         boughs, company, signal
       };
@@ -1539,9 +1786,14 @@
   };
 
   window.addEventListener('resize', () => resize(false));
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#v1') openVolume(1);
+    else if (location.hash === '#v2') openVolume(2);
+    else if (location.hash === '#v3') openVolume(3);
+  });
   if (inWorkshop) {
     installPins();
     resize(true);
-  } else openVolume(location.hash === '#v2' ? 2 : 1);
+  } else openVolume(location.hash === '#v3' ? 3 : location.hash === '#v2' ? 2 : 1);
   requestAnimationFrame(loop);
 })();

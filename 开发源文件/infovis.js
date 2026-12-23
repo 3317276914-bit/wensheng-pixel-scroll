@@ -5,7 +5,7 @@
 //     paired with interactive on-artifact motif spotlights (2 star discs, 8-char inscription, 4 mythical beasts, cloud vines);
 //   - 'scene': keeps the 3D HD-2D scroll open with parallax-tracked spatial translation SVG callouts.
 function createInfoVis(opts) {
-  const { overlayEl, drawerEl, waveLeft, waveRight, onSelectStar, getRenderMode, onReturnScene, onTabChange } = opts;
+  const { overlayEl, drawerEl, waveLeft, waveRight, onSelectStar, getRenderMode, onReturnScene, onTabChange, onSwitchLight, onStreamColor } = opts;
 
   const PLANET_META = [
     { idx: 0, name: '辰星', modern: '水星', element: '水', colorName: '玄蓝', hex: '#2858b8', tone: '羽', note: 'A4', dir: '北 · 冬' },
@@ -93,11 +93,15 @@ function createInfoVis(opts) {
   let rowEls = [], meterEls = [];
   let gardenDesk = null;
 
-  function setVolume(id, image) {
-    gardenDesk = id === 2 ? createGardenStudy(drawerEl,overlayEl,image) : null;
+  function setVolume(id, asset) {
+    gardenDesk = id === 2
+      ? createGardenStudy(drawerEl, overlayEl, asset)
+      : id === 3 && typeof createStreamStudy === 'function'
+        ? createStreamStudy(drawerEl, overlayEl, asset, onStreamColor)
+        : null;
     currentTab = 'guan';
     studyMode = 'artifact';
-    activeMotif = gardenDesk ? 'pair' : 'stars';
+    activeMotif = id === 2 ? 'pair' : id === 3 ? 'white' : 'stars';
     quizRevealed = false;
     drawerEl.scrollTop = 0;
     if (gardenDesk) {
@@ -348,6 +352,13 @@ function createInfoVis(opts) {
     };
     drawerEl.querySelector('#vis-close').onclick = closeAction;
     drawerEl.querySelector('#vis-return').onclick = closeAction;
+    const lightBtn = drawerEl.querySelector('#vis-light');
+    if (lightBtn) {
+      lightBtn.onclick = () => {
+        setActive(false);
+        if (onSwitchLight) onSwitchLight(currentTab==='xi'?activeMotif:null);
+      };
+    }
   }
 
   function renderOverlaySvg() {
@@ -562,6 +573,11 @@ function createInfoVis(opts) {
     get studyMode() { return studyMode; },
     get currentTab() { return currentTab; },
     setVolume,
+    focusStreamMotif(id) {
+      if(!active||!STREAM_MOTIFS.some(m=>m.id===id))return;
+      drawerEl.querySelector('.v-tab[data-tab="xi"]').click();
+      drawerEl.querySelector('.v-motif[data-motif="'+id+'"]')?.click();
+    },
     setActive,
     onToggle(fn) { onToggleCallback = fn; },
     update

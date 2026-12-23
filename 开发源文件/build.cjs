@@ -11,4 +11,4 @@ const html = read('index.html').replace(
 );
 
 fs.writeFileSync(outFile, html, 'utf8');
-console.log(`Built ${path.relative(process.cwd(), outFile)} (${html.length} bytes)`);
+console.log(`Built ${path.relative(process.cwd(), outFile)} (${Buffer.byteLength(html, "utf8")} bytes)`);

@@ -77,7 +77,10 @@ function createGardenStudy(drawer, overlay, image) {
       </div>
       <p class="g-collected">卷二《花树双禽》已入锦谱</p>
     </section>
-    <div class="v-foot"><button class="v-return" id="vis-return" type="button">重回春庭 · 返回画卷</button></div>`;
+    <div class="v-foot v-foot-split">
+      <button class="v-return v-return-sub" id="vis-light" type="button">轻观呼吸点</button>
+      <button class="v-return" id="vis-return" type="button">重回春庭 · 返回画卷</button>
+    </div>`;
   const find=selector=>drawer.querySelector(selector);
   let current=motifs[0], mode='artifact', tab='guan',showSeat=false;
   let lastLayout='',rings=[];

@@ -86,7 +86,7 @@ async function check({gl,touch,quiet=false}){
     if(!touch){
       await open(1);await press('#star0');await press('#fire');await back();
       await press('#ws-shelf-btn');
-      assert.equal(await page.locator('.ws-book.ready').count(),2);
+      assert.equal(await page.locator('.ws-book.ready').count(),3);
       await press('.ws-book[data-vol="2"]');
     }
     await open(2,!touch);
@@ -113,7 +113,7 @@ async function check({gl,touch,quiet=false}){
       await press('#branch');await phase('flying');await press('#again');
       await open(2);assert.equal((await state()).garden.phase,'waiting');
       await press('#branch');await phase('flying');
-      await press('#decode');await waitFold(1);await inert();
+      await press('#decode');await press('#lh-deep');await waitFold(1);await inert();
       assert.deepEqual(await saved(),[]);
       await page.keyboard.press('Escape');await ready();
       await press('#again');await open(2);
@@ -161,7 +161,7 @@ async function check({gl,touch,quiet=false}){
     assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[1920,1080]);
     assert(png.length>55000);
     await result.saveAs(path.join(out,label+'-导出.png'));
-    await press('#decode');await waitFold(1);await layout();await inert();
+    await press('#decode');await press('#lh-deep');await waitFold(1);await layout();await inert();
     assert.equal(await page.locator('#toast.on').count(),0);
     await snapshot('观锦');
     await press('#g-look');await press('#g-bright');
@@ -226,7 +226,7 @@ async function check({gl,touch,quiet=false}){
     });
     await page.reload();await open(2);
     assert.equal((await state()).collectedCount,1);
-    await press('#decode');await press('[data-tab=yi]');await press('[data-tab=guan]');await press('[data-tab=yi]');
+    await press('#decode');await press('#lh-deep');await press('[data-tab=yi]');await press('[data-tab=guan]');await press('[data-tab=yi]');
     assert.equal((await state()).garden.phase,'waiting');
     assert.deepEqual(await saved(),[1,2]);
     assert.deepEqual(errors,[]);

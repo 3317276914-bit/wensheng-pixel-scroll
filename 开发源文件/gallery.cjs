@@ -201,18 +201,18 @@ async function check(useGL) {
     assert.equal((await state()).enabled,!initial.enabled);
     await page.click('#ws-sound');
     assert.equal((await state()).enabled,initial.enabled);
-    // The yellow textile now opens volume two. Volumes three to six are previews.
+    // The yellow and red textiles open volumes two and three. Four through six are previews.
     for (const [i,x,y] of [[2,182,180],[3,488,119],[4,606,392],[5,460,414],[6,172,315]]){
       await page.mouse.move(...await point(x,y));
       const tip=await page.innerText('#ws-tip');
       assert(tip.includes('卷'+'一二三四五六'[i-1]),'volume '+i+' got '+tip);
       await page.mouse.click(...await point(x,y));
-      if(i===2){
+      if(i===2 || i===3){
         await waitOpen();
-        assert.equal((await state()).volume,2);
+        assert.equal((await state()).volume,i);
         assert.equal(await page.locator('#star0').count(),0);
-        await page.waitForSelector('#branch');
-        await snap('卷二春庭');
+        await page.waitForSelector(i===2?'#branch':'#bough');
+        await snap(i===2?'卷二春庭':'卷三浣花春晓');
         await page.click('#back-ws');await waitHall();await shotHall();
       }else await page.waitForSelector('#ws-note.on');
       assert.equal((await state()).mood,initial.mood);
@@ -223,6 +223,8 @@ async function check(useGL) {
     await shotHall();
     assert(await page.isVisible('.ws-book[data-vol="1"]'));
     assert(await page.isVisible('.ws-book.ready[data-vol="2"]'));
+    assert(await page.isVisible('.ws-book.ready[data-vol="3"]'));
+    assert.equal(await page.locator('.ws-book.ready').count(),3);
     const cards=await page.locator('#ws-shelf').boundingBox();
     const room=await stage.boundingBox();
     assert(room.y+room.height<cards.y);

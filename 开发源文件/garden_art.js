@@ -106,10 +106,11 @@ function createGardenArt() {
     const r=createRng(44712);
     sky.translate(240,160);
     rect(sky,-240,-160,1440,860,ramp(sky,-40,548,[
-      '#0e192f','#20344d','#576683','#b18493','#f29c82','#ffce93',
-      '#c47268','#673e5b','#2a2944','#141b30','#0e192f']));
-    glow(sky,514,174,488,215,'#ffcb9077');
-    glow(sky,553,179,273,134,'#ffe3989d');
+      '#0c162b','#192a4a','#374b70','#7d6385','#c9858d','#f3a07e','#ffd195',
+      '#cd7469','#6a3f5d','#272642','#131a30','#0c162b']));
+    glow(sky,514,174,510,224,'#ffca8e7c');
+    glow(sky,554,176,296,144,'#ffe49da6');
+    glow(sky,558,166,168,122,'#ffbc7a52');
     for(let i=0;i<640;i++){
       let x=r.I(-240,1200),y=r.I(-100,603);
       if((y<109||y>400)&&r.rand()>.27)dot(sky,x,y,r.pick(['#ffe9be55','#f6d9bf44','#ffd7b98a','#d5e8ff54']));
@@ -120,20 +121,22 @@ function createGardenArt() {
         const dx=r.gaussian()*.45;
         const o=r.I(-2,2)-h*(1-dx*dx)*r.rand();
         const m=w*r.R(.04,.45);
-        const c=o<-h*.46?'#8a688226':o<-2?'#f29a852e':'#ffd49657';
+        const c=o<-h*.46?'#8a688226':o<-2?'#f29a8536':'#ffd89c64';
         rect(sky,x+dx*w-m/2,y+o,m,r.I(1,3),c);
       }
-      for(let i=0;i<10;i++)rect(sky,x+r.R(-.9,.6)*w,y+r.I(-3,5),r.I(4,48),1,'#ffe4aa59');
+      for(let i=0;i<10;i++)rect(sky,x+r.R(-.9,.6)*w,y+r.I(-3,5),r.I(4,48),1,'#ffe8b466');
     }
-    pixelGlow(sky,558,166,82,76,'#ffe8adad',13,1.25);
-    oval(sky,558,166,24,24,'#ffda8a');
-    oval(sky,558,166,22,22,'#fff2ba');
-    rect(sky,532,178,71,2,'#fbaf7eaf');rect(sky,519,175,32,1,'#f6ac7eaa');
-    rect(sky,547,158,83,1,'#ffebac7a');
+    pixelGlow(sky,558,166,78,70,'#ffe6a89e',11,1.35);
+    oval(sky,558,166,24,24,'#ffce7c');
+    oval(sky,558,166,21,21,'#ffe7a2');
+    oval(sky,558,166,16,16,'#fff6cb');
+    oval(sky,558,166,10,10,'#fffce6');
+    rect(sky,526,178,78,2,'#f6a4789c');rect(sky,516,174,36,1,'#f6ac7ea8');
+    rect(sky,544,158,86,1,'#ffecae84');rect(sky,536,184,64,1,'#ffd99a78');
     for(let s of [-1,1]) {
-      glow(sky,480+s*558,272,353,279,'#141d36dc');
-      glow(sky,480+s*540,249,280,255,'#121a33d0');
-      glow(sky,480+s*489,284,288,174,'#14192ecd');
+      glow(sky,480+s*558,272,353,279,'#141d36b8');
+      glow(sky,480+s*540,249,280,255,'#121a33ad');
+      glow(sky,480+s*489,284,288,174,'#14192ea8');
     }
     glow(sky,548,351,402,133,'#d7655336');
     sky.resetTransform();
@@ -142,27 +145,31 @@ function createGardenArt() {
   function ridge(c,r,pts,top,base,level){
     const lo=min(...pts.filter((_,i)=>i%2));
     const col=ramp(c,lo,282-lo,[top,base]);
-    let drift=0;
+    let drift=0,prevY=272;
     for(let x=146;x<815;x++){
       drift=clamp(drift+r.R(-2,2),-3,3);
       const amp=clamp(min((x-155)/84,(806-x)/84));
       const yy=round(272+(curve(pts,x)-272+drift+sin(x*.12)*1.9+sin(x*.037)*3)*amp);
       rect(c,x,yy,1,300-yy,col);
+      const sunFace=(x<558&&yy>prevY)||(x>=558&&yy<prevY);
+      if(sunFace&&abs(x-558)<220)rect(c,x,yy,1,level<2?2:1,level===0?'#ffe5b864':level===1?'#ffdca84e':'#ffc68a38');
       if(r.rand()<.5){
         const length=round(r.R(1,10));
-        line(c,x,yy+1,x+(x<540?-1:1)*length*.67,yy+length,'#ffdaaa26');
+        line(c,x,yy+1,x+(x<540?-1:1)*length*.67,yy+length,'#ffdaaa2c');
       }
       if(level>0&&r.rand()<.56)rect(c,x,yy-r.I(0,level*2),r.I(1,2),level*2+1,top);
+      prevY=yy;
     }
   }
   {
     const r=createRng(19117);
-    ridge(hills,r,[145,246,234,174,292,201,377,146,433,181,460,163,520,200,555,193,612,151,635,164,664,123,721,180,784,193,815,245],'#a1748a','#f4a27f',0);
-    ridge(hills,r,[145,254,243,194,301,179,428,213,462,202,520,218,583,189,612,198,691,161,759,190,811,248],'#94657f','#f4b586',1);
-    pixelGlow(hills,546,197,146,73,'#ffd59692',9,1.75);
-    ridge(hills,r,[146,254,252,216,285,194,344,210,389,226,464,234,513,238,623,217,695,179,792,209,813,265],'#655774','#e99a7e',2);
-    for(let i=0;i<100;i++)rect(hills,r.I(236,735),r.I(218,258),r.I(4,84),1,'#ffd69726');
-    glow(hills,533,222,113,82,'#ffe49991');
+    ridge(hills,r,[145,246,234,174,292,201,377,146,433,181,460,163,520,200,555,193,612,151,635,164,664,123,721,180,784,193,815,245],'#9b6e87','#f4a480',0);
+    for(let i=0;i<36;i++)rect(hills,r.I(290,720),r.I(192,226),r.I(16,68),1,'#ffe0a828');
+    ridge(hills,r,[145,254,243,194,301,179,428,213,462,202,520,218,583,189,612,198,691,161,759,190,811,248],'#8e607c','#f4b687',1);
+    pixelGlow(hills,546,197,154,76,'#ffd89a96',9,1.75);
+    ridge(hills,r,[146,254,252,216,285,194,344,210,389,226,464,234,513,238,623,217,695,179,792,209,813,265],'#625473','#ea9c7f',2);
+    for(let i=0;i<115;i++)rect(hills,r.I(236,735),r.I(216,258),r.I(6,86),1,i%3?'#ffd89928':'#f6b69224');
+    glow(hills,533,222,118,84,'#ffe59b94');
   }
   function distantTower(c,x,y,n,scale,col,lit){
     line(c,x,y,x,y-10*scale,col);
@@ -530,47 +537,93 @@ function createGardenArt() {
       const x=r.I(338,730),y=r.I(292,408);
       rect(lake,x,y,r.I(1,14),1,r.pick(['#f6967142','#9ac6b462','#241b4552','#fec47e56','#24446750']));
     }
+    // Soft crabapple blossom reflection along the western pond margin.
+    for(let i=0;i<165;i++){
+      const y=r.I(294,398),spread=22+(y-294)*.45;
+      const x=round(388+r.gaussian()*spread);
+      if(x<342||x>486)continue;
+      rect(lake,x,y,r.I(2,11),1,r.pick(['#ec8b8c38','#ffbfa832','#c862742c','#ffd9b62a']));
+    }
     for(let i=0;i<395;i++) {
       const y=r.I(294,407),x=550+r.gaussian()*(13+(y-303)*.32);
       rect(lake,x,y,r.I(1,11),1,r.pick(['#ffdda7ab','#ff9c63a4','#fff0aa99','#ffcc699a']));
     }
   }
 
-  // An old flowering crabapple. Each point describes (x, y, radius). Tapered
-  // limbs have a shadow side, a few bark fissures and a warm broken rim.
-  function limb(c,r,a) {
-    const steps=[];
-    for(let i=3;i<a.length;i+=3){
-      const [x,y,w,u,v,z]=a.slice(i-3,i+3);
-      const len=max(1,round(hypot(u-x,v-y)));
-      for(let j=0;j<=len;j++){
-        const X=x+(u-x)*j/len,Y=y+(v-y)*j/len;
-        const d=max(1,round(w+(z-w)*j/len));
-        const dir=(u-x+y-v)<0?-1:1;
-        steps.push({X,Y,d,nx:dir*(y-v)/len,ny:dir*(u-x)/len});
+  // An old flowering crabapple. C1 Catmull-Rom splines + unified multi-pass wood
+  // rendering fuse every branch fork seamlessly (zero puppet-joint seams or kinks).
+  function sampleLimb(a) {
+    const pts=[];
+    for(let i=0;i<a.length;i+=3) pts.push({x:a[i],y:a[i+1],w:a[i+2]});
+    const raw=[];
+    const cr=(p0,p1,p2,p3,t)=>{
+      const t2=t*t, t3=t2*t;
+      return .5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2+(-p0+3*p1-3*p2+p3)*t3);
+    };
+    for(let i=0;i<pts.length-1;i++){
+      const p0=pts[max(0,i-1)], p1=pts[i], p2=pts[i+1], p3=pts[min(pts.length-1,i+2)];
+      const segLen=max(2,round(hypot(p2.x-p1.x,p2.y-p1.y)*1.35));
+      for(let j=0;j<(i===pts.length-2?segLen+1:segLen);j++){
+        const t=j/segLen;
+        raw.push({
+          X:cr(p0.x,p1.x,p2.x,p3.x,t),
+          Y:cr(p0.y,p1.y,p2.y,p3.y,t),
+          d:max(.75,p1.w+(p2.w-p1.w)*t)
+        });
       }
     }
-    for(const {X,Y,d} of steps)oval(c,X,Y,d,d,'#382338');
-    for(const [off,rad,col] of [[.19,.76,'#52283a'],[.48,.42,'#77333b'],[.69,.21,'#a84e3c']]){
-      steps.forEach(({X,Y,d,nx,ny},n)=>{
-        if(d<1.5&&off<.5)return;
-        const q=(off+sin(n*.14+off*5)*.074)*d;
-        const rr=rad*d*(.88+sin(n*.26)*.10);
-        oval(c,X+nx*q,Y-ny*q,rr,rr,col);
-      });
+    const steps=[];
+    for(let i=0;i<raw.length;i++){
+      const prev=raw[max(0,i-1)], next=raw[min(raw.length-1,i+1)];
+      const tx=next.X-prev.X, ty=next.Y-prev.Y, tl=max(.001,hypot(tx,ty));
+      const nx0=-ty/tl, ny0=tx/tl;
+      const {X,Y,d}=raw[i];
+      // Aim sun normal smoothly toward the setting sun at (558, 166).
+      const sx=558-X, sy=166-Y, sl=max(1,hypot(sx,sy));
+      const dotN=(nx0*sx+ny0*sy)/sl;
+      const sign=dotN>=0?1:-1;
+      steps.push({X,Y,d,nx:sign*nx0,ny:sign*ny0,sunAmt:abs(dotN)});
     }
-    steps.forEach(({X,Y,d,nx,ny},n)=>{
-      if(d<2)return;
-      if(r.rand()<.79)dot(c,X+.91*d*nx,Y-.91*d*ny,'#f8a057',d>6?2:1);
-      for(let k=0;k<5;k++){
-        const dx=d*(k*.35-.78+sin(n*.2+k*3)*.09);
-        if(sin(n*.35+k*6.7)>.05)rect(c,X+nx*dx,Y-ny*dx,1,2,r.pick(['#532539b0','#2f1837ac','#e273443f']));
+    return steps;
+  }
+  function drawWood(c,r,limbList) {
+    const allSteps=[];
+    for(const l of limbList) for(const s of sampleLimb(l)) allSteps.push(s);
+    // 1. Unified deep-plum silhouette across all limbs so forks fuse organically.
+    for(const {X,Y,d} of allSteps) oval(c,round(X),round(Y),max(1,round(d)),max(1,round(d)),'#2b182c');
+    // 2. Unified stepped bark planes (mid-plum -> warm mahogany -> ochre-bark).
+    for(const {X,Y,d,nx,ny} of allSteps){
+      if(d<1.3) continue;
+      oval(c,round(X+nx*d*.15),round(Y+ny*d*.15),max(1,round(d*.78)),max(1,round(d*.78)),'#4c2638');
+    }
+    for(const {X,Y,d,nx,ny} of allSteps){
+      if(d<2.1) continue;
+      oval(c,round(X+nx*d*.34),round(Y+ny*d*.34),max(1,round(d*.5)),max(1,round(d*.5)),'#74383e');
+    }
+    for(const {X,Y,d,nx,ny} of allSteps){
+      if(d<3.3) continue;
+      oval(c,round(X+nx*d*.52),round(Y+ny*d*.52),max(1,round(d*.25)),max(1,round(d*.25)),'#a15242');
+    }
+    // 3. Broken warm sunset rim light & subtle longitudinal bark grain on thick trunk.
+    allSteps.forEach(({X,Y,d,nx,ny,sunAmt},n)=>{
+      if(d<1.15) return;
+      if(sunAmt>.24 && (n%2===0 || d>4) && r.rand()<.72){
+        const rx=round(X+nx*(d-.45)), ry=round(Y+ny*(d-.45));
+        dot(c,rx,ry,d>5?'#f5ab62':'#e48b55',1);
+        if(d>6 && n%6===0) dot(c,round(X+nx*(d-1.2)),round(Y+ny*(d-1.2)),'#ffd18b',1);
+      }
+      if(d>4.8 && n%5===0){
+        const bx=round(X-nx*d*.22+r.R(-.8,.8)), by=round(Y-ny*d*.22);
+        rect(c,bx,by,1,r.I(2,4),'#261428a8');
+        if(r.rand()<.4) rect(c,bx+round(nx*2),by,1,2,'#b8634870');
       }
     });
   }
+
+  // Restored painterly pixel-art crabapple canopy (broken textured clusters, sunlit rose/pale florets,
+  // airy breathing gaps, and hanging golden sunset buds) paired with the smooth Catmull-Rom limbs above.
   {
     const r=createRng(126105);
-    // Sparse gaps between clouds of blossom let the distant tree line show.
     const crowns=[
       [166,216,34,22],[193,197,47,30],[211,239,26,22],[224,160,44,22],
       [142,169,26,18],[176,159,31,24],[245,139,56,28],[305,159,42,21],
@@ -578,48 +631,66 @@ function createGardenArt() {
       [420,137,28,17],[468,121,31,15],[502,123,22,13],[344,190,28,14],
       [294,198,27,20],[257,175,38,20],[168,243,19,13],[380,145,20,14]
     ];
-    for(const [x,y,w,h] of crowns)foliage(tree,r,x+2,y+9,w*.97,h*.89,rose,-.92,true);
+    // Back shadow blossom depth peeking softly behind the boughs
+    for(const [x,y,w,h] of crowns) foliage(tree,r,x+2,y+9,w*.97,h*.89,rose,-.92,true);
+
+    // Calligraphic S-curved crabapple trunk & flowing boughs (smooth monotonic taper, zero kinks).
     const limbs=[
-      [185,373,2,212,365,6,235,349,17,248,311,18,245,278,15,256,250,14,298,225,11,307,192,8,343,158,6,380,151,5,401,129,4,452,118,2,514,117,1],
-      [240,357,14,261,365,6,290,367,2,313,363,1],
-      [243,347,7,226,364,6,217,373,1],
-      [248,354,6,257,365,4,279,371,1],
-      [250,310,14,219,275,10,211,232,7,222,200,5,201,169,4,169,164,2,117,166,1],
-      [210,249,6,187,231,4,174,202,3,149,191,2,137,173,1],
-      [213,225,4,191,218,4,162,219,2,151,244,1],
-      [247,266,10,249,226,8,233,185,6,241,149,4,281,123,3,294,91,1],
-      [249,242,6,275,198,4,273,172,3,299,156,1],
-      [295,219,6,308,182,5,296,155,4,327,120,3,326,91,2,351,73,1],
-      [337,166,4,361,122,3,387,107,2,432,92,1],
-      [368,151,3,405,162,2,437,153,1,455,139,1],
-      [404,126,3,446,127,2,473,148,1,497,143,1],
-      [271,243,10,309,244,8,351,229,5,380,226,4,405,218,3,426,219,2,439,213,1],
-      [328,232,5,347,214,3,352,198,2,377,187,1],
-      [285,239,8,332,252,7,367,247,5,397,254,4,433,246,4,466,245,3],
-      [403,253,3,426,255,2,441,266,1],
-      [229,286,5,202,276,3,180,278,2,167,291,1]
+      // Main trunk & ascending eastern crown bough
+      [234,358,13,242,324,11.2,243,288,10,253,254,9,278,232,7.6,310,204,6,342,170,4.6,382,144,3.5,428,125,2.4,474,117,1.6,514,116,.9],
+      // Root buttresses gripping the warm earth smoothly
+      [235,350,10.5,219,362,6,202,371,2.6,190,374,1],
+      [237,352,10,256,363,5.5,280,367,2.4,304,365,1],
+      [242,354,6,254,366,3.2,273,371,1],
+      // Left sweeping bough & secondary forks
+      [244,294,8.6,222,262,6.8,210,226,5.2,208,192,3.8,192,168,2.6,162,162,1.6,120,165,.9],
+      [212,240,4.4,188,224,3.1,168,200,2.2,148,186,1.4,134,172,.9],
+      [210,224,3.4,186,218,2.5,164,222,1.7,150,240,.9],
+      // Upper central crown forks
+      [250,258,7.2,246,220,5.6,236,182,4.2,246,148,3,276,120,2.1,294,91,.9],
+      [256,238,4.6,272,202,3.3,280,174,2.2,300,155,.9],
+      [298,214,4.8,306,180,3.8,308,148,2.8,324,116,2.1,334,90,1.4,350,74,.9],
+      [346,166,3.2,366,130,2.4,394,108,1.7,432,92,.9],
+      [372,150,2.5,404,156,1.8,434,150,1.3,456,138,.9],
+      [410,130,2.2,446,130,1.6,474,142,1.2,498,142,.9],
+      // Bird-0 perch limb (sweeping arc cleanly supporting perch at [400, 219])
+      [272,238,7.2,312,236,5.4,352,226,3.9,384,222,2.8,408,220,2.1,428,218,1.5,440,213,.9],
+      [330,231,3.5,346,213,2.5,358,197,1.7,376,187,.9],
+      // Lower-right bough flowing smoothly into the flexible twig pivot at [454, 245]
+      [280,240,6.4,326,251,4.8,376,254,3.7,420,250,3.0,456,245,2.5],
+      [404,252,2.2,424,256,1.6,442,265,.9],
+      // Low left graceful sprig
+      [234,284,3.8,206,274,2.5,182,277,1.7,166,289,.9]
     ];
-    for(const l of limbs)limb(tree,r,l);
-    path(tree,[402,161,417,163,425,168],'#602135',2);
-    path(tree,[412,162,417,162,425,167],'#db8863');
-    for (const [x,y,w,h] of crowns) {
+    drawWood(tree,r,limbs);
+
+    // Rich textured pixel-art blossom clusters with slender interior twigs & sunward translucency
+    for(const [x,y,w,h] of crowns){
       const cnt=round(w*.24);
       for(let j=0;j<cnt;j++){
         const a=r.R(0,tau), l=sqrt(r.rand());
         const u=x+cos(a)*w*l, v=y+sin(a)*h*l;
-        if(j%3===1)path(tree,[x,y+5,u-7,v+4,u+4,v-2],'#412239');
+        if(j%3===1) path(tree,[x,y+5,u-7,v+4,u+4,v-2],'#412239');
         foliage(tree,r,u,v,r.I(6,16),r.I(4,10),v<y-4||x>382?pale:rose,clamp((y-v)/21,-1,1),true);
       }
     }
-    // Isolated blooms on the knuckles keep the branch silhouettes readable.
-    for(const [x,y,w,h] of [[288,234,17,9],[185,281,18,8],[164,290,12,6],[297,217,8,6],[357,220,10,6],[373,228,8,5],[427,250,9,5],[330,253,11,7],[439,212,5,4],[445,267,7,5],[425,168,9,5],[482,143,9,5],[507,146,5,4]]){
+
+    // Accent blossom clusters on branch knuckles (leaving bird perches crisp and unobstructed)
+    for(const [x,y,w,h] of [
+      [288,234,17,9],[185,281,18,8],[164,290,12,6],[297,217,8,6],
+      [357,220,10,6],[373,228,8,5],[427,250,9,5],[330,253,11,7],
+      [439,212,5,4],[445,267,7,5],[425,168,9,5],[482,143,9,5],[507,146,5,4]
+    ]){
       foliage(tree,r,x,y,w,h,x>330?pale:rose,.35,true);
     }
+    // Airy scattered petals softening outer canopy silhouette
     for(let i=0;i<72;i++){
       const [x,y,w,h]=r.pick(crowns);
       dot(tree,x+r.R(-1.3,1.3)*w,y+r.R(-1.3,1.6)*h,r.pick(['#ffdeb5','#f68a87','#fff4c1']),r.I(1,2));
     }
-    for(let i=0;i<35;i++)meadow(tree,r,r.I(183,283),r.I(365,375),r.I(6,16),1,i%4===0);
+    // Soft grass tufts anchoring the roots into the warm earth
+    for(let i=0;i<35;i++) meadow(tree,r,r.I(183,283),r.I(365,375),r.I(6,16),1,i%4===0);
+    // Sunlit crown-edge sprigs & warm golden tips
     const bud=createRng(38140);
     for(const [x,y,w,h] of [[121,166,8,5],[350,75,8,5],[338,82,11,5],[416,97,10,5],[433,92,6,4],[376,187,4,3],[499,142,8,4]]){
       foliage(tree,bud,x,y,w,h,x<200?rose:pale,.55,true);
@@ -629,14 +700,19 @@ function createGardenArt() {
         dot(tree,u+3,v-3,'#ffb689',2);
       }
     }
+
+    // Subtle warm golden sunset wash clipped strictly to the tree silhouette
     tree.save();tree.globalCompositeOperation='source-atop';
     glow(tree,511,130,123,83,'#ffc46952');
     glow(tree,274,298,68,59,'#ed7e4938');
     tree.restore();
-    // Separate flexible end of the branch. It bends around the fork when a bird lands.
-    limb(twig,r,[454,245,3,480,240,3,505,224,2,523,220,3,540,221,2,558,212,1,566,215,1]);
-    limb(twig,r,[490,234,2,516,234,2,534,242,1,550,237,1]);
-    limb(twig,r,[547,217,1,553,205,1,569,201,1]);
+
+    // Separate flexible end of the branch. Pivots around [454, 245] and supports perch [522, 219].
+    drawWood(twig,r,[
+      [454,245,2.5,482,238,2.2,506,226,1.9,524,221,1.7,545,218,1.3,566,214,.9],
+      [488,236,1.7,514,235,1.4,534,240,1.1,550,237,.85],
+      [544,218,1.2,554,207,1,569,201,.85]
+    ]);
     for(const [x,y,w,h] of [[493,235,9,5],[535,242,8,4],[552,237,5,4],[558,210,7,6],[569,201,6,5],[578,203,3,2]]){
       foliage(twig,r,x,y,w,h,pale,.62,true);
     }

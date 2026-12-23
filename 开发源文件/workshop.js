@@ -27,10 +27,10 @@ function createWorkshop(opts) {
       quote: GARDEN_VERSE
     },
     {
-      num: '卷三', id: 3, title: '浣花春晓', artifact: '落花流水锦', era: '传统蜀锦复原',
-      ready: false, colors: ['#356e78', '#d97b7a', '#6a9e74', '#f4dec2', '#263f54'],
-      action: '点落一朵春花随溪过桥，追看水纹曲线如何串联下一朵落花。',
-      quote: '一瓣随流水，锦溪春色长。'
+      num: '卷三', id: 3, title: '浣花春晓', artifact: '落花流水锦', era: '蜀锦织绣博物馆复原织造',
+      ready: true, colors: STREAM_HUES.map(h=>h.hex),
+      action: '点落枝头的红花，随它穿桥入湾。收起溪景，在锦上找一找花间的卷浪。',
+      quote: STREAM_VERSE
     },
     {
       num: '卷四', id: 4, title: '灯火丰年', artifact: '灯笼锦', era: '传统蜀锦仿制',
@@ -73,7 +73,11 @@ function createWorkshop(opts) {
   const stage = rootEl.querySelector('#ws-stage');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const silk = weavePanels();
-  const makeSwatchDataUrl = vol => vol.id === 1 ? 'data:image/png;base64,' + BROCADE_PNG_B64 : silk(vol.id).url;
+  const makeSwatchDataUrl = vol => vol.id === 1
+    ? 'data:image/png;base64,' + BROCADE_PNG_B64
+    : vol.id === 3 && typeof LUOHUA_PHOTO === 'string'
+      ? LUOHUA_PHOTO
+      : silk(vol.id).url;
   const MOODS=[
     {name:'暮色余晖',icon:'sunset'},
     {name:'星夜灯影',icon:'moon'},

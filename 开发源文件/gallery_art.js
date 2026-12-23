@@ -4,10 +4,15 @@
 // reproductions of the remaining museum objects. Shared by the cases & index.
 function weavePanels() {
   const panels = new Map();
-  // Read the supplied brocade at the exhibit's scale once, after decoding.
+  // Read the supplied brocades at the exhibit's scale once, after decoding.
   const photo=new Image();
   photo.src='data:image/png;base64,'+BROCADE_PNG_B64;
   photo.onload=()=>{panels.delete(1);silk.ready?.()};
+  const luohuaPhoto=new Image();
+  if(typeof LUOHUA_PHOTO==='string'){
+    luohuaPhoto.src=LUOHUA_PHOTO;
+    luohuaPhoto.onload=()=>{panels.delete(3);silk.ready?.()};
+  }
   const cream='#fff0bd', gold='#efb958', red='#c4422f', ink='#273045', jade='#24746d';
   const sides=[-1,1];
   function flower(g,x,y,c,r=2) {
@@ -57,16 +62,12 @@ function weavePanels() {
       }
       flower(g,26,8,red,2);
     } else if(id===3) {
-      rect(g,0,0,53,35,ramp(g,0,35,['#154052','#3d9890','#154453']));
-      for(let x=0;x<53;x++) {
-        const y=round(17+sin(x*0.138)*5+sin(x*0.38)*2);
-        rect(g,x,y-1,1,11,'#184969');
-        for(let i=0;i<4;i++) dot(g,x,y+i*3,i===0?cream:i===1?'#89d7ba':'#479891');
-      }
-      for(let i=0;i<13;i++) {
-        const x=rng.I(2,51), y=rng.I(3,32);
-        oval(g,x+2,y+1,2,1,'#235341');
-        flower(g,x,y,i%2?'#ffb18c':'#f36a62',i%3===0?2:1);
+      rect(g,0,0,w,h,'#582129');
+      if(luohuaPhoto.naturalWidth){
+        g.imageSmoothingEnabled=true;
+        g.imageSmoothingQuality='high';
+        const ww=h*luohuaPhoto.naturalWidth/luohuaPhoto.naturalHeight;
+        g.drawImage(luohuaPhoto,(w-ww)/2,0,ww,h);
       }
     } else if(id===4) {
       for(let x=0;x<53;x+=6) for(let y=0;y<35;y+=6) diamond(g,x,y,2,'#aa352b');
