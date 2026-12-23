@@ -39,16 +39,16 @@ function createWorkshop(opts) {
       quote: LANTERN_VERSE
     },
     {
-      num: '卷五', id: 5, title: '踏雪寻梅', artifact: '太子绵羊锦', era: '传统蜀锦复制',
-      ready: false, colors: ['#293f66', '#e8edf5', '#b84245', '#c89b52', '#42526e'],
-      action: '拂落梅枝积雪，看骑羊童子缓步经过，找回梅枝、鸟笼与白羊。',
-      quote: '雪轻梅影动，骑羊过寒林。'
+      num: '卷五', id: 5, title: '踏雪寻梅', artifact: '明·太子绵羊锦（复制）', era: '成都蜀锦织绣博物馆藏',
+      ready: true, colors: SNOW_HUES.map(h=>h.hex),
+      action: '拂落右侧红梅积雪，看骑羊太子提笼过雪坡，收景细读鞑帽、白羊与鸟笼。',
+      quote: SNOW_VERSE
     },
     {
-      num: '卷六', id: 6, title: '锦城听雨', artifact: '雨丝锦', era: '非遗蜀锦代表',
-      ready: false, colors: ['#394a6e', '#769cb2', '#b96c5a', '#d8caa8', '#202b47'],
-      action: '轻触屋檐令雨线由疏至密，细读彩经与白经交错成雨的经纬秘技。',
-      quote: '彩经如细雨，夜落锦官城。'
+      num: '卷六', id: 6, title: '锦城听雨', artifact: '晚清三绝之雨丝锦', era: '成都博物馆刊载 · 晚清三绝',
+      ready: true, colors: RAIN_HUES.map(h=>h.hex),
+      action: '轻触青瓦飞檐令彩经与白经雨丝由疏至密，细读彩条晕裥与纬浮白菊。',
+      quote: RAIN_VERSE
     }
   ];
 
@@ -79,7 +79,11 @@ function createWorkshop(opts) {
       ? LUOHUA_PHOTO
       : vol.id === 4 && typeof LANTERN_PHOTO === 'string'
         ? LANTERN_PHOTO
-        : silk(vol.id).url;
+        : vol.id === 5 && typeof SNOW_PHOTO === 'string'
+          ? SNOW_PHOTO
+          : vol.id === 6 && typeof RAIN_PHOTO === 'string'
+            ? RAIN_PHOTO
+            : silk(vol.id).url;
   const MOODS=[
     {name:'暮色余晖',icon:'sunset'},
     {name:'星夜灯影',icon:'moon'},

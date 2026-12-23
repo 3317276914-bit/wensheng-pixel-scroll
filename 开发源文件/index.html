@@ -660,7 +660,36 @@ main[data-volume="4"] .v-note,main[data-volume="4"] .g-credits{color:#cdb8b0}
 main[data-volume="4"] .v-card{background-color:#2a1420}
 main[data-volume="4"] .v-card.fact,main[data-volume="4"] .v-card.art{background:#2e1622}
 main[data-volume="4"] .stream-call{background:#2a1020ef}
-main[data-volume="4"] .stream-call:hover,main[data-volume="4"] .stream-call:focus-visible{background:#6a2424}@media(max-width:760px){
+main[data-volume="4"] .stream-call:hover,main[data-volume="4"] .stream-call:focus-visible{background:#6a2424}
+/* 卷五的暮雪寒梅配色：寒黛与红梅，只覆盖颜色，版式沿用图版卷。 */
+main[data-volume="5"] .tool:not([aria-pressed=true]){background:linear-gradient(180deg,#16253cb8,#0e1828c8)}
+main[data-volume="5"] .lh-note{background:#0f1d30ef;border-color:#c8b07c66}
+main[data-volume="5"] .lh-bar{background:#0f1d30f2;border-color:#c8b07c96}
+main[data-volume="5"] .lh-seg,main[data-volume="5"] .lh-sw{background:#0c1726ef}
+main[data-volume="5"] .lh-sw[aria-pressed=true]{background:#732630}
+main[data-volume="5"] #vis-drawer{background:linear-gradient(165deg,#122238f7,#0d1828f7 65%,#121a28f5);color:#eae6da}
+main[data-volume="5"] :is(.v-motif,.v-tab,.v-stage-toggle,.v-return-sub,.v-close,.g-lens,#g-swatch,.g-compare,.v-quiz-btn):not(.on){background-color:#132338;color:#e4e0d2}
+main[data-volume="5"] :is(.v-quiz,.v-inscription,.g-compare){background:linear-gradient(105deg,#1e3148,#111f32)}
+main[data-volume="5"] .v-note,main[data-volume="5"] .g-credits{color:#b4c6d8}
+main[data-volume="5"] .v-card{background-color:#132236}
+main[data-volume="5"] .v-card.fact,main[data-volume="5"] .v-card.art{background:#16273c}
+main[data-volume="5"] .stream-call{background:#101f34ef}
+main[data-volume="5"] .stream-call:hover,main[data-volume="5"] .stream-call:focus-visible{background:#6e2430}
+/* 卷六的夜雨青瓦配色：雨黛、墨翠与绛红，只覆盖颜色，版式沿用图版卷。 */
+main[data-volume="6"] .tool:not([aria-pressed=true]){background:linear-gradient(180deg,#122634b8,#0b1822c8)}
+main[data-volume="6"] .lh-note{background:#0d1f2cef;border-color:#c6b07c66}
+main[data-volume="6"] .lh-bar{background:#0d1f2cf2;border-color:#c6b07c96}
+main[data-volume="6"] .lh-seg,main[data-volume="6"] .lh-sw{background:#0a1722ef}
+main[data-volume="6"] .lh-sw[aria-pressed=true]{background:#5e2532}
+main[data-volume="6"] #vis-drawer{background:linear-gradient(165deg,#0f2432f7,#0b1a24f7 65%,#121a24f5);color:#eae6da}
+main[data-volume="6"] :is(.v-motif,.v-tab,.v-stage-toggle,.v-return-sub,.v-close,.g-lens,#g-swatch,.g-compare,.v-quiz-btn):not(.on){background-color:#102532;color:#e3dfd2}
+main[data-volume="6"] :is(.v-quiz,.v-inscription,.g-compare){background:linear-gradient(105deg,#1a333c,#0e202c)}
+main[data-volume="6"] .v-note,main[data-volume="6"] .g-credits{color:#b2c7ce}
+main[data-volume="6"] .v-card{background-color:#102430}
+main[data-volume="6"] .v-card.fact,main[data-volume="6"] .v-card.art{background:#122934}
+main[data-volume="6"] .stream-call{background:#0d202cef}
+main[data-volume="6"] .stream-call:hover,main[data-volume="6"] .stream-call:focus-visible{background:#5a2230}
+@media(max-width:760px){
   main.plate-vol #light-hud:has(#lh-zoom-back) .lh-swatches{display:none}
   main.plate-vol #light-hud:has(#lh-zoom-back) .lh-tab[data-m="artifact"]{display:none}
   main.plate-vol #light-hud:has(#lh-zoom-back) .lh-seg{padding:0;border:0}
@@ -757,6 +786,14 @@ main[data-volume="4"] .stream-call:hover,main[data-volume="4"] .stream-call:focu
 <script src="lantern_art.js"></script>
 <script src="lantern.js"></script>
 <script src="lantern_study.js"></script>
+<script src="snow_photo.js"></script>
+<script src="snow_art.js"></script>
+<script src="snow.js"></script>
+<script src="snow_study.js"></script>
+<script src="rain_photo.js"></script>
+<script src="rain_art.js"></script>
+<script src="rain.js"></script>
+<script src="rain_study.js"></script>
 <script src="light_study.js"></script>
 <script src="audio.js"></script>
 <script src="webgl_hd2d.js"></script>

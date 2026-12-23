@@ -11,6 +11,8 @@
 !/花树双禽·双鸟归枝.png
 !/浣花春晓·落花过桥.png
 !/灯火丰年·千灯满城.png
+!/踏雪寻梅·骑羊过林.png
+!/锦城听雨·彩经成帘.png
 !/开发源文件/
 /开发源文件/*
 !/开发源文件/index.html
@@ -51,3 +53,13 @@
 !/开发源文件/lantern.js
 !/开发源文件/lantern_study.js
 !/开发源文件/lantern.cjs
+!/开发源文件/snow_photo.js
+!/开发源文件/snow_art.js
+!/开发源文件/snow.js
+!/开发源文件/snow_study.js
+!/开发源文件/snow.cjs
+!/开发源文件/rain_photo.js
+!/开发源文件/rain_art.js
+!/开发源文件/rain.js
+!/开发源文件/rain_study.js
+!/开发源文件/rain.cjs

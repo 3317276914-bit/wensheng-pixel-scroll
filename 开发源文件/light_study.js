@@ -40,6 +40,18 @@ function createLightStudy(overlayEl, hudEl, opts = {}) {
       caption:'点一处景物，回到锦上看它的纹样',
       artCaption:'宋·灯笼锦（仿制）　·　图源经济观察网',
       swatches:LANTERN_HUES, sceneCallouts:LANTERN_LABELS, motifs:LANTERN_MOTIFS
+    },
+    5: {
+      title:'明·太子绵羊锦（复制） · 成都蜀锦织绣博物馆藏',
+      caption:'点一处景物，回到锦上看它的纹样',
+      artCaption:'明·太子绵羊锦（复制）　·　成都蜀锦织绣博物馆藏',
+      swatches:SNOW_HUES, sceneCallouts:SNOW_LABELS, motifs:SNOW_MOTIFS
+    },
+    6: {
+      title:'晚清三绝之雨丝锦 · 成都博物馆刊载',
+      caption:'点一处景物，回到锦上看它的纹样',
+      artCaption:'晚清三绝之雨丝锦　·　成都博物馆刊载',
+      swatches:RAIN_HUES, sceneCallouts:RAIN_LABELS, motifs:RAIN_MOTIFS
     }
   };
 
@@ -50,8 +62,8 @@ function createLightStudy(overlayEl, hudEl, opts = {}) {
   let focusedMotif = -1; // -1 = full 2D brocade (zoom 1x), >=0 = zoomed into motif!
 
   function data() { return VOL_DATA[volId] || VOL_DATA[2]; }
-  // 卷三、卷四都以图版照片为锦面，共用标签、取色与逐一缩放的交互。
-  const plateVol = () => volId === 3 || volId === 4;
+  // 卷三至卷六都以图版照片为锦面，共用标签、取色与逐一缩放的交互。
+  const plateVol = () => volId >= 3 && volId <= 6;
 
   function focusMotif(idx) {
     const d = data();

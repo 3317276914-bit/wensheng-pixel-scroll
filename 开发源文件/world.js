@@ -50,15 +50,17 @@
   let studyFold = 0;      // 0 = 3D scroll world, 1 = folded back into 1:1 2D artifact study mode!
   let stageShiftX = 0;    // Smooth horizontal stage offset so the 2D artifact centers cleanly left of the study drawer
   let artZoom = 1, artZoomTarget = 1, artPanX = 0, artPanTargetX = 0, artPanY = 0, artPanTargetY = 0;
-  let inWorkshop = !['#v1', '#v2', '#v3', '#v4'].includes(location.hash);
-  let volume = 1, garden = null, stream = null, lantern = null, exporting = false;
+  let inWorkshop = !['#v1', '#v2', '#v3', '#v4', '#v5', '#v6'].includes(location.hash);
+  let volume = 1, garden = null, stream = null, lantern = null, snow = null, rain = null, exporting = false;
   const isSpring = () => volume === 2;
   const isStream = () => volume === 3;
   const isLantern = () => volume === 4;
-  // 卷三、卷四以图版照片开卷，画景、研习与导出共用一套流程，差异放在各卷的 cfg 里。
-  const isPlate = () => volume === 3 || volume === 4;
-  const plate = () => volume === 4 ? lantern : stream;
-  const isLightVol = () => volume >= 2 && volume <= 4;
+  const isSnow = () => volume === 5;
+  const isRain = () => volume === 6;
+  // 卷三至卷六以图版照片开卷，画景、研习与导出共用一套流程，差异放在各卷的 cfg 里。
+  const isPlate = () => volume >= 3 && volume <= 6;
+  const plate = () => volume === 6 ? rain : volume === 5 ? snow : volume === 4 ? lantern : stream;
+  const isLightVol = () => volume >= 2 && volume <= 6;
   const firstDescription = view.getAttribute('aria-label');
   let portrait = null, portraitKey = '', resizeTimer = null;
 
@@ -1032,6 +1034,36 @@
   $('reset').onclick = center;
 
   function progress() {
+    if (isRain()) {
+      const on = rain.activated, done = on.filter(Boolean).length, st = rain.state;
+      document.querySelectorAll('#beads i').forEach((e, i) => {
+        e.hidden = i > 2;
+        e.classList.toggle('lit', !!on[i]);
+      });
+      view.setAttribute('aria-label', '锦城听雨，青瓦挑檐外粉墙漏窗、翠竹白菊与天井水洼相映。' +
+        (rain.completed ? '彩经如细雨，夜落锦官城。' : '轻触青瓦飞檐，令白经与彩经雨丝由疏至密。'));
+      $('status').textContent = rain.completed ? '彩经如细雨，夜落锦官城'
+        : done ? (on[0] && done === 1 ? '白经初滴，雨打翠竹  ·  1 / 3'
+          : on[0] && on[1] && done === 2 ? '彩帘分带，白菊浮光  ·  2 / 3' : `已织就 ${done} / 3 层雨丝`)
+        : st.weaving ? '细雨自青瓦垂落，彩经渐次晕开' : '轻触青瓦飞檐，令细雨由疏至密';
+      $('again').hidden = done === 0 && !st.weaving;
+      return;
+    }
+    if (isSnow()) {
+      const on = snow.activated, done = on.filter(Boolean).length, st = snow.state;
+      document.querySelectorAll('#beads i').forEach((e, i) => {
+        e.hidden = i > 2;
+        e.classList.toggle('lit', !!on[i]);
+      });
+      view.setAttribute('aria-label', '踏雪寻梅，右侧苍梅斜探过留白雪坡，左侧雪篱旁骑羊童子提笼踏雪而来。' +
+        (snow.completed ? '雪轻梅影动，骑羊过寒林。' : '轻点右侧红梅，拂落枝头积雪唤出骑羊童子。'));
+      $('status').textContent = snow.completed ? '雪轻梅影动，骑羊过寒林'
+        : done ? (on[0] && done === 1 ? '雪篱拂霜，白羊出林  ·  1 / 3'
+          : on[0] && on[1] && done === 2 ? '笼中喜鹊鸣，梅影过松径  ·  2 / 3' : `已踏过 ${done} / 3 处雪径`)
+        : st.riderActive ? '骑羊童子踏雪缓行，枝头落梅相随' : '轻点右侧红梅，拂落枝头积雪';
+      $('again').hidden = done === 0 && !st.riderActive && !st.lampOn;
+      return;
+    }
     if (isLantern()) {
       const on = lantern.activated, done = on.filter(Boolean).length, st = lantern.state;
       document.querySelectorAll('#beads i').forEach((e, i) => {
@@ -1236,7 +1268,7 @@
       if (m === 'artifact' && !inWorkshop && !isPlate()) workshop?.markCollected(volume);
     },
     onSwatch: (vol, idx) => {
-      if ((vol === 3 || vol === 4) && isPlate()) plate().setColorHighlight(idx);
+      if (vol >= 3 && vol <= 6 && isPlate()) plate().setColorHighlight(idx);
     },
     onFocusMotif: m => {
       if (!m) {
@@ -1305,14 +1337,40 @@
       if (isLantern() && !inWorkshop) draw();
     };
   }
+  function prepareSnow() {
+    if (snow) return;
+    snow = createSnow(audio, done => {
+      if (done) workshop?.markCollected(5);
+      progress();
+    }, quiet);
+    snow.scroll.flatFrame = bakeFrame(snow.scroll.silk, SNOW_BACK, SNOW_FRONT);
+    snow.scroll.onImageReady = () => {
+      snow.scroll.flatFrame = bakeFrame(snow.scroll.silk, SNOW_BACK, SNOW_FRONT);
+      if (isSnow() && !inWorkshop) draw();
+    };
+  }
+  function prepareRain() {
+    if (rain) return;
+    rain = createRain(audio, done => {
+      if (done) workshop?.markCollected(6);
+      progress();
+    }, quiet);
+    rain.scroll.flatFrame = bakeFrame(rain.scroll.silk, RAIN_BACK, RAIN_FRONT);
+    rain.scroll.onImageReady = () => {
+      rain.scroll.flatFrame = bakeFrame(rain.scroll.silk, RAIN_BACK, RAIN_FRONT);
+      if (isRain() && !inWorkshop) draw();
+    };
+  }
 
   function openVolume(id = 1) {
-    if (![1, 2, 3, 4].includes(id)) return;
+    if (![1, 2, 3, 4, 5, 6].includes(id)) return;
     if (infoVis.active) infoVis.setActive(false);
     if (lightStudy.active) toggleLightStudy(false);
     if (id === 2) prepareGarden();
     if (id === 3) prepareStream();
     if (id === 4) prepareLantern();
+    if (id === 5) prepareSnow();
+    if (id === 6) prepareRain();
     volume = id;
     inWorkshop = false;
     workshop?.hide();
@@ -1806,6 +1864,8 @@
         garden: isSpring() ? garden.state : null,
         stream: isStream() ? stream.state : null,
         lantern: isLantern() ? lantern.state : null,
+        snow: isSnow() ? snow.state : null,
+        rain: isRain() ? rain.state : null,
         workshopMode: workshop ? workshop.mode : 'hidden',
         workshopRenderer: workshop?.renderer, mood: workshop?.moodName,
         collectedCount: workshop ? workshop.collectedCount : 0,
@@ -1824,7 +1884,7 @@
   };
 
   window.addEventListener('resize', () => resize(false));
-  const volumeHash = () => ['#v1', '#v2', '#v3', '#v4'].indexOf(location.hash) + 1;
+  const volumeHash = () => ['#v1', '#v2', '#v3', '#v4', '#v5', '#v6'].indexOf(location.hash) + 1;
   window.addEventListener('hashchange', () => {
     if (volumeHash()) openVolume(volumeHash());
   });
