@@ -33,10 +33,10 @@ function createWorkshop(opts) {
       quote: STREAM_VERSE
     },
     {
-      num: '卷四', id: 4, title: '灯火丰年', artifact: '灯笼锦', era: '传统蜀锦仿制',
-      ready: false, colors: ['#a62c2b', '#e6a83c', '#3d634a', '#fff0c4', '#2e1d36'],
-      action: '点亮一盏宫灯引燃满街灯火，由谷穗流苏、蜜蜂与灯读“五谷丰登”。',
-      quote: '千灯悬穗影，岁稔满锦城。'
+      num: '卷四', id: 4, title: '灯火丰年', artifact: '灯笼锦（仿制）', era: '宋代蜀锦纹样 · 仿制',
+      ready: true, colors: LANTERN_HUES.map(h=>h.hex),
+      action: '点亮街口一盏宫灯，等火星沿屋檐点亮满街。收起长街，在锦上找一找宫灯两侧的垂穗。',
+      quote: LANTERN_VERSE
     },
     {
       num: '卷五', id: 5, title: '踏雪寻梅', artifact: '太子绵羊锦', era: '传统蜀锦复制',
@@ -77,7 +77,9 @@ function createWorkshop(opts) {
     ? 'data:image/png;base64,' + BROCADE_PNG_B64
     : vol.id === 3 && typeof LUOHUA_PHOTO === 'string'
       ? LUOHUA_PHOTO
-      : silk(vol.id).url;
+      : vol.id === 4 && typeof LANTERN_PHOTO === 'string'
+        ? LANTERN_PHOTO
+        : silk(vol.id).url;
   const MOODS=[
     {name:'暮色余晖',icon:'sunset'},
     {name:'星夜灯影',icon:'moon'},
@@ -117,7 +119,7 @@ function createWorkshop(opts) {
   const pavilion=createPavilion(gb,OBJ,silk,mState);
   const VOL_TO_OBJ=Object.fromEntries(pavilion.stopIds.map((id,i)=>[i+1,id]));
   for(const v of VOLUMES.slice(1)) {
-    OBJ_TIPS[VOL_TO_OBJ[v.id]] = v.num+'《'+v.title+'》 · '+(v.ready?'启卷':v.id===4?'开关宫灯':'织造中');
+    OBJ_TIPS[VOL_TO_OBJ[v.id]] = v.num+'《'+v.title+'》 · '+(v.ready?'启卷':'织造中');
   }
   let frame = {x:0,y:0,w:CANVAS_W,h:CANVAS_H};
   let previousMood=-1, previousHover=-1, lastDraw=-1;
@@ -615,7 +617,6 @@ function createWorkshop(opts) {
       default:{
         const volume=pavilion.stopIds.indexOf(id);
         if(volume<1)return;
-        if(id===OBJ.PEDESTAL_4)mState.ped4LanternOn=!mState.ped4LanternOn;
         triggerVolume(VOLUMES[volume]);
       }
     }

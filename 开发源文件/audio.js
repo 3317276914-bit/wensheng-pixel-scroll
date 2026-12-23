@@ -515,7 +515,130 @@ function createAudioEngine() {
       o.onended = () => { o.disconnect(); g.disconnect(); };
       o.start(n);
       o.stop(n + 0.065);
-    } else if (kind === 'purr') {
+    } else if (kind === 'lantern' || kind === 'grain' || kind === 'spin') {
+      // Paper and straw sounds: one filtered noise burst, shaped per object.
+      const shape = {
+        lantern: { len: .7, type: 'bandpass', f0: 380, f1: 1500, q: 1.3, peak: .17, at: .05 },
+        grain: { len: 1.15, type: 'highpass', f0: 2600, f1: 4300, q: .7, peak: .12, at: .1 },
+        spin: { len: 1.8, type: 'bandpass', f0: 620, f1: 1250, q: 2.6, peak: .13, at: .22 }
+      }[kind];
+      const src = ac.createBufferSource();
+      src.buffer = makeNoiseBuffer(ac, shape.len, kind !== 'grain');
+      const flt = ac.createBiquadFilter();
+      flt.type = shape.type;
+      flt.Q.value = shape.q;
+      flt.frequency.setValueAtTime(shape.f0, n);
+      flt.frequency.exponentialRampToValueAtTime(shape.f1, n + shape.len * .45);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, n);
+      g.gain.linearRampToValueAtTime(shape.peak, n + shape.at);
+      g.gain.exponentialRampToValueAtTime(0.0001, n + shape.len);
+      const p = makePanner(ac, clamp(posNorm, -.7, .7));
+      const nodes = [src, flt, g, p];
+      let wobble = null, wobbleGain = null, flutter = null, flutterGain = null;
+      if (kind === 'spin') {
+        // A turning lantern sweeps its paper vanes past the ear several times.
+        wobble = ac.createOscillator(); wobbleGain = ac.createGain();
+        wobble.frequency.value = 3.1; wobbleGain.gain.value = 340;
+        wobble.connect(wobbleGain).connect(flt.frequency);
+        wobble.start(n); wobble.stop(n + shape.len);
+        nodes.push(wobble, wobbleGain);
+      } else if (kind === 'grain') {
+        // Ears of grain brush one another in short uneven strokes.
+        flutter = ac.createOscillator(); flutterGain = ac.createGain();
+        flutter.frequency.value = 11.5; flutterGain.gain.value = .55;
+        const am = ac.createGain(); am.gain.value = .5;
+        flutter.connect(flutterGain).connect(am.gain);
+        src.connect(am).connect(flt);
+        flutter.start(n); flutter.stop(n + shape.len);
+        nodes.push(flutter, flutterGain, am);
+      }
+      if (kind !== 'grain') src.connect(flt);
+      flt.connect(g).connect(p);
+      p.connect(dryBus); p.connect(wetBus);
+      src.onended = () => nodes.forEach(x => x.disconnect());
+      src.start(n);
+      if (kind === 'lantern') {
+        // Small brass bell on the lamp frame, kept off the five star pitches.
+        const bell = makePanner(ac, clamp(posNorm, -.7, .7));
+        bell.connect(dryBus); bell.connect(wetBus);
+        for (const [f, amp, len] of [[1174.66, .045, 1.5], [1762, .022, .9], [2637, .01, .55]]) {
+          const o = ac.createOscillator(), og = ac.createGain();
+          o.type = 'sine';
+          o.frequency.value = f;
+          og.gain.setValueAtTime(0.0001, n + .18);
+          og.gain.linearRampToValueAtTime(amp, n + .19);
+          og.gain.exponentialRampToValueAtTime(0.0001, n + .18 + len);
+          o.connect(og).connect(bell);
+          o.onended = () => { o.disconnect(); og.disconnect(); };
+          o.start(n + .18); o.stop(n + .25 + len);
+        }
+        setTimeout(() => bell.disconnect(), 2000);
+      }
+    } else if (kind === 'bees') {
+      // Two detuned wing tones with a fast tremolo, drifting across the street.
+      const p = makePanner(ac, clamp(posNorm - .3, -.7, .7));
+      if (p.pan) p.pan.linearRampToValueAtTime(clamp(posNorm + .35, -.7, .7), n + 1.6);
+      p.connect(dryBus); p.connect(wetBus);
+      const flt = ac.createBiquadFilter();
+      flt.type = 'lowpass'; flt.frequency.value = 1300; flt.Q.value = 1.2;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, n);
+      g.gain.linearRampToValueAtTime(.05, n + .2);
+      g.gain.setTargetAtTime(.032, n + .6, .3);
+      g.gain.exponentialRampToValueAtTime(0.0001, n + 1.8);
+      const trem = ac.createOscillator(), tremGain = ac.createGain(), body = ac.createGain();
+      trem.frequency.value = 27; tremGain.gain.value = .35; body.gain.value = .65;
+      trem.connect(tremGain).connect(body.gain);
+      const wings = [[203, 'sawtooth'], [207.5, 'square']].map(([f, type]) => {
+        const o = ac.createOscillator();
+        o.type = type;
+        o.frequency.setValueAtTime(f, n);
+        o.frequency.linearRampToValueAtTime(f * 1.09, n + .7);
+        o.frequency.linearRampToValueAtTime(f * .96, n + 1.75);
+        o.connect(body);
+        o.start(n); o.stop(n + 1.85);
+        return o;
+      });
+      body.connect(flt).connect(g).connect(p);
+      trem.start(n); trem.stop(n + 1.85);
+      wings[0].onended = () => [...wings, trem, tremGain, body, flt, g, p].forEach(x => x.disconnect());
+    } else if (kind === 'festival') {
+      // Three distant fireworks, then a flute phrase that settles on the gong tone.
+      [[.08, -.4], [.62, .38], [1.18, .05]].forEach(([at, pan]) => {
+        const start = n + at;
+        const p = makePanner(ac, pan);
+        p.connect(dryBus); p.connect(wetBus);
+        const boom = ac.createOscillator(), bg = ac.createGain();
+        boom.type = 'sine';
+        boom.frequency.setValueAtTime(118, start);
+        boom.frequency.exponentialRampToValueAtTime(46, start + .32);
+        bg.gain.setValueAtTime(0.0001, start);
+        bg.gain.linearRampToValueAtTime(.13, start + .012);
+        bg.gain.exponentialRampToValueAtTime(0.0001, start + .42);
+        boom.connect(bg).connect(p);
+        boom.start(start); boom.stop(start + .45);
+        const src = ac.createBufferSource();
+        src.buffer = makeNoiseBuffer(ac, .95, false);
+        const hp = ac.createBiquadFilter();
+        hp.type = 'bandpass'; hp.frequency.value = 3600; hp.Q.value = .9;
+        const sparkle = ac.createGain();
+        sparkle.gain.setValueAtTime(0.0001, start + .1);
+        for (let k = 0; k < 9; k++) {
+          const tk = start + .12 + k * .085 + Math.random() * .03;
+          sparkle.gain.linearRampToValueAtTime(.05 * (1 - k / 11), tk);
+          sparkle.gain.exponentialRampToValueAtTime(.002, tk + .045);
+        }
+        sparkle.gain.exponentialRampToValueAtTime(0.0001, start + .95);
+        src.connect(hp).connect(sparkle).connect(p);
+        src.start(start + .1);
+        src.onended = () => { [boom, bg, src, hp, sparkle].forEach(x => x.disconnect()); p.disconnect(); };
+      });
+      playFluteNote(587.33, .35, .6, .04);
+      playFluteNote(659.25, .9, .45, .038);
+      playFluteNote(880.00, 1.3, .7, .044);
+      playFluteNote(739.99, 1.95, .5, .04);
+      playFluteNote(587.33, 2.4, 1.5, .046);    } else if (kind === 'purr') {
       // Two soft breaths. A pulse train with low harmonics and a little
       // filtered air keeps the purr audible on small speakers.
       if (purring) return;

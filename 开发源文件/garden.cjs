@@ -86,7 +86,7 @@ async function check({gl,touch,quiet=false}){
     if(!touch){
       await open(1);await press('#star0');await press('#fire');await back();
       await press('#ws-shelf-btn');
-      assert.equal(await page.locator('.ws-book.ready').count(),3);
+      assert.equal(await page.locator('.ws-book.ready').count(),4);
       await press('.ws-book[data-vol="2"]');
     }
     await open(2,!touch);

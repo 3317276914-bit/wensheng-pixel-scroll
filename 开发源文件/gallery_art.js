@@ -13,6 +13,11 @@ function weavePanels() {
     luohuaPhoto.src=LUOHUA_PHOTO;
     luohuaPhoto.onload=()=>{panels.delete(3);silk.ready?.()};
   }
+  const lanternPhoto=new Image();
+  if(typeof LANTERN_PHOTO==='string'){
+    lanternPhoto.src=LANTERN_PHOTO;
+    lanternPhoto.onload=()=>{panels.delete(4);silk.ready?.()};
+  }
   const cream='#fff0bd', gold='#efb958', red='#c4422f', ink='#273045', jade='#24746d';
   const sides=[-1,1];
   function flower(g,x,y,c,r=2) {
@@ -61,14 +66,15 @@ function weavePanels() {
         path(g,[26,28,26+s*8,26,26+s*12,27],jade);
       }
       flower(g,26,8,red,2);
+    } else if((id===3||id===4)&&(id===3?luohuaPhoto:lanternPhoto).naturalWidth) {
+      const img=id===3?luohuaPhoto:lanternPhoto;
+      rect(g,0,0,w,h,id===3?'#582129':'#3a2346');
+      g.imageSmoothingEnabled=true;
+      g.imageSmoothingQuality='high';
+      const ww=h*img.naturalWidth/img.naturalHeight;
+      g.drawImage(img,(w-ww)/2,0,ww,h);
     } else if(id===3) {
       rect(g,0,0,w,h,'#582129');
-      if(luohuaPhoto.naturalWidth){
-        g.imageSmoothingEnabled=true;
-        g.imageSmoothingQuality='high';
-        const ww=h*luohuaPhoto.naturalWidth/luohuaPhoto.naturalHeight;
-        g.drawImage(luohuaPhoto,(w-ww)/2,0,ww,h);
-      }
     } else if(id===4) {
       for(let x=0;x<53;x+=6) for(let y=0;y<35;y+=6) diamond(g,x,y,2,'#aa352b');
       for(const [x,y,r] of [[9,12,5],[44,12,5],[26,17,9]]) {

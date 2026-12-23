@@ -201,30 +201,30 @@ async function check(useGL) {
     assert.equal((await state()).enabled,!initial.enabled);
     await page.click('#ws-sound');
     assert.equal((await state()).enabled,initial.enabled);
-    // The yellow and red textiles open volumes two and three. Four through six are previews.
+    // Volumes two to four open from their textiles. Five and six are previews.
     for (const [i,x,y] of [[2,182,180],[3,488,119],[4,606,392],[5,460,414],[6,172,315]]){
       await page.mouse.move(...await point(x,y));
       const tip=await page.innerText('#ws-tip');
       assert(tip.includes('卷'+'一二三四五六'[i-1]),'volume '+i+' got '+tip);
       await page.mouse.click(...await point(x,y));
-      if(i===2 || i===3){
+      if(i>=2 && i<=4){
         await waitOpen();
         assert.equal((await state()).volume,i);
         assert.equal(await page.locator('#star0').count(),0);
-        await page.waitForSelector(i===2?'#branch':'#bough');
-        await snap(i===2?'卷二春庭':'卷三浣花春晓');
+        await page.waitForSelector(['#branch','#bough','#lamp'][i-2]);
+        await snap(['卷二春庭','卷三浣花春晓','卷四灯火丰年'][i-2]);
         await page.click('#back-ws');await waitHall();await shotHall();
       }else await page.waitForSelector('#ws-note.on');
       assert.equal((await state()).mood,initial.mood);
       assert.equal(await page.evaluate(()=>window.__purrCount),1);
-      if(i===4)await page.mouse.click(...await point(x,y));
     }
     await page.click('#ws-shelf-btn');
     await shotHall();
     assert(await page.isVisible('.ws-book[data-vol="1"]'));
     assert(await page.isVisible('.ws-book.ready[data-vol="2"]'));
     assert(await page.isVisible('.ws-book.ready[data-vol="3"]'));
-    assert.equal(await page.locator('.ws-book.ready').count(),3);
+    assert(await page.isVisible('.ws-book.ready[data-vol="4"]'));
+    assert.equal(await page.locator('.ws-book.ready').count(),4);
     const cards=await page.locator('#ws-shelf').boundingBox();
     const room=await stage.boundingBox();
     assert(room.y+room.height<cards.y);

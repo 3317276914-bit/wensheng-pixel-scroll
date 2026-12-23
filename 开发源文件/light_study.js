@@ -1,5 +1,5 @@
 'use strict';
-// 「重画面 · 轻界面」单画布三态同屏可视化控制器（适用于卷二《花树双禽》与卷三《浣花春晓》）。
+// 「重画面 · 轻界面」单画布三态同屏可视化控制器（适用于卷二《花树双禽》、卷三《浣花春晓》与卷四《灯火丰年》）。
 // 零右侧抽屉、零遮挡小窗：
 // - 透纹对照：直接在 3D 实景上叠加金丝视差引线与母本几何虚线；
 // - 收卷观锦：在 2D 织锦上浮现半透明呼吸光点，点击后真实缩放主画布（Canvas 镜头推近至织纹细节）。
@@ -34,6 +34,12 @@ function createLightStudy(overlayEl, hudEl, opts = {}) {
       caption:'点一处景物，回到锦上看它的纹样',
       artCaption:'落花流水锦　·　蜀锦织绣博物馆复原织造',
       swatches:STREAM_HUES, sceneCallouts:STREAM_LABELS, motifs:STREAM_MOTIFS
+    },
+    4: {
+      title:'灯笼锦（仿制） · 图源经济观察网',
+      caption:'点一处景物，回到锦上看它的纹样',
+      artCaption:'宋·灯笼锦（仿制）　·　图源经济观察网',
+      swatches:LANTERN_HUES, sceneCallouts:LANTERN_LABELS, motifs:LANTERN_MOTIFS
     }
   };
 
@@ -44,10 +50,12 @@ function createLightStudy(overlayEl, hudEl, opts = {}) {
   let focusedMotif = -1; // -1 = full 2D brocade (zoom 1x), >=0 = zoomed into motif!
 
   function data() { return VOL_DATA[volId] || VOL_DATA[2]; }
+  // 卷三、卷四都以图版照片为锦面，共用标签、取色与逐一缩放的交互。
+  const plateVol = () => volId === 3 || volId === 4;
 
   function focusMotif(idx) {
     const d = data();
-    if(volId===3){selectedSwatch=-1;opts.onSwatch?.(3,-1);}
+    if(plateVol()){selectedSwatch=-1;opts.onSwatch?.(volId,-1);}
     if (idx === focusedMotif || idx < 0 || idx >= d.motifs.length) {
       focusedMotif = -1;
       if (opts.onFocusMotif) opts.onFocusMotif(null);
@@ -120,7 +128,7 @@ function createLightStudy(overlayEl, hudEl, opts = {}) {
     hudEl.querySelectorAll('.lh-sw').forEach(b => {
       b.onclick = () => {
         const idx = +b.dataset.sw;
-        if (volId===3 && mode==='artifact') {
+        if (plateVol() && mode==='artifact') {
           setMode('scene');
         }
         selectedSwatch = selectedSwatch === idx ? -1 : idx;
@@ -131,24 +139,25 @@ function createLightStudy(overlayEl, hudEl, opts = {}) {
     const zb = hudEl.querySelector('#lh-zoom-back');
     if (zb) zb.onclick = () => focusMotif(-1);
     const db = hudEl.querySelector('#lh-deep');
-    if (db) db.onclick = () => { if (opts.onOpenDeep) opts.onOpenDeep(volId===3 ? data().motifs[focusedMotif] : null); };
+    if (db) db.onclick = () => { if (opts.onOpenDeep) opts.onOpenDeep(plateVol() ? data().motifs[focusedMotif] : null); };
     const closeBtn = hudEl.querySelector('#lh-close');
     if (closeBtn) closeBtn.onclick = () => { if (opts.onClose) opts.onClose(); };
   }
 
   function renderOverlayMarkup() {
     const d = data();
-    if (mode === 'scene' && volId===3) {
+    if (mode === 'scene' && plateVol()) {
       lastStreamLayout='';
       overlayEl.innerHTML='<svg id="vis-svg" width="100%" height="100%" aria-hidden="true">'+
         d.sceneCallouts.map(()=>'<g class="lo-item"><path fill="none" stroke="#f4d08e" stroke-width="1.2"/><circle r="4" fill="#ffeabe" stroke="#4d2c25"/></g>').join('')+'</svg>'+
         d.sceneCallouts.map(c=>'<button type="button" class="stream-call" data-index="'+c.m+'" aria-label="'+c.title+'，查看锦上'+c.sub+'"><canvas width="72" height="72" aria-hidden="true"></canvas><span>'+c.title+'<small>'+c.sub+'　›</small></span></button>').join('');
       overlayEl.querySelectorAll('.stream-call').forEach(btn=>{
         const i=Number(btn.dataset.index), m=d.motifs[i], c=btn.querySelector('canvas').getContext('2d');
-        const size=[145,76,132,133,272][i];
+        const size=m.thumb||[145,76,132,133,272][i];
         if(plateImage?.naturalWidth){
+          const {naturalWidth:pw,naturalHeight:ph}=plateImage;
           c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
-          c.drawImage(plateImage,clamp(m.x-size/2,0,576-size),clamp(m.y-size/2,0,450-size),size,size,0,0,72,72);
+          c.drawImage(plateImage,clamp(m.x-size/2,0,pw-size),clamp(m.y-size/2,0,ph-size),size,size,0,0,72,72);
         }
         btn.onclick=()=>{
           setMode('artifact');
@@ -200,7 +209,7 @@ function createLightStudy(overlayEl, hudEl, opts = {}) {
   function setMode(next) {
     mode = next === 'artifact' ? 'artifact' : 'scene';
     focusedMotif = -1;
-    if(volId===3){selectedSwatch=-1;opts.onSwatch?.(3,-1);}
+    if(plateVol()){selectedSwatch=-1;opts.onSwatch?.(volId,-1);}
     if (opts.onFocusMotif) opts.onFocusMotif(null);
     renderHud();
     renderOverlayMarkup();
@@ -243,8 +252,9 @@ function createLightStudy(overlayEl, hudEl, opts = {}) {
   function update(pointFn, kx, ky, vw, vh, brocadeBox, studyFold) {
     if (!active) return;
     const d = data();
-    if(volId===3 && mode==='scene'){
-      const key=[vw,vh,pointFn(608,116,.28),pointFn(300,350,.04),studyFold].join('|');
+    if(plateVol() && mode==='scene'){
+      const first=d.sceneCallouts[0],last=d.sceneCallouts.at(-1);
+      const key=[vw,vh,pointFn(first.x,first.y,first.d),pointFn(last.x,last.y,last.d),studyFold].join('|');
       if(key===lastStreamLayout)return;
       lastStreamLayout=key;
       const opacity=smooth(1-studyFold*4);
@@ -282,7 +292,7 @@ function createLightStudy(overlayEl, hudEl, opts = {}) {
         btn.style.left = round(sx) + 'px';
         btn.style.top = round(sy) + 'px';
         const inView = sx > -20 && sx < vw + 20 && sy > -20 && sy < vh + 20;
-        const shown = inView && (volId!==3 || focusedMotif<0 || focusedMotif===idx);
+        const shown = inView && (!plateVol() || focusedMotif<0 || focusedMotif===idx);
         btn.style.opacity = (shown ? visAlpha : 0).toFixed(3);
         btn.tabIndex = shown ? 0 : -1;
         btn.style.pointerEvents = (visAlpha > 0.4 && shown) ? 'auto' : 'none';

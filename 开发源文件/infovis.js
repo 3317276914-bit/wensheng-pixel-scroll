@@ -98,10 +98,12 @@ function createInfoVis(opts) {
       ? createGardenStudy(drawerEl, overlayEl, asset)
       : id === 3 && typeof createStreamStudy === 'function'
         ? createStreamStudy(drawerEl, overlayEl, asset, onStreamColor)
-        : null;
+        : id === 4 && typeof createLanternStudy === 'function'
+          ? createLanternStudy(drawerEl, overlayEl, asset, onStreamColor)
+          : null;
     currentTab = 'guan';
     studyMode = 'artifact';
-    activeMotif = id === 2 ? 'pair' : id === 3 ? 'white' : 'stars';
+    activeMotif = id === 2 ? 'pair' : id === 3 ? 'white' : id === 4 ? 'frame' : 'stars';
     quizRevealed = false;
     drawerEl.scrollTop = 0;
     if (gardenDesk) {
@@ -574,7 +576,7 @@ function createInfoVis(opts) {
     get currentTab() { return currentTab; },
     setVolume,
     focusStreamMotif(id) {
-      if(!active||!STREAM_MOTIFS.some(m=>m.id===id))return;
+      if(!active||!gardenDesk||!drawerEl.querySelector('.v-motif[data-motif="'+id+'"]'))return;
       drawerEl.querySelector('.v-tab[data-tab="xi"]').click();
       drawerEl.querySelector('.v-motif[data-motif="'+id+'"]')?.click();
     },

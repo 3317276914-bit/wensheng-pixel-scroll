@@ -313,7 +313,20 @@ function createStream(audio,onChange,quiet=false){
     completed=false;focus=-1;age=0;lastAt=boughAt=basketAt=-30;
     activated.fill(false);times.fill(-90);heroes.length=rings.length=shed.length=0;
   }
-  return {scroll,sky:art.sky,anchors,rings,render,mask,tick,activate,reset,hit,reveal,lift,
+  // 花树和后岸竹林从各自根部展开，其余层平铺，随斜向水线显露。
+  function unfold(d,o){
+    return d===.28 ? smooth((o-.20)/.55) : d===-.32 ? smooth((o-.13)/.54) : 1;
+  }
+  const cfg={
+    win:LUOHUA_WINDOW,backY:STREAM_BACK,frontY:STREAM_FRONT,border:STREAM_BORDER,motifs:STREAM_MOTIFS,
+    verse:STREAM_VERSE,photo:LUOHUA_PHOTO,alt:'落花流水锦，蜀锦织绣博物馆复原织造',bg:'#07161e',
+    num:'卷三',title:'浣花春晓',docTitle:'纹生 · 卷三 浣花春晓',caption:'落花流水锦　·　蜀锦织绣博物馆复原织造',
+    skip:'轻触画卷，入溪寻春',hint:'点花枝、分水石、木桥、回水湾或竹篮',
+    sound:'溪水与五音',soundOn:'已开启浣花溪水与五音',place:'春溪',lead:'bough',
+    exportTitle:'卷三  ·  浣花春晓',exportSub:'取意《落花流水锦》',file:'纹生·浣花春晓.png'
+  };
+  return {scroll,sky:art.sky,anchors,rings,cfg,render,mask,tick,activate,reset,hit,reveal,lift,unfold,
+    light:{x:302,y:376,d:.04,amt:.32},
     setColorHighlight(i){focus=i},
     get age(){return age},get activated(){return activated},get completed(){return completed},
     get progress(){return activated.filter(Boolean).length/3},
