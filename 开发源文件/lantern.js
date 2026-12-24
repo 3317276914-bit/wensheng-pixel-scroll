@@ -3,25 +3,27 @@
    接口严格对齐 world.js：createLantern(audio, onChange, quiet)
    - 街景 100% 由 lantern_art.js / lantern_sprites.js 的像素原语烘焙与运行时整数绘制。
    - 不内嵌任何街景位图/base64，不用 screen 大橙雾，不缩放旋转主画布。
-   - 物理相连部件（灯杆+挑臂+挂绳+灯身、摊位+挂灯、牌楼+檐灯、横绳+四字灯）全部在同一个
-     d 深度的 onCard 回调内绘制，鼠标视差时绝不脱钩撕裂。
-   - 场景总绘制统一包在 clipContours 内，锦面织锦镶边与两侧画轴干净露出。
+   - 街面按行贴在卷面上（blitGround），立着的东西各取落脚处的深度，转动时脚不离地。
+   - 连在一起的部件（灯杆+挑臂+挂绳+灯身、屋+檐灯、横绳+四字灯）在同一个 onCard 回调里画，
+     视差时不会脱钩。
+   - 天和地包在 clipContours 内；立件画在画轴之后，从近处看能压住画轴。
 ──────────────────────────────────────────────────────────────────────── */
 
+const LANTERN_GATE_D = laD(LA_GATE_Y);
 const LANTERN_ANCHOR_LIST = [
   ['lamp', '点亮街口宫灯，引燃满街灯火', LANTERN_ENTRY.x, LANTERN_ENTRY.y, LANTERN_ENTRY.d, 62],
-  ['arch', '街尾牌楼 · 檐灯连到牌坊', 480, 188, -0.07, 56],
+  ['arch', '街尾牌楼 · 檐灯连到牌坊', 480, 184, LANTERN_GATE_D, 56],
   ['tassel', '谷穗宫灯 · 灯旁垂穗', LANTERN_TASSEL_LAMP.x, LANTERN_TASSEL_LAMP.y, LANTERN_TASSEL_LAMP.d, 48],
-  ['bees', '五谷丰登字灯 · 绕灯金蜂', 400, 88, LANTERN_ROPE_D, 38],
+  ['bees', '五谷丰登字灯 · 绕灯金蜂', 420, 84, LANTERN_ROPE_D, 38],
   ['spin', '灯摊走马灯 · 团窠圆灯', LANTERN_SPIN.x, LANTERN_SPIN.y, LANTERN_SPIN.d, 48]
 ];
 
 const LANTERN_ANCHOR_META = {
-  lamp: { x: LANTERN_ENTRY.x, y: LANTERN_ENTRY.y, d: LANTERN_ENTRY.d, w: 76, h: 104 },
-  arch: { x: 480, y: 180, d: -0.07, w: 250, h: 98 },
-  tassel: { x: LANTERN_TASSEL_LAMP.x, y: LANTERN_TASSEL_LAMP.y + 4, d: LANTERN_TASSEL_LAMP.d, w: 52, h: 92 },
-  bees: { x: 480, y: 92, d: LANTERN_ROPE_D, w: 280, h: 62 },
-  spin: { x: LANTERN_SPIN.x, y: LANTERN_SPIN.y, d: LANTERN_SPIN.d, w: 52, h: 80 }
+  lamp: { x: LANTERN_ENTRY.x, y: LANTERN_ENTRY.y, d: LANTERN_ENTRY.d, w: 60, h: 82 },
+  arch: { x: 480, y: 184, d: LANTERN_GATE_D, w: 268, h: 118 },
+  tassel: { x: LANTERN_TASSEL_LAMP.x, y: LANTERN_TASSEL_LAMP.y + 4, d: LANTERN_TASSEL_LAMP.d, w: 48, h: 82 },
+  bees: { x: 480, y: 88, d: LANTERN_ROPE_D, w: 232, h: 62 },
+  spin: { x: LANTERN_SPIN.x, y: LANTERN_SPIN.y, d: LANTERN_SPIN.d, w: 46, h: 68 }
 };
 
 function createLantern(audio, onChange = () => {}, quiet = false) {
@@ -55,7 +57,6 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
   // 刚体单摆：L 与真实挂绳净长一致
   const entryMetrics = lsPalaceMetrics(LANTERN_ENTRY.s);
   const tasselMetrics = lsPalaceMetrics(LANTERN_TASSEL_LAMP.s);
-  const spinMetrics = lsMetricsSpin(LANTERN_SPIN.s);
   const wordMetrics = lsRoundMetrics(LANTERN_WORD_S);
 
   const heroCord = max(10, round((LANTERN_ENTRY.y + entryMetrics.topOff) - LANTERN_ENTRY.hookY));
@@ -63,13 +64,9 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
   const heroPend = { th: 0, om: 0, L: heroCord };
   const tasselPend = { th: 0, om: 0, L: tasselCord };
 
-  for (const l of art.lamps) {
-    const m = l.kind === 'palace' ? lsPalaceMetrics(l.s) : lsRoundMetrics(l.s);
-    const topOff = l.kind === 'palace' ? m.topOff : m.topYOff;
-    l.cordLen = max(5, round(l.y + topOff - l.hookY));
-    l.lit = 0.08; l.kick = 0; l.om = 0; l.th = 0;
-    l.stage = l.layer === 'paifang' || l.u <= LANTERN_STAGE_U[0] ? 0 : l.u <= LANTERN_STAGE_U[1] ? 1 : 2;
-  }
+  for (const l of art.lamps) l.stage = l.layer === 'gate' || l.side > 0 ? 0 : 1;
+  const hostLamps = {};
+  for (const l of art.lamps) (hostLamps[l.layer] ||= []).push(l);
   const lampOn = l => completed || activated[l.stage] || (mainLit && l.u <= reach + 0.012);
   // 减弱动态时，摆动、飞舞和闪烁都停在同一时刻，点灯进度照常推进。
   const phase = () => quiet ? 1.3 : age;
@@ -86,13 +83,13 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
   const stoneSplash = [];  // 石面水花
   const light = { x: LANTERN_ENTRY.x, y: LANTERN_ENTRY.y, d: LANTERN_ENTRY.d, amt: 0.12 };
 
-  // 水洼镜面反射离屏缓冲（全尺寸卡片坐标）
-  const wetBuf = sheet(960, 540);
+  // 街面先在平面上合成（石板、灯光、水洼、涟漪），再按行贴到卷面上
+  const wetBuf = sheet(960, 540), groundBuf = sheet(960, 540);
 
   // 字心禁入保护区：保护「五谷丰登」四字灯全部纸面与字模，任何粒子/星芒/光晕不得进入
   function inWordBox(x, y) {
-    if (y < 66 || y > 128) return false;
-    for (const [, wx] of LANTERN_WORDS) if (abs(x - wx) < 25) return true;
+    if (y < 58 || y > 120) return false;
+    for (const [, wx] of LANTERN_WORDS) if (abs(x - wx) < 23) return true;
     return false;
   }
 
@@ -126,7 +123,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     wordOrder.push(LANTERN_WORDS[idx][0]);
     const [, wx] = LANTERN_WORDS[idx];
     // 星光爆点放在灯身外侧净空（灯顶金口上方/两侧），不落在字面上
-    emitBurst(wx, 62, LANTERN_ROPE_D, 10, ['#fff4c0', '#ffd86c', '#ff9c3c']);
+    emitBurst(wx, 54, LANTERN_ROPE_D, 10, ['#fff4c0', '#ffd86c', '#ff9c3c']);
   }
 
   // 街口宫灯定宫，三段依次为商、角、徵。重复点按只再响一声，不重复记进度。
@@ -143,8 +140,8 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     if (activated[i]) return;
     activated[i] = true;
     if (i === 0) {
-      emitBurst(480, 172, -0.07, 20, ['#ffe89c', '#ffb84c', '#ff6a3c']);
-      for (const l of art.lamps) if (l.layer === 'paifang') { l.om += (l.x < 480 ? -1 : 1) * 2.2; l.kick = 1; }
+      emitBurst(480, 150, LANTERN_GATE_D, 20, ['#ffe89c', '#ffb84c', '#ff6a3c']);
+      for (const l of art.lamps) if (l.layer === 'gate') { l.om += (l.x < 480 ? -1 : 1) * 2.2; l.kick = 1; }
     } else if (i === 1) {
       for (let k = 0; k < 38; k++) {
         const sx = LANTERN_TASSEL_LAMP.x + (k % 2 ? 1 : -1) * (4 + (k * 5) % 10);
@@ -166,8 +163,8 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
       audio?.playInteraction('festival', 0);
       if (!quiet) {
         const sites = [
-          [430, 66, '#ff5c42', '#ffd464'], [838, 96, '#ffd464', '#fff3b0'], [560, 34, '#7cc4ff', '#ffe08a'],
-          [124, 128, '#ff7ea8', '#ffe89a'], [660, 48, '#ffb44c', '#fff3b0']
+          [308, 58, '#ff5c42', '#ffd464'], [842, 92, '#ffd464', '#fff3b0'], [672, 60, '#7cc4ff', '#ffe08a'],
+          [128, 128, '#ff7ea8', '#ffe89a'], [748, 112, '#ffb44c', '#fff3b0']
         ];
         sites.forEach(([fx, fy, col, col2], idx) => {
           bursts.push({ x: fx, y: fy, at: age + idx * 0.26, col, col2, seed: 101 + idx * 37 + round(age) });
@@ -190,7 +187,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     audio?.playStar(4, 0.62);
     audio?.playInteraction('lantern', 0.62);
     const [hx, hy] = heroCenterNow();
-    emitBurst(hx - 40, hy - 10, LANTERN_ENTRY.d, 12, ['#fff4b8', '#ffc95e', '#ff7838']);
+    emitBurst(hx - 30, hy - 10, LANTERN_ENTRY.d, 12, ['#fff4b8', '#ffc95e', '#ff7838']);
     spawnHeroSpark();
     onChange(false);
   }
@@ -204,8 +201,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     const rx = clamp(wx, best.cx - best.rx * 0.7, best.cx + best.rx * 0.7);
     const ry = clamp(wy, best.cy - 1.5, best.cy + 1.5);
     const px = bd < 48 ? wx : rx, py = bd < 48 ? wy : ry;
-    // 与 world.js WebGL 波纹同用 d=0.04 坐标系
-    rings.push({ x: px, y: py, born: age, scale: 1.95 });
+    rings.push({ x: px, y: py, born: age, scale: 1.75 });
     if (rings.length > 10) rings.shift();
     stoneSplash.push({ x: px, y: py, born: age });
     audio?.playInteraction('lake', clamp((wx - 480) / 320, -1, 1));
@@ -214,7 +210,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
   function activate(id, wx, wy) {
     if (id === 'lamp') igniteMain();
     else if (id === 'arch') {
-      if (activated[0]) emitBurst(480, 172, -0.07, 16);
+      if (activated[0]) emitBurst(480, 150, LANTERN_GATE_D, 16);
       completeStage(0);
     } else if (id === 'tassel') {
       completeStage(1);
@@ -224,7 +220,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     } else if (id === 'bees') {
       completeStage(2);
       beeBoost = 1.4;
-      for (const [, wxx] of LANTERN_WORDS) emitBurst(wxx, 62, LANTERN_ROPE_D, 8, ['#fff0a8', '#ffd048']);
+      for (const [, wxx] of LANTERN_WORDS) emitBurst(wxx, 54, LANTERN_ROPE_D, 8, ['#fff0a8', '#ffd048']);
     } else if (id === 'spin') {
       if (quiet) spinAngle += PI / 3;
       else spinKick = min(2.2, spinKick + 1.25);
@@ -241,35 +237,35 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     {
       const [x, y] = at(LANTERN_ENTRY.d);
       const [cx, cy] = heroCenterNow();
-      if (abs(x - cx) < 40 && y > cy - 50 && y < cy + 76) return 'lamp';
+      if (abs(x - cx) < 32 && y > cy - 46 && y < cy + 60) return 'lamp';
     }
     // 2) 谷穗宫灯
     {
       const [x, y] = at(LANTERN_TASSEL_LAMP.d);
       const [cx, cy] = tasselCenterNow();
-      if (abs(x - cx) < 28 && y > cy - 32 && y < cy + 42) return 'tassel';
+      if (abs(x - cx) < 26 && y > cy - 30 && y < cy + 38) return 'tassel';
     }
     // 3) 走马灯与灯架鱼灯
     {
-      const [x, y] = at(0.05);
-      if (abs(x - LANTERN_SPIN.x) < 28 && y > LANTERN_SPIN.y - 46 && y < LANTERN_SPIN.y + 38) return 'spin';
+      const [x, y] = at(LANTERN_SPIN.d);
+      if (abs(x - LANTERN_SPIN.x) < 25 && y > LANTERN_SPIN.y - 38 && y < LANTERN_SPIN.y + 32) return 'spin';
       const f = art.fishLamp;
-      if (hypot((x - f.x) / 22, (y - f.y) / 15) < 1) return 'spin';
+      if (hypot((x - f.x) / 19, (y - f.y) / 13) < 1) return 'spin';
     }
     // 4) 四盏字灯 → bees
     {
       const [x, y] = at(LANTERN_ROPE_D);
       for (const [, wx] of LANTERN_WORDS) {
         const cy = round(LANTERN_ROPE(wx)) + LANTERN_WORD_CORD + (-wordMetrics.topYOff);
-        if (abs(x - wx) < 23 && y > cy - 25 && y < cy + 25) return 'bees';
+        if (abs(x - wx) < 22 && y > cy - 25 && y < cy + 25) return 'bees';
       }
       // 金蜂巡飞区点一下也触发字灯与金蜂
-      if (abs(x - 400) < 16 && abs(y - 88) < 18) return 'bees';
+      if (abs(x - 420) < 12 && abs(y - 84) < 18) return 'bees';
     }
-    // 5) 街尾牌楼（柱网 352..608、屋顶 138..224）
+    // 5) 街尾牌楼
     {
-      const [x, y] = at(-0.07);
-      if (x > 350 && x < 610 && y > 138 && y < 224) return 'arch';
+      const [x, y] = at(LANTERN_GATE_D);
+      if (x > 350 && x < 610 && y > 126 && y < LA_GATE_Y) return 'arch';
     }
     return '';
   }
@@ -320,7 +316,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
         s.emitAcc = (s.emitAcc || 0) + mStep;
         while (s.emitAcc >= 0.034) {
           s.emitAcc -= 0.034;
-          const hp = lanternPathAt(s.u), hd = pathDepthAt(s.u);
+          const hp = lanternPathAt(s.u), hd = hp[2];
           const ph = (age * 31 + s.seed * 7 + s.emitAcc * 100) % 1;
           sparks.push({
             x: hp[0] + (ph - 0.5) * 6, y: hp[1] + (ph - 0.5) * 4,
@@ -344,7 +340,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     const activeMaxU = heros.reduce((mx, s) => max(mx, min(1, s.u)), -0.05);
     reach = max(reach, activeMaxU);
     for (const l of art.lamps) {
-      const target = studyForce || lampOn(l) ? 1 : (l.layer === 'paifang' ? 0.10 : 0.12);
+      const target = studyForce || lampOn(l) ? 1 : (l.layer === 'gate' ? 0.10 : 0.12);
       l.lit += (target - l.lit) * (1 - Math.exp(-mStep * 5.5));
       const breeze = quiet ? 0 : 0.05 * sin(age * 1.5 + l.phase);
       l.om += (-22 / max(10, l.cordLen) * sin(l.th) - 1.3 * l.om + breeze * 9 + l.kick * 8) * mStep;
@@ -373,13 +369,13 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
       if (dtP > p.life) { sparks.splice(i, 1); continue; }
       p.x += p.vx * mStep; p.y += p.vy * mStep; p.vy += p.g * mStep; p.vx *= 0.985;
     }
-    // 谷穗金雨（落入箩筐 y=398 粮堆顶或两侧地面 y=411 才消粒，粒粒归仓）
+    // 谷穗金雨（落进箩筐的粮堆或两侧石板才消粒）
     for (let i = grains.length - 1; i >= 0; i--) {
       const p = grains[i];
       if (age < p.born) continue;
       p.x += p.vx * mStep; p.y += p.vy * mStep; p.vy += 140 * mStep;
-      const inBasket = abs(p.x - LANTERN_TASSEL_LAMP.x) < 14;
-      const landY = inBasket ? art.grainTargetY : 411;
+      const inBasket = abs(p.x - LANTERN_TASSEL_LAMP.x - 2) < 11;
+      const landY = inBasket ? art.grainTargetY : art.grainGroundY;
       if (p.y >= landY) {
         if (inBasket) emitBurst(p.x, landY - 2, LANTERN_TASSEL_LAMP.d, 2, ['#ffe89c', '#f0c858']);
         grains.splice(i, 1);
@@ -399,7 +395,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
           fireworks.push({
             x: b.x, y: b.y, vx: cos(a) * sp, vy: sin(a) * sp,
             born: age, life: b.spd ? rng.R(1.5, 1.95) : rng.R(1.4, 1.85),
-            col: b.col, col2: b.col2 || '#ffe08a', two: (k & 1), d: -0.12
+            col: b.col, col2: b.col2 || '#ffe08a', two: (k & 1)
           });
         }
         if (!b.silent) audio?.playInteraction('lantern', clamp((b.x - 480) / 300, -1, 1) * 0.4);
@@ -418,9 +414,9 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     if (completed && !quiet && skyLanterns.length < 9 && age - completedAt > 0.8) {
       const lastBorn = skyLanterns.length ? skyLanterns[skyLanterns.length - 1].born : -99;
       if (age - lastBorn > 1.5) {
-        const lanes = [272, 830, 642, 404, 872, 322, 560, 846, 480];
+        const lanes = [262, 826, 654, 376, 868, 318, 590, 720, 480];
         const lx = lanes[laneIdx % lanes.length] + sin(laneIdx * 7) * 4;
-        skyLanterns.push({ x: lx, y: lx > 780 ? 134 : 146, vy: -8.5 - (laneIdx % 3), born: age, seed: laneIdx * 13 + 1 });
+        skyLanterns.push({ x: lx, y: 172, vy: -8.5 - (laneIdx % 3), born: age, seed: laneIdx * 13 + 1 });
         laneIdx++;
       }
     }
@@ -430,15 +426,15 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
       if (p.y < -30) skyLanterns.splice(i, 1);
     }
 
-    // 全亮完成后成双错落绽放净区大朵像素烟花（全部位于净区：避开弯月、斜锦边、左上标题、字灯与横绳）
+    // 全亮完成后成双错落绽放净区大朵像素烟花（避开弯月、左上标题、字灯与横绳）
     if (completed && !quiet && !studyForce && age - completedAt > 1.2) {
       fwAmbientAcc += mStep;
       if (fwAmbientAcc >= 2.1) {
         fwAmbientAcc = 0;
         const pairs = [
-          [[124, 128, [26, 34], '#ff5c42', '#ffd464'], [842, 88, [28, 36], '#ffd464', '#fff3b0']],
-          [[440, 58, [26, 34], '#7cc4ff', '#ffe89a'], [884, 122, [20, 27], '#ff7ea8', '#ffd464']],
-          [[650, 44, [24, 32], '#ffb44c', '#fff3b0'], [540, 36, [22, 30], '#ff5c42', '#ffd464']]
+          [[160, 126, [26, 34], '#ff5c42', '#ffd464'], [842, 88, [28, 36], '#ffd464', '#fff3b0']],
+          [[322, 56, [20, 27], '#7cc4ff', '#ffe89a'], [884, 122, [20, 27], '#ff7ea8', '#ffd464']],
+          [[668, 58, [24, 32], '#ffb44c', '#fff3b0'], [760, 108, [22, 30], '#ff5c42', '#ffd464']]
         ];
         const pair = pairs[fwAmbientIdx % pairs.length];
         fwAmbientIdx++;
@@ -616,15 +612,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     return wordSpriteBank[ch][b];
   }
 
-  // 字灯横绳层（与横绳、左立杆同一 onCard d=LANTERN_ROPE_D）
-  function drawWordRopeLayer(c, study) {
-    c.imageSmoothingEnabled = false;
-    c.drawImage(art.ropeCard.canvas, 0, 0);
-    // 右侧横绳端头与竹灯杆顶 (764,40) 的红布扎结（8×8 红结跨层容差，视差最大时也紧密绑在杆顶）
-    poly(c, [760, 39, 768, 39, 769, 45, 765, 49, 760, 46], '#b82822');
-    dot(c, 762, 41, '#f45c3c'); dot(c, 766, 41, '#f45c3c');
-    line(c, 761, 45, 759, 52, '#d83224', 1); line(c, 767, 45, 769, 51, '#d83224', 1);
-
+  function drawWords(c, study) {
     LANTERN_WORDS.forEach(([ch, wx], i) => {
       const b = study ? 6 : round(clamp(wordGlow[i]) * 6);
       const hookY = round(LANTERN_ROPE(wx));
@@ -646,32 +634,30 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
       // 点亮后外侧两点星芒（画在 rx+6 灯身之外，绝不在字面上）
       if (b >= 5) {
         const tw = floor(phase() * 4 + i) % 2 === 0;
-        dot(c, ringX - rxOuter() - 5, cy - 6, tw ? '#ffe8a8' : '#d89c38');
-        dot(c, ringX + rxOuter() + 5, cy - 2, tw ? '#d89c38' : '#ffe8a8');
+        dot(c, ringX - wordMetrics.rx - 5, cy - 6, tw ? '#ffe8a8' : '#d89c38');
+        dot(c, ringX + wordMetrics.rx + 5, cy - 2, tw ? '#d89c38' : '#ffe8a8');
       }
     });
     drawBees(c, study);
   }
-  function rxOuter() { return wordMetrics.rx; }
 
-  // 金蜂：轨道严格限定在四字灯之间净缝（中心 x=400/480/560，半幅 ≤8px，蜂宽 ±7px，距灯面 ≥6px）
-  // 以及横绳上方净空空域（y≈22，高于横绳 y≈42..54），永不穿灯穿字。
+  // 金蜂只在四字灯之间的空隙和横绳上方飞，不穿灯，不压字。
   function beePositionsNow(allOut) {
     const out = [];
-    const gaps = [[400, 88], [480, 90], [560, 88]];
+    const gaps = [[420, 84], [480, 86], [540, 84]];
     for (let i = 0; i < 2; i++) {
       const [cx, cy] = gaps[i];
       const ph = phase() * 2.1 + i * 2.7;
-      out.push([cx + cos(ph) * 7, cy + sin(ph * 1.4) * 8, i]);
+      out.push([cx + cos(ph) * 5, cy + sin(ph * 1.4) * 9, i]);
     }
     for (let i = 2; i < 6; i++) {
       const [cx, cy] = gaps[(i - 2) % 3];
       const ph = phase() * (2.4 + i * 0.11) * (i % 2 ? 1 : -1) + i * 1.9;
-      out.push([cx + cos(ph) * 7, cy + sin(ph) * 9 + (i > 4 ? -3 : 3), i]);
+      out.push([cx + cos(ph) * 5, cy + sin(ph) * 11 + (i > 4 ? -4 : 4), i]);
     }
     if (allOut) {
       for (let i = 0; i < 6; i++) {
-        const cx = 326 + i * 54, ph = phase() * 1.9 + i * 1.7;
+        const cx = 380 + i * 40, ph = phase() * 1.9 + i * 1.7;
         out.push([cx + cos(ph) * 11, 22 + sin(ph * 1.6) * 5, 10 + i]);
       }
     }
@@ -688,10 +674,9 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     }
   }
 
-  /* ── 檐灯与牌楼灯（在所属 layer 的 onCard 回调里画，挂钩点画金钩压实在望板/梁上） ── */
-  function drawLayerLamps(c, layerKey, study) {
-    for (const l of art.lamps) {
-      if (l.layer !== layerKey) continue;
+  /* ── 檐灯、街灯与牌楼灯（在所挂之物的 onCard 回调里画） ── */
+  function drawHostLamps(c, host, study) {
+    for (const l of hostLamps[host] || []) {
       const ringX = round(l.hookX + sin(l.th) * l.cordLen);
       const ringY = round(l.hookY + cos(l.th) * l.cordLen);
       line(c, l.hookX, l.hookY, ringX, ringY, '#2c1416', 1);
@@ -705,85 +690,61 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
         const cy = ringY - m.topYOff;
         blitRoundLamp(c, ringX, cy, l.s, lit, l.pal || 0, round(sin(l.th) * 6), 0.65);
       }
-      // 金钩固定点（在绳顶上方盖在望板/梁面上）
       dot(c, l.hookX - 1, l.hookY - 1, '#e6b44a', 2);
     }
   }
 
-  /* ── 前景动态（front 层 d=0.05，静态 art.front 之后绘制） ── */
-  function drawFrontDynamic(c, study, hoverKey) {
-    const fr = 0.14 + 0.86 * heroLit;
-    // 1) 灯架左挂小圆灯与右侧小方框宫灯（位置已避开走马灯与主宫灯净空）
-    drawHangingSimpleRound(c, 664, 240, 7, sin(phase() * 1.7) * 0.05, 0.44, study ? 1 : clamp(0.4 + fr * 0.6), 0);
-    drawHangingSimpleRound(c, 694, 240, 7, sin(phase() * 1.5) * 0.05, 0.50, study ? 1 : clamp(0.4 + fr * 0.6), 0);
-    // 右侧小方框宫灯挂在灯架横杆 (828,240)
+  /* ── 灯摊、谷穗灯和街口宫灯的活动部分 ── */
+  function drawStallLamps(c, study, hoverKey) {
+    const fr = 0.14 + 0.86 * heroLit, rackY = LA_RACK.y + 1;
+    drawHangingSimpleRound(c, 716, rackY, 5, sin(phase() * 1.7) * 0.05, 0.42, study ? 1 : clamp(0.4 + fr * 0.6), 1);
+    drawHangingSimpleRound(c, 806, rackY, 5, sin(phase() * 1.5) * 0.05, 0.42, study ? 1 : clamp(0.4 + fr * 0.6), 0);
     {
-      const hookX = 828, hookY = 240, cordLen = 8, s = 0.50;
-      const m = lsPalaceMetrics(s);
-      const th = sin(phase() * 1.6 + 2) * 0.05;
-      const ringX = round(hookX + sin(th) * cordLen), ringY = round(hookY + cos(th) * cordLen);
-      line(c, hookX, hookY, ringX, ringY, '#2a1612', 1);
+      const hookX = 826, cordLen = 6, s = 0.46;
+      const m = lsPalaceMetrics(s), th = sin(phase() * 1.6 + 2) * 0.05;
+      const ringX = round(hookX + sin(th) * cordLen), ringY = round(rackY + cos(th) * cordLen);
+      line(c, hookX, rackY, ringX, ringY, '#2a1612', 1);
       blitPalaceLamp(c, ringX, ringY - m.topOff, s, study ? 1 : clamp(0.45 + fr * 0.55), { ears: 0, sway: 0, pal: 'amber' });
-      dot(c, hookX - 1, hookY - 1, '#e6b44a', 2);
+      dot(c, hookX - 1, rackY - 1, '#e6b44a', 2);
     }
-
-    // 2) 灯架鱼灯（红绳从横杆连到鱼背挂环 y-k(11)）
+    // 鱼灯的红绳从横杆连到鱼背挂环
     {
       const f = art.fishLamp, s = f.s, k11 = max(1, round(11 * s));
       const sw = sin(phase() * 1.8) * 0.055 + (activated[2] ? sin(phase() * 4.5) * 0.04 : 0);
-      const targetCenterY = f.y;
-      const cordLen = max(8, targetCenterY - k11 - f.hookY);
+      const cordLen = max(6, f.y - k11 - f.hookY);
       const ringX = round(f.hookX + sin(sw) * cordLen), ringY = round(f.hookY + cos(sw) * cordLen);
       line(c, f.hookX, f.hookY, ringX, ringY, '#2a1610', 2);
       line(c, f.hookX, f.hookY, ringX, ringY, '#c89848', 1);
       dot(c, f.hookX - 1, f.hookY - 1, '#e6b44a', 2);
       lsFishLamp(c, ringX, ringY + k11, s, study ? 1 : clamp(0.45 + heroLit * 0.5 + spinKick * 0.25), -1, round(sin(phase() * 3) * 2));
-      f.curX = ringX; f.curY = ringY + k11;
     }
-
-    // 3) 走马灯：脚底严丝合缝落在台面 footY=382
     {
       const litSpin = study ? 1 : clamp(0.52 + 0.34 * heroLit + spinKick * 0.2);
-      if (litSpin > 0.2) {
-        c.save(); c.globalAlpha = litSpin * 0.8;
-        pixelGlow(c, LANTERN_SPIN.x, LANTERN_SPIN.y + 2, 46, 38, '#ffbe4e34', 5, 1.7, 1);
-        c.restore();
-      }
+      c.save(); c.globalAlpha = litSpin * 0.8;
+      pixelGlow(c, LANTERN_SPIN.x, LANTERN_SPIN.y + 2, 38, 32, '#ffbe4e34', 5, 1.7, 1);
+      c.restore();
       blitSpinLamp(c, LANTERN_SPIN.x, LANTERN_SPIN.y, LANTERN_SPIN.s, litSpin, spinAngle, spinKick);
-      // 与走马灯蓝绢呼应的研习高亮 / hover 冷青细点框（四角点，不糊灯罩）
-      if (focusHue === 3 || hoverKey === 'spin') {
-        drawBracket(c, LANTERN_SPIN.x, LANTERN_SPIN.y, 50, 80, '#7ce0ff', 2);
-      }
+      if (focusHue === 3 || hoverKey === 'spin') drawBracket(c, LANTERN_SPIN.x, LANTERN_SPIN.y, 46, 68, '#7ce0ff', 2);
     }
+    const litToy = study ? 1 : clamp(0.45 + heroLit * 0.45 + spinKick * 0.2);
+    lsLotusLamp(c, 769, 397, 0.58, litToy);
+    lsRabbitLamp(c, 790, 393, 0.66, litToy, -1, true);
+    lsLotusLamp(c, 814, 398, 0.62, litToy);
+  }
 
-    // 4) 桌面兔灯拉车（木托底座 y=383，兔轮底 y+10=383 贴合台面）与荷灯（叶盘底贴 y=385）
-    {
-      const litToy = study ? 1 : clamp(0.45 + heroLit * 0.45 + spinKick * 0.2);
-      lsLotusLamp(c, 740, 379, 0.72, litToy);
-      lsRabbitLamp(c, 770, 373, 0.85, litToy, -1, true);
-      lsLotusLamp(c, 812, 378, 0.95, litToy);
+  function drawTasselLamp(c, study) {
+    const [cx, cy] = tasselCenterNow(), ringY = cy + tasselMetrics.topOff;
+    const litVal = study ? 1 : clamp(0.16 + tasselLit * 0.84);
+    if (litVal > 0.2) {
+      c.save(); c.globalAlpha = litVal * 0.85;
+      pixelGlow(c, cx, cy, 46, 40, '#ffa43c38', 5, 1.7, 1);
+      c.restore();
     }
-
-    // 5) 谷穗宫灯（在 front 层、挑臂竹竿 art.front 上挂绳摆动）
-    {
-      const [ringX0, ringY0] = [
-        round(LANTERN_TASSEL_LAMP.hookX + sin(tasselPend.th) * tasselCord),
-        round(LANTERN_TASSEL_LAMP.hookY + cos(tasselPend.th) * tasselCord)
-      ];
-      const cy = ringY0 - tasselMetrics.topOff;
-      const litVal = study ? 1 : clamp(0.16 + tasselLit * 0.84);
-      if (litVal > 0.2) {
-        c.save(); c.globalAlpha = litVal * 0.85;
-        pixelGlow(c, ringX0, cy, 52, 46, '#ffa43c38', 5, 1.7, 1);
-        c.restore();
-      }
-      blitPalaceLamp(c, ringX0, cy, LANTERN_TASSEL_LAMP.s, litVal, {
-        ears: 1, earLen: 22, sway: round(sin(tasselPend.th) * 8 + tasselPend.om * 2.5)
-      });
-      // 挂绳在灯之后补一段顶端到顶环连线（顶环之上），并压金钩
-      line(c, LANTERN_TASSEL_LAMP.hookX, LANTERN_TASSEL_LAMP.hookY, ringX0, ringY0 - 1, '#c8923c', 1);
-      dot(c, LANTERN_TASSEL_LAMP.hookX - 1, LANTERN_TASSEL_LAMP.hookY - 1, '#ffe08a', 2);
-    }
+    blitPalaceLamp(c, cx, cy, LANTERN_TASSEL_LAMP.s, litVal, {
+      ears: 1, earLen: 19, sway: round(sin(tasselPend.th) * 8 + tasselPend.om * 2.5)
+    });
+    line(c, LANTERN_TASSEL_LAMP.hookX, LANTERN_TASSEL_LAMP.hookY, cx, ringY - 1, '#c8923c', 1);
+    dot(c, LANTERN_TASSEL_LAMP.hookX - 1, LANTERN_TASSEL_LAMP.hookY - 1, '#ffe08a', 2);
   }
 
   function drawHangingSimpleRound(c, hookX, hookY, cordLen, th, s, lit, palIdx) {
@@ -794,56 +755,30 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     dot(c, hookX - 1, hookY - 1, '#e6b44a', 2);
   }
 
-  /* ── 街口竹灯杆与主方框宫灯（hero 层 d=0.08 单独一个 onCard：杆、挑臂、斜撑、绳、灯全部同层锁定） ── */
-  function drawHeroLayer(c, study) {
-    // 竹竿：(780,424) 地面微斜挑向街心至杆顶 (764,40)，五阶竹绿 + 竹节（立杆挺拔并与右斜锦边拉开夹角）
-    laBambooPole(c, 780, 424, 764, 40, 5);
-    // 杆顶红穗金箍
-    rect(c, 761, 47, 7, 3, '#b82822');
-    dot(c, 764, 39, '#e8b84c', 4);
-    dot(c, 763, 38, '#ffe89a', 2);
-    // 顶部挑灯横臂（暖褐竹杆+红绳扎结，与竹竿同材质）
-    line(c, 767, 67, 700, 65, '#22150e', 5);
-    line(c, 767, 65, 700, 63, '#6e5230', 3);
-    line(c, 766, 64, 700, 62, '#a88450', 1);
-    line(c, 768, 108, 722, 64, '#22150e', 4);
-    line(c, 768, 108, 722, 64, '#5e4528', 2);
-    // 挑臂端头红穗飘带（随微风轻摆）
-    {
-      const fw1 = round(sin(phase() * 3.1) * 3), fw2 = round(cos(phase() * 2.6) * 3);
-      poly(c, [700, 64, 692, 66 + fw1, 684, 72 + fw2, 686, 75 + fw2, 694, 70, 700, 68], '#c82822');
-      poly(c, [702, 65, 696, 70 - fw1, 692, 80 - fw2, 695, 80 - fw2, 699, 72, 704, 68], '#9c1e1c');
-    }
-    // 绑绳圈结（红绳扎三道）
-    for (const [bx, by] of [[766, 65], [722, 64], [767, 106]]) {
-      rect(c, bx - 3, by - 2, 6, 5, '#8c1e1a');
-      rect(c, bx - 3, by - 2, 6, 1, '#d83a2c');
-    }
+  function drawHeroLamp(c, study) {
+    const { hookX, hookY } = LANTERN_ENTRY, ax = hookX - 9, ay = hookY - 2;
+    // 挑臂端头红绸随风轻摆
+    const fw1 = round(sin(phase() * 3.1) * 3), fw2 = round(cos(phase() * 2.6) * 3);
+    poly(c, [ax, ay - 1, ax - 7, ay + 1 + fw1, ax - 14, ay + 6 + fw2, ax - 12, ay + 9 + fw2, ax - 6, ay + 5, ax, ay + 3], '#c82822');
+    poly(c, [ax + 2, ay, ax - 3, ay + 4 - fw1, ax - 7, ay + 13 - fw2, ax - 4, ay + 13 - fw2, ax - 1, ay + 6, ax + 4, ay + 3], '#9c1e1c');
 
-    // 主方框宫灯单摆：绕挂钩 (714,65) 摆，绳连顶环 (ringX, ringY)
-    const hookX = LANTERN_ENTRY.hookX, hookY = LANTERN_ENTRY.hookY;
-    const ringX = round(hookX + sin(heroPend.th) * heroCord);
-    const ringY = round(hookY + cos(heroPend.th) * heroCord);
-    const cy = ringY - entryMetrics.topOff;
-    line(c, hookX, hookY, ringX, ringY, '#2a0e12', 3);
-    line(c, hookX, hookY, ringX, ringY, '#d89c38', 1);
+    const [cx, cy] = heroCenterNow(), ringY = cy + entryMetrics.topOff;
+    line(c, hookX, hookY, cx, ringY, '#2a0e12', 3);
+    line(c, hookX, hookY, cx, ringY, '#d89c38', 1);
     const litVal = study ? 1 : clamp(0.10 + heroLit * 0.90);
     const swayPx = clamp(round(sin(heroPend.th) * 5 + heroPend.om * 2.5), -4, 4);
     const heroAura = study ? 0.85 : clamp(heroLit);
     if (heroAura > 0.14) {
       c.save(); c.globalAlpha = heroAura;
-      pixelGlow(c, ringX, cy - 2, 92, 78, '#ff9c3c38', 5, 1.7, 1);
-      pixelGlow(c, ringX, cy - 2, 46, 40, '#ffc45a40', 4, 1.6, 1);
+      pixelGlow(c, cx, cy - 2, 78, 66, '#ff9c3c38', 5, 1.7, 1);
+      pixelGlow(c, cx, cy - 2, 38, 34, '#ffc45a40', 4, 1.6, 1);
       c.restore();
     }
-    blitPalaceLamp(c, ringX, cy, LANTERN_ENTRY.s, litVal, {
-      ears: 0, sway: swayPx, knot: false
-    });
+    blitPalaceLamp(c, cx, cy, LANTERN_ENTRY.s, litVal, { ears: 0, sway: swayPx, knot: false });
     if (mainLit || study) {
-      // 华盖外金辉小星芒（远离灯面中心）
       const tw = floor(phase() * 5) % 2 === 0;
-      dot(c, ringX - 44, cy - 30, tw ? '#ffe89a' : '#d89c38', 2);
-      dot(c, ringX + 44, cy - 26, tw ? '#d89c38' : '#ffe89a', 2);
+      dot(c, cx - 35, cy - 24, tw ? '#ffe89a' : '#d89c38', 2);
+      dot(c, cx + 34, cy - 21, tw ? '#d89c38' : '#ffe89a', 2);
     }
   }
 
@@ -866,7 +801,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
       }
       if (s.u >= 0 && s.u <= 1.05) {
         const [hx, hy] = lanternPathAt(min(1, max(0, s.u)));
-        const dQ = round(pathDepthAt(min(1, max(0, s.u))) * 20) / 20;
+        const dQ = round(lanternPathAt(clamp(s.u))[2] * 20) / 20;
         if (!groups.has(dQ)) groups.set(dQ, { segs: [], heads: [] });
         groups.get(dQ).heads.push({ x: hx, y: hy, seed: s.seed || 0 });
       }
@@ -875,7 +810,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
         if (!a || !b) continue;
         const mx = (a.xy[0] + b.xy[0]) / 2, my = (a.xy[1] + b.xy[1]) / 2;
         if (inWordBox(round(mx), round(my))) continue;
-        pushSeg(pathDepthAt(b.u), { x0: a.xy[0], y0: a.xy[1], x1: b.xy[0], y1: b.xy[1], k });
+        pushSeg(b.xy[2], { x0: a.xy[0], y0: a.xy[1], x1: b.xy[0], y1: b.xy[1], k });
       }
     }
     for (const [dQ, grp] of groups) {
@@ -939,8 +874,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
         for (const p of list) if (!inWordBox(p.x, p.y)) dot(c, p.x, p.y, p.col, p.sz);
       });
     }
-    // 谷穗金雨（front 层 d=0.05）
-    onCard(LANTERN_TASSEL_LAMP.d, 398, c => {
+    onCard(LANTERN_TASSEL_LAMP.d, LANTERN_TASSEL_LAMP.footY, c => {
       for (const p of grains) {
         if (age < p.born) continue;
         const px = round(p.x), py = round(p.y);
@@ -952,7 +886,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
 
   // 烟花和孔明灯属于远天，画在屋顶、牌坊、横绳之前，由近景自然遮挡。
   function drawSkyShow(onCard) {
-    onCard(-0.12, 100, c => {
+    onCard(-1, 100, c => {
       const BACK = [0, 0.0225, 0.046, 0.0706, 0.0959, 0.123, 0.152, 0.183, 0.217];
       for (const p of fireworks) {
         const t = (age - p.born) / p.life;
@@ -972,7 +906,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
         }
       }
     });
-    onCard(-0.10, 180, c => {
+    onCard(-1, 180, c => {
       for (const p of skyLanterns) {
         const px = round(p.x), py = round(p.y);
         poly(c, [px - 3, py - 5, px + 3, py - 5, px + 5, py - 2, px + 4, py + 4, px - 4, py + 4, px - 5, py - 2], '#d85420');
@@ -1014,7 +948,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     c.drawImage(wetBuf.canvas, 0, 0);
   }
 
-  // 点击涟漪与水花：画在 d=0.04 层（与 world.js WebGL point(r.x,r.y,0.04) 和 screenToCard(...,0.04) 完全同坐标系）
+  // 点击涟漪与水花，和石板一起合成
   const rippleBuf = sheet(960, 540);
   function drawWaterFeedback(c) {
     let anyAlive = false;
@@ -1090,27 +1024,25 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     if (focusHue < 0) return;
     if (focusHue === 0) {
       // 灯红：宫灯朱红灯面与檐下红灯笼提亮发光
-      onCard(LANTERN_ENTRY.d, 120, c => {
+      onCard(LANTERN_ENTRY.d, LANTERN_ENTRY.footY, c => {
         const [cx, cy] = heroCenterNow();
-        pixelGlow(c, cx, cy - 2, 30, 30, '#ff7a3c48', 4, 1.4, 1);
-        drawBracket(c, cx, cy - 4, 68, 84, '#ffb454', 2);
+        pixelGlow(c, cx, cy - 2, 26, 26, '#ff7a3c48', 4, 1.4, 1);
+        drawBracket(c, cx, cy - 4, 58, 72, '#ffb454', 2);
       });
-      onCard(art.layerInfo.houses2.d, art.layerInfo.houses2.base, c => {
-        for (const side of [-1, 1]) {
-          const p = laPt(side * 392, 2.1, 0.48);
-          drawBracket(c, p[0], p[1] - 10, 34, 44, '#ff9860', 2);
-        }
-      });
+      for (const host of ['l2', 'post0']) {
+        const l = hostLamps[host][hostLamps[host].length - 1], k = cardById[host];
+        onCard(k.d, k.foot, c => drawBracket(c, l.x, l.y, 26, 32, '#ff9860', 2));
+      }
     } else if (focusHue === 1) {
       // 穗黄：谷穗宫灯金黄谷穗流苏、丰收粮堆与绕灯金蜂
-      onCard(LANTERN_TASSEL_LAMP.d, art.layerInfo.front.base, c => {
+      onCard(LANTERN_TASSEL_LAMP.d, LANTERN_TASSEL_LAMP.footY, c => {
         const [cx, cy] = tasselCenterNow();
         for (const sx of [-1, 1]) {
-          pixelGlow(c, cx + sx * 20, cy + 12, 14, 22, '#ffd85a40', 4, 1.5, 1);
+          pixelGlow(c, cx + sx * 17, cy + 10, 12, 19, '#ffd85a40', 4, 1.5, 1);
         }
-        drawBracket(c, cx, cy + 8, 58, 76, '#ffe074', 2);
+        drawBracket(c, cx, cy + 6, 52, 68, '#ffe074', 2);
       });
-      onCard(LANTERN_ROPE_D, art.layerInfo.rope.base, c => {
+      onCard(LANTERN_ROPE_D, LA_POLE_Y, c => {
         // 实时框住正在字灯缝隙间盘绕的前 2 只金蜂（括号随蜂而动，绝不框空气）
         const bpts = beePositionsNow(true).filter(p => p[2] < 2);
         for (const [bx, by] of bpts) {
@@ -1120,30 +1052,29 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
       });
     } else if (focusHue === 2) {
       // 连格紫：蓝紫屋瓦、远城双塔与长街夜色压暗处（无贯穿连线，精准定位对应景物）
-      onCard(-0.14, 190, c => {
-        for (const tx of [236, 648]) {
-          pixelGlow(c, tx, 166, 24, 26, '#5c44a048', 4, 1.3, 1);
-          drawBracket(c, tx, 166, 38, 48, '#c8b0ff', 2);
+      onCard(-1, 190, c => {
+        for (const tx of [206, 818]) {
+          pixelGlow(c, tx, 174, 22, 24, '#5c44a048', 4, 1.3, 1);
+          drawBracket(c, tx, 172, 36, 48, '#c8b0ff', 2);
         }
       }, false);
-      onCard(art.layerInfo.houses3.d, art.layerInfo.houses3.base, c => {
-        for (const rp of [[228, 200], [760, 252]]) {
-          pixelGlow(c, rp[0], rp[1], 30, 13, '#48367840', 3, 1.3, 1);
-          drawBracket(c, rp[0], rp[1], 62, 26, '#c8b0ff', 2);
-        }
-      });
+      for (const host of ['l3', 'r3']) {
+        const k = cardById[host], rx = k.base.x + (k.base.w >> 1), ry = k.base.y + 34;
+        onCard(k.d, k.foot, c => {
+          pixelGlow(c, rx, ry, 34, 14, '#48367840', 3, 1.3, 1);
+          drawBracket(c, rx, ry, 72, 34, '#c8b0ff', 2);
+        });
+      }
     } else if (focusHue === 3) {
       // 灯青：走马灯团窠蓝绢灯身与水洼冷光
-      onCard(LANTERN_SPIN.d, art.layerInfo.front.base, c => {
+      onCard(LANTERN_SPIN.d, 424, c => {
         const sx = LANTERN_SPIN.x, sy = LANTERN_SPIN.y;
-        pixelGlow(c, sx, sy + 4, 30, 22, '#58c8ff50', 4, 1.4, 1);
-        drawBracket(c, sx, sy + 4, 46, 36, '#7ce0ff', 2);
+        pixelGlow(c, sx, sy + 3, 25, 18, '#58c8ff50', 4, 1.4, 1);
+        drawBracket(c, sx, sy + 3, 40, 30, '#7ce0ff', 2);
       });
-      onCard(-0.10, 310, c => {
-        for (const p of art.puddles) {
-          pixelGlow(c, p.cx, p.cy, p.rx * 1.1, p.ry * 1.5, '#4c98d85a', 3, 1.4, 1);
-          drawBracket(c, p.cx, p.cy, p.rx * 1.7, p.ry * 2.3, '#7ce0ff', 2);
-        }
+      for (const p of art.puddles) onCard(laD(p.cy), p.cy, c => {
+        pixelGlow(c, p.cx, p.cy, p.rx * 1.1, p.ry * 1.5, '#4c98d85a', 3, 1.4, 1);
+        drawBracket(c, p.cx, p.cy, p.rx * 1.7, p.ry * 2.3, '#7ce0ff', 2);
       }, false);
     }
   }
@@ -1151,10 +1082,10 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
   function drawHoverAndGuides(onCard, hoverKey, guides, study) {
     const drawRingOn = key => {
       if (key === 'bees') {
-        onCard(LANTERN_ROPE_D, art.layerInfo.rope.base, c => {
+        onCard(LANTERN_ROPE_D, LA_POLE_Y, c => {
           LANTERN_WORDS.forEach(([ch, wx], i) => {
             const cy = round(LANTERN_ROPE(wx)) + LANTERN_WORD_CORD - wordMetrics.topYOff;
-            drawBracket(c, wx, cy, 40, 48, '#ffe08a', 2);
+            drawBracket(c, wx, cy, 38, 46, '#ffe08a', 2);
           });
         });
         return;
@@ -1177,32 +1108,54 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     // 初次进入未互动时，主宫灯华盖右上角一枚柔和明灭像素金星轻引导
     if (guides && !mainLit && !activated.some(Boolean) && !study) {
       const gl = (sin(phase() * 3.4) + 1) * 0.5;
-      onCard(LANTERN_ENTRY.d, 120, c => {
-        const gx = LANTERN_ENTRY.hookX - 52, gy = LANTERN_ENTRY.hookY + 20;
+      onCard(LANTERN_ENTRY.d, LANTERN_ENTRY.footY, c => {
+        const gx = LANTERN_ENTRY.hookX - 36, gy = LANTERN_ENTRY.hookY + 20;
         diamond(c, gx, gy, gl > 0.5 ? 4 : 3, gl > 0.7 ? '#fff4c0' : '#e6b44a');
         dot(c, gx, gy, '#ffffff');
       });
     }
   }
 
-  /* ── 场景渲染主入口：所有图层统一包在 clipContours 内，锦边与画轴绝不污染 ── */
-  function render({ ctx, onCard, clipContours, hover = '', study = false, guides = true, audioEnergy = 0 }) {
+  const cardById = Object.fromEntries(art.cards.map(k => [k.id, k]));
+  const dynamic = { rope: (c, study) => drawWords(c, study), tassel: drawTasselLamp, stall: drawStallLamps, hero: drawHeroLamp };
+
+  // 卷面远近两端随转角错开的距离不同。街面每 4 行取自己的深度贴一条，和 world.js 画卷面的办法一致；
+  // 每条多带 2 行，俯仰拉伸时不露缝。
+  function blitGround(place, canvas) {
+    for (let y = LA_GROUND_TOP; y < LA_GROUND_BOT; y += 4) {
+      place(laD(y + 2), y, c => { c.imageSmoothingEnabled = false; c.drawImage(canvas, 0, y, 960, 6, 0, y, 960, 6); }, false);
+    }
+  }
+
+  function drawCard(c, k, study, hover) {
+    c.imageSmoothingEnabled = false;
+    const at = p => { if (p) c.drawImage(p.c, p.x, p.y); };
+    at(k.base);
+    if (k.lit) {
+      const own = hostLamps[k.id], near = own ? own.reduce((n, l) => n + l.lit, 0) / own.length : 0;
+      const a = study ? 1 : clamp((near - 0.12) * 1.02 + heroLit * 0.12);
+      if (a > 0.02) { const prev = c.globalAlpha; c.globalAlpha = prev * a; at(k.lit); c.globalAlpha = prev; }
+    }
+    at(k.lat);
+    drawHostLamps(c, k.id, study);
+    for (const b of art.banners) if (b.layer === k.id) blitBanner(c, b.x, b.y, b.w, b.h, b.kind, b.variant, sin(phase() * 2 + b.x) * 1.6);
+    dynamic[k.id]?.(c, study, hover);
+  }
+
+  function render({ onCard, clipContours, ctx, study = false }) {
     studyForce = study;
     const wgAvg = clamp(((wordGlow[0] + wordGlow[1] + wordGlow[2] + wordGlow[3]) * 0.25 - 0.14) / 0.86);
     const warmAll = study ? 1 : clamp(heroLit * 0.36 + wgAvg * 0.26 + finaleLevel * 0.55);
-    const winWarm = study ? 1 : clamp(0.04 + heroLit * 0.36 + finaleLevel * 0.68);
 
     ctx.save();
     if (typeof clipContours === 'function') clipContours(ctx);
-
-    // 1) 晚霞远天、弯月、双塔与远城剪影（d=-0.14 覆盖画幅天空，与外圈 sky 顶色无缝一致）
-    onCard(-0.14, 190, c => {
+    onCard(-1, 190, c => {
       c.imageSmoothingEnabled = false;
       c.drawImage(art.far.canvas, art.farOx, art.farOy);
       const farW = study ? 1 : clamp(heroLit * 0.35 + finaleLevel * 0.65);
       if (farW > 0.02) {
         c.save(); c.globalAlpha = farW;
-        for (const t of art.tiles.farLit) c.drawImage(t.c, t.x + art.farOx, t.y + art.farOy);
+        for (const t of art.farTiles) c.drawImage(t.c, t.x + art.farOx, t.y + art.farOy);
         c.restore();
       }
     }, false);
@@ -1210,111 +1163,37 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
 
     drawSkyShow(onCard);
 
+    const g = groundBuf;
+    g.drawImage(art.ground.canvas, 0, 0);
+    if (warmAll > 0.02) { g.globalAlpha = warmAll; g.drawImage(art.groundWarm.canvas, 0, 0); g.globalAlpha = 1; }
+    drawPuddles(g, study ? 1 : clamp(heroLit * 0.5 + finaleLevel * 0.6 + wgAvg * 0.25));
+    drawWaterFeedback(g);
     ctx.save();
     if (typeof clipContours === 'function') clipContours(ctx);
-
-    // 2) 湿青石板透视路与暖光水池 + 水洼镜面（完整 960×540 画布画在卡片原点，d=-0.10 固定不展开）
-    onCard(-0.10, 310, c => {
-      c.imageSmoothingEnabled = false;
-      c.drawImage(art.ground.canvas, 0, 0);
-      if (warmAll > 0.02) {
-        c.save(); c.globalAlpha = warmAll; c.drawImage(art.groundWarm.canvas, 0, 0); c.restore();
-      }
-      drawPuddles(c, study ? 1 : clamp(heroLit * 0.5 + finaleLevel * 0.6 + wgAvg * 0.25));
-    }, false);
-    onCard(0.04, 310, c => drawWaterFeedback(c), false);
-
-    // 3) 街尾牌楼与牌楼挂灯（同层 d=-0.07）
-    {
-      const P = art.layerInfo.paifang;
-      onCard(P.d, P.base, c => {
-        c.imageSmoothingEnabled = false;
-        c.drawImage(art.paifang.canvas, 0, 0);
-        if (activated[0] || study || finaleLevel > 0.2) {
-          c.save(); c.globalAlpha = study ? 1 : clamp(0.9 + finaleLevel * 0.1);
-          for (const t of art.tiles.paifangLit) c.drawImage(t.c, t.x, t.y);
-          c.restore();
-        }
-        drawLayerLamps(c, 'paifang', study);
-      });
-    }
-
-    // 4) 四进两侧木楼（k=0→3 远到近，d 递增；人群插在两进之间对应深度层）
-    const litAlphaK = study ? 1 : winWarm;
-    for (const key of ['houses0', 'houses1', 'houses2', 'houses3']) {
-      const L = art.layerInfo[key];
-      onCard(L.d, L.base, c => {
-        c.imageSmoothingEnabled = false;
-        c.drawImage(art[key].canvas, 0, 0);
-        if (litAlphaK > 0.02) {
-          c.save(); c.globalAlpha = litAlphaK;
-          for (const t of art.tiles[key + 'Lit']) c.drawImage(t.c, t.x, t.y);
-          c.restore();
-        }
-        for (const t of art.tiles[key + 'Lat']) c.drawImage(t.c, t.x, t.y);
-        // 檐灯先画；挑出街面的幌子（酒旗/茶旗）后画，使幌子完整清晰不被檐下灯球糊住字
-        drawLayerLamps(c, key, study);
-        for (const b of art.banners) {
-          if (b.layer === key) blitBanner(c, b.x, b.y, b.w, b.h, b.kind, b.variant, sin(phase() * 2 + b.x) * 1.6);
-        }
-      });
-      if (key === 'houses0') {
-        const PL = art.layerInfo.peopleFar;
-        onCard(PL.d, PL.base, c => { c.imageSmoothingEnabled = false; c.drawImage(art.peopleFar.canvas, 0, 0); });
-      } else if (key === 'houses1') {
-        const PL = art.layerInfo.peopleMid;
-        onCard(PL.d, PL.base, c => { c.imageSmoothingEnabled = false; c.drawImage(art.peopleMid.canvas, 0, 0); });
-      } else if (key === 'houses2') {
-        const PL = art.layerInfo.peopleNear;
-        onCard(PL.d, PL.base, c => { c.imageSmoothingEnabled = false; c.drawImage(art.peopleNear.canvas, 0, 0); });
-      }
-    }
-
+    blitGround(onCard, g.canvas);
     ctx.restore();
   }
 
-  // 近景立在卷面上，画在画轴之后，摊棚探出卷边时压住画轴。
+  // 立在卷面上的东西都在画轴之后画，由远到近。
   function renderFront({ ctx, onCard, hover = '', study = false, guides = true }) {
     ctx.save();
-
-    // 5) 头顶横绳、「五谷丰登」四字字灯与金蜂（同层 d=LANTERN_ROPE_D）
-    onCard(art.layerInfo.rope.d, art.layerInfo.rope.base, c => drawWordRopeLayer(c, study));
-
-    // 6) 前景粮摊、灯摊、谷穗宫灯与走马灯（front 层 d=0.05）
-    {
-      const F = art.layerInfo.front;
-      onCard(F.d, F.base, c => {
-        c.imageSmoothingEnabled = false;
-        c.drawImage(art.front.canvas, 0, 0);
-        drawFrontDynamic(c, study, hover);
-      });
-    }
-
-    // 7) 街口竹灯杆与主方框宫灯（hero 层 d=0.08，杆绳灯一体同层）
-    onCard(LANTERN_ENTRY.d, 120, c => {
-      c.imageSmoothingEnabled = false;
-      drawHeroLayer(c, study);
-    });
-
-    // 8) 火星与粒子、研习高亮与悬停引导（同上，不被 BORDER 凹口半途截断）
+    for (const k of art.cards) onCard(k.d, k.foot, c => drawCard(c, k, study, hover));
     drawHeros(ctx, onCard);
     drawScreenParticles(ctx, onCard, study);
     drawColorHighlights(onCard, study);
     drawHoverAndGuides(onCard, hover, guides, study);
-
     ctx.restore();
   }
 
+  const wetTop = min(...art.puddles.map(p => p.cy - p.ry));
+  const nearWater = art.cards.filter(k => k.foot > wetTop && art.puddles.some(p =>
+    k.base.x < p.cx + p.rx && k.base.x + k.base.w > p.cx - p.rx && k.base.y < p.cy + p.ry && k.foot > p.cy - p.ry));
   function mask(target, onCardCtx) {
-    // 与 render 的 ground 层参数严格一致：d=-0.10, base=310, animated=false
     target.globalCompositeOperation = 'source-over';
-    onCardCtx(target, -0.10, 310, c => c.drawImage(art.puddleMask.canvas, 0, 0), false);
-    // 站在水边的人和近景要扣掉，否则会跟着水面折射晃动。
+    blitGround((...a) => onCardCtx(target, ...a), art.puddleMask.canvas);
+    // 站在水边的人和灯杆要扣掉，否则会跟着水面折射晃动。
     target.globalCompositeOperation = 'destination-out';
-    for (const key of ['peopleMid', 'peopleNear', 'front']) {
-      const L = art.layerInfo[key];
-      onCardCtx(target, L.d, L.base, c => c.drawImage(art[key].canvas, 0, 0));
-    }
+    for (const k of nearWater) onCardCtx(target, k.d, k.foot, c => c.drawImage(k.base.c, k.base.x, k.base.y));
     target.globalCompositeOperation = 'source-over';
   }
 
@@ -1323,11 +1202,11 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     c.beginPath();
     for (let y = -12; y <= 552; y += 4) {
       const x = edge + (y - 270) * 0.48 + sin(y * 0.052 + opening * 8) * 14 + sin(y * 0.19) * 4;
-      const [sx, sy] = point(x, y, 0.04);
+      const [sx, sy] = point(x, y, 0);
       if (y === -12) c.moveTo(sx, sy); else c.lineTo(sx, sy);
     }
-    c.lineTo(...point(1030, 552, 0.04));
-    c.lineTo(...point(1030, -12, 0.04));
+    c.lineTo(...point(1030, 552, 0));
+    c.lineTo(...point(1030, -12, 0));
     c.closePath();
     c.clip();
   }
@@ -1338,11 +1217,11 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     const wc = wx => round(LANTERN_ROPE(wx)) + LANTERN_WORD_CORD - wordMetrics.topYOff;
     const flights = [
       [0, LANTERN_ENTRY.x, LANTERN_ENTRY.y, LANTERN_ENTRY.d, 0.14, 0.56, 95, 'palace'],
-      [0, 360, wc(360), LANTERN_ROPE_D, 0.22, 0.56, 80, 'word'],
+      [0, 390, wc(390), LANTERN_ROPE_D, 0.22, 0.56, 80, 'word'],
       [2, LANTERN_TASSEL_LAMP.x, LANTERN_TASSEL_LAMP.y, LANTERN_TASSEL_LAMP.d, 0.26, 0.56, 88, 'tassel'],
       [1, LANTERN_SPIN.x, LANTERN_SPIN.y, LANTERN_SPIN.d, 0.30, 0.52, 60, 'spin'],
-      [3, 400, 86, LANTERN_ROPE_D, 0.36, 0.50, 76, 'bee'],
-      [1, 520, wc(520), LANTERN_ROPE_D, 0.40, 0.48, 72, 'word']
+      [3, 420, 84, LANTERN_ROPE_D, 0.36, 0.50, 76, 'bee'],
+      [1, 510, wc(510), LANTERN_ROPE_D, 0.40, 0.48, 72, 'word']
     ];
     for (const [mi, tx, ty, td, delay, dur, height, kind] of flights) {
       const t = clamp((opening - delay) / dur);
@@ -1371,19 +1250,12 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
   }
 
   function unfold(d, o) {
-    const delay = 0.06 + (d + 0.2) * 0.24;
+    const delay = 0.04 + (d + 1) * 0.13;
     return smooth(clamp((o - delay) / 0.68));
   }
 
-  function pathDepthAt(u) {
-    const uA = LANTERN_STAGE_U[0], uB = LANTERN_STAGE_U[1];
-    if (u < uA) return lsLerp(LANTERN_ENTRY.d, -0.07, u / max(0.01, uA));
-    if (u < uB) return lsLerp(-0.07, LANTERN_TASSEL_LAMP.d, (u - uA) / max(0.01, uB - uA));
-    return lsLerp(LANTERN_TASSEL_LAMP.d, LANTERN_ROPE_D, (u - uB) / max(0.01, 1 - uB));
-  }
-
   return {
-    cfg, anchors: LANTERN_ANCHOR_LIST, scroll, art, sky: art.sky, skyDepth: -0.14, rings, light,
+    cfg, anchors: LANTERN_ANCHOR_LIST, scroll, art, sky: art.sky, skyDepth: -1, groundDepth: laD, rings, light,
     activated, get completed() { return completed; }, get progress() { return finaleLevel; },
     get age() { return age; },
     get state() {

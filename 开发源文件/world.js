@@ -163,6 +163,13 @@
     const wy = cy - Y - dy - slant * (wx - 480);
     return [wx, wy];
   }
+  const waterDepth = y => isPlate() && plate().groundDepth ? plate().groundDepth(y) : 0.04;
+  // 水面深度随纵向位置变化，先按默认深度取点，再用取到的 y 校正。
+  function screenToWater(cx, cy) {
+    let p = screenToCard(cx, cy, 0.04);
+    for (let i = 0; i < 3; i++) p = screenToCard(cx, cy, waterDepth(p[1]));
+    return p;
+  }
   function onCardCtx(target, d, baseline, drawFn, animated = true) {
     const [dx, dy] = shift(d);
     let u = animated ? smooth((opening - 0.145 * (d + 1)) / 0.71) : 1;
@@ -927,7 +934,7 @@
       const fireAmt = !spring && !creek && fire ? smooth((t - effects.fire) / 0.45) * smooth((opening - 0.3) / 0.5) : 0;
       const brocadeMix = 1 - smooth((g.lay - 0.12) / 0.78);
       const gpuRipples = (creek ? P.rings : spring ? garden.rings : lakeRipples).slice(-6).map(rp => {
-        const [rx, ry] = point(rp.x, rp.y, 0.04);
+        const [rx, ry] = point(rp.x, rp.y, waterDepth(rp.y));
         return [rx / W, ry / H, (creek ? P.age : spring ? garden.age : t) - rp.born, rp.scale];
       });
       hd2d.render(view, waterMask.canvas, {
@@ -1609,7 +1616,7 @@
           // The smallest touch target can extend beyond the water on narrow phones.
           const [wx, wy] = isSpring() && !isOnLakeScreen(cx,cy)
             ? hold.button.id === 'pond' && pins.find(p=>p.id==='pond').loc
-            : screenToCard(cx, cy, 0.04);
+            : screenToWater(cx, cy);
           spawnLakeRipple(wx, wy);
         } else {
           activate(hold.button.id);
@@ -1618,7 +1625,7 @@
         // 小屏上花冠、桥头的可见像素同样可点，键盘仍使用固定热点。
         const item = isPlate() && plate().hit(d=>screenToCard(cx, cy, d));
         if (item) activate(item);
-        else if (isOnLakeScreen(cx, cy)) spawnLakeRipple(...screenToCard(cx, cy, 0.04));
+        else if (isOnLakeScreen(cx, cy)) spawnLakeRipple(...screenToWater(cx, cy));
       }
     }
     center();
