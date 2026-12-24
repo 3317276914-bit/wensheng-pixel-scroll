@@ -638,7 +638,87 @@ function createAudioEngine() {
       playFluteNote(659.25, .9, .45, .038);
       playFluteNote(880.00, 1.3, .7, .044);
       playFluteNote(739.99, 1.95, .5, .04);
-      playFluteNote(587.33, 2.4, 1.5, .046);    } else if (kind === 'purr') {
+      playFluteNote(587.33, 2.4, 1.5, .046);
+    } else if (kind === 'snowShake' || kind === 'rainShower') {
+      // Soft snow-off-bough rustle or silky rain curtain swell.
+      const isSnow = kind === 'snowShake';
+      const dur = isSnow ? 0.95 : 1.55;
+      const src = ac.createBufferSource();
+      src.buffer = makeNoiseBuffer(ac, dur, true);
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = isSnow ? 1.5 : 0.95;
+      bp.frequency.setValueAtTime(isSnow ? 2100 : 1250, n);
+      bp.frequency.exponentialRampToValueAtTime(isSnow ? 780 : 2500, n + dur * 0.45);
+      bp.frequency.exponentialRampToValueAtTime(isSnow ? 620 : 1380, n + dur);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, n);
+      g.gain.linearRampToValueAtTime(isSnow ? 0.16 : 0.14, n + (isSnow ? 0.08 : 0.25));
+      g.gain.exponentialRampToValueAtTime(0.0001, n + dur);
+      const p = makePanner(ac, clamp(posNorm, -0.65, 0.65));
+      src.connect(bp).connect(g).connect(p);
+      p.connect(dryBus); p.connect(wetBus);
+      src.onended = () => { src.disconnect(); bp.disconnect(); g.disconnect(); p.disconnect(); };
+      src.start(n);
+    } else if (kind === 'magpie') {
+      // Crisp 3-syllable winter magpie chirp from the birdcage, off all star pitches.
+      const p = makePanner(ac, clamp(posNorm, -0.65, 0.65));
+      p.connect(dryBus); p.connect(wetBus);
+      [[0, 0.11, 1940, 2680, 1820], [0.15, 0.10, 2120, 2860, 1960], [0.29, 0.14, 1860, 2540, 1520]].forEach(([at, len, f0, f1, f2]) => {
+        const st = n + at;
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(f0, st);
+        o.frequency.exponentialRampToValueAtTime(f1, st + len * 0.42);
+        o.frequency.exponentialRampToValueAtTime(f2, st + len);
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.exponentialRampToValueAtTime(0.05, st + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + len);
+        o.connect(g).connect(p);
+        o.onended = () => { o.disconnect(); g.disconnect(); };
+        o.start(st); o.stop(st + len + 0.02);
+      });
+      setTimeout(() => p.disconnect(), 900);
+    } else if (kind === 'snowBell') {
+      // Delicate crystalline winter silver bell.
+      const p = makePanner(ac, clamp(posNorm, -0.65, 0.65));
+      p.connect(dryBus); p.connect(wetBus);
+      for (const [f, amp, len] of [[1480, 0.042, 1.3], [2217.46, 0.024, 0.9], [3135.96, 0.012, 0.6]]) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine';
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, n);
+        g.gain.linearRampToValueAtTime(amp, n + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, n + len);
+        o.connect(g).connect(p);
+        o.onended = () => { o.disconnect(); g.disconnect(); };
+        o.start(n); o.stop(n + len + 0.04);
+      }
+      setTimeout(() => p.disconnect(), 1600);
+    } else if (kind === 'eavesDrip') {
+      // Crisp stone-basin eaves water plunk (three staggered drops).
+      const p = makePanner(ac, clamp(posNorm, -0.65, 0.65));
+      p.connect(dryBus); p.connect(wetBus);
+      [[0, 760, 1380], [0.14, 880, 1520], [0.31, 690, 1260]].forEach(([at, f0, f1]) => {
+        const st = n + at;
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(f0, st);
+        o.frequency.exponentialRampToValueAtTime(f1, st + 0.055);
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.linearRampToValueAtTime(0.062, st + 0.007);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + 0.22);
+        o.connect(g).connect(p);
+        o.onended = () => { o.disconnect(); g.disconnect(); };
+        o.start(st); o.stop(st + 0.25);
+      });
+      setTimeout(() => p.disconnect(), 900);
+    } else if (kind === 'rainLoom') {
+      // Gentle courtyard rain-silk resolution phrase on upper pentatonic flute notes.
+      playFluteNote(587.33, 0.12, 0.65, 0.036);
+      playFluteNote(739.99, 0.68, 0.55, 0.038);
+      playFluteNote(880.00, 1.18, 1.25, 0.042);
+    } else if (kind === 'purr') {
       // Two soft breaths. A pulse train with low harmonics and a little
       // filtered air keeps the purr audible on small speakers.
       if (purring) return;

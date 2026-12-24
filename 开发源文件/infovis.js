@@ -100,10 +100,14 @@ function createInfoVis(opts) {
         ? createStreamStudy(drawerEl, overlayEl, asset, onStreamColor)
         : id === 4 && typeof createLanternStudy === 'function'
           ? createLanternStudy(drawerEl, overlayEl, asset, onStreamColor)
-          : null;
+          : id === 5 && typeof createSnowStudy === 'function'
+            ? createSnowStudy(drawerEl, overlayEl, asset, onStreamColor)
+            : id === 6 && typeof createRainStudy === 'function'
+              ? createRainStudy(drawerEl, overlayEl, asset, onStreamColor)
+              : null;
     currentTab = 'guan';
     studyMode = 'artifact';
-    activeMotif = id === 2 ? 'pair' : id === 3 ? 'white' : id === 4 ? 'frame' : 'stars';
+    activeMotif = id === 2 ? 'pair' : id === 3 ? 'bloom' : id === 4 ? 'frame' : id === 5 ? 'prince' : id === 6 ? 'rain' : 'stars';
     quizRevealed = false;
     drawerEl.scrollTop = 0;
     if (gardenDesk) {

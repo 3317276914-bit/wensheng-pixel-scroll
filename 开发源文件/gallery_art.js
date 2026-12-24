@@ -18,6 +18,16 @@ function weavePanels() {
     lanternPhoto.src=LANTERN_PHOTO;
     lanternPhoto.onload=()=>{panels.delete(4);silk.ready?.()};
   }
+  const snowPhoto=new Image();
+  if(typeof SNOW_PHOTO==='string'){
+    snowPhoto.src=SNOW_PHOTO;
+    snowPhoto.onload=()=>{panels.delete(5);silk.ready?.()};
+  }
+  const rainPhoto=new Image();
+  if(typeof RAIN_PHOTO==='string'){
+    rainPhoto.src=RAIN_PHOTO;
+    rainPhoto.onload=()=>{panels.delete(6);silk.ready?.()};
+  }
   const cream='#fff0bd', gold='#efb958', red='#c4422f', ink='#273045', jade='#24746d';
   const sides=[-1,1];
   function flower(g,x,y,c,r=2) {
@@ -66,9 +76,9 @@ function weavePanels() {
         path(g,[26,28,26+s*8,26,26+s*12,27],jade);
       }
       flower(g,26,8,red,2);
-    } else if((id===3||id===4)&&(id===3?luohuaPhoto:lanternPhoto).naturalWidth) {
-      const img=id===3?luohuaPhoto:lanternPhoto;
-      rect(g,0,0,w,h,id===3?'#582129':'#3a2346');
+    } else if(id>=3&&id<=6&&({3:luohuaPhoto,4:lanternPhoto,5:snowPhoto,6:rainPhoto})[id].naturalWidth) {
+      const img=({3:luohuaPhoto,4:lanternPhoto,5:snowPhoto,6:rainPhoto})[id];
+      rect(g,0,0,w,h,({3:'#582129',4:'#3a2346',5:'#1c1512',6:'#10202b'})[id]);
       g.imageSmoothingEnabled=true;
       g.imageSmoothingQuality='high';
       const ww=h*img.naturalWidth/img.naturalHeight;
