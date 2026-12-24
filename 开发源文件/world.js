@@ -798,7 +798,12 @@
     ctx.resetTransform();
     rect(ctx, 0, 0, W, H, creek ? P.cfg.bg : spring ? '#0e192f' : '#0b1126');
     if (creek) {
-      ctx.drawImage(P.sky.canvas, X - 720, Y - 160);
+      // 卷四的外圈天空和卷里的远天是同一张图，转角时一起倾斜，画框边上才不会露出接缝。
+      const [sdx, sdy] = P.skyDepth === undefined ? [0, 0] : shift(P.skyDepth);
+      if (P.skyDepth !== undefined) ctx.setTransform(stretch, slant, 0, 1, X + sdx, Y + sdy);
+      else ctx.setTransform(1, 0, 0, 1, X, Y);
+      ctx.drawImage(P.sky.canvas, -720, -160);
+      ctx.resetTransform();
     } else if (spring) {
       ctx.drawImage(garden.sky.canvas, X - 720, Y - 160);
       if (portrait) ctx.drawImage(portrait.canvas, 0, 0);
@@ -888,6 +893,13 @@
     }
     edges(g);
     if (zActive) ctx.restore();
+
+    if (creek && P.renderFront && opening > 0.002) {
+      ctx.save();
+      if (opening < 1) P.reveal(ctx, point, opening);
+      P.renderFront({ ctx, onCard, hover, study: isStudyActive(), guides: !exporting && sceneEnabled() });
+      ctx.restore();
+    }
 
     if (opening > 0.002) {
       if (!spring && !creek) onCard(0.46, 374, c => {
@@ -1041,8 +1053,8 @@
       view.setAttribute('aria-label', '灯火丰年，雨后长街两侧木楼挂满宫灯，街尾有牌坊和塔影，头顶横绳上挂着“五谷丰登”四盏字灯。' +
         (lantern.completed ? '五谷丰登，千灯满城。' : '轻点街口宫灯，引燃满街灯火。'));
       $('status').textContent = lantern.completed ? '五谷丰登，千灯满城'
-        : done ? (on[0] && done === 1 ? '檐灯连到牌坊，“登”字先亮  ·  1 / 3'
-          : on[0] && on[1] && done === 2 ? '谷穗垂金，“五谷”亮起  ·  2 / 3' : `已点亮 ${done} / 3 段灯火`)
+        : done ? (on[0] && done === 1 ? '檐灯连到牌坊，街尾先亮  ·  1 / 3'
+          : on[0] && on[1] && done === 2 ? '谷穗垂金，两岸檐灯相接  ·  2 / 3' : `已点亮 ${done} / 3 段灯火`)
         : st.heroCount ? '火星沿檐而行，宫灯一盏盏亮起' : '轻点街口宫灯，引燃满街灯火';
       $('again').hidden = done === 0 && !st.heroCount && !st.mainLit;
       return;

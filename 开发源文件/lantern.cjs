@@ -189,7 +189,7 @@ async function check(label,touch,quiet=false){
     console.log('PASS',label,'三段灯火、声音调度、动效和导出');
     if(!quiet){
       await page.waitForFunction(()=>window.__WENSHENG__.state.lantern.rippleCount===0);
-      await spot(373,383);await spot(580,334);
+      await spot(462,386);await spot(536,325);
       assert((await state()).rippleCount>=2,'两处水洼应当独立响应');
     }
     await press('#decode');await fold(0);
@@ -286,7 +286,7 @@ async function check(label,touch,quiet=false){
     assert.deepEqual((await state()).activated,[false,false,false]);
     assert.equal((await state()).mainLit,false);
     assert.deepEqual(await saved(),[4]);
-    await spot(760,192);
+    await spot(714,158);
     assert((await state()).heroCount>0,'街口宫灯的灯身应可点燃');
     await press('#again');await skip();
     await press('#lamp');assert((await state()).heroCount>0);
