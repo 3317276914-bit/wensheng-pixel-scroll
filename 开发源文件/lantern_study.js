@@ -61,7 +61,7 @@ function createLanternStudy(drawer,overlay,image,onColorChange){
       </div>
       <div class="v-split">
         <div class="v-card fact"><h3>锦上所见</h3><p>红色方框里挂着一盏宫灯，两旁各垂一串白花、黄结和铃形的穗子。圆形团窠里是一盏蓝色圆灯。紫色十字带把方框和团窠连成网格。</p></div>
-        <div class="v-card art"><h3>画中想象</h3><p>我们把方框宫灯挂上长街两侧的屋檐，把垂穗画成金黄的谷穗。点亮街口那盏，火星沿檐走过牌坊，最后点亮“五谷丰登”四盏字灯。</p></div>
+        <div class="v-card art"><h3>画中想象</h3><p>我们把方框宫灯挂上长街两侧的屋檐，把垂穗画成金黄的谷穗。点亮街口那盏，火星沿檐走过城楼，最后点亮城楼檐下“五谷丰登”四盏字灯。</p></div>
       </div>
       <p class="v-note">锦上八角格里的黄色小纹是否就是蜂纹，报道没有说明。画中绕灯的金蜂，是依据报道文字所作的想象。</p>
       <p class="g-collected">卷四《灯火丰年》已入锦谱</p>

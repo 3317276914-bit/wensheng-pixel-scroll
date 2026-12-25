@@ -128,7 +128,12 @@ async function check(label,touch,quiet=false){
     await snap('开卷');
     await ready();
     assert.equal(await page.locator('#targets .target').count(),5);
+    assert.equal(await page.locator('#targets .target:not([hidden])').count(),1,'主交互完成前仅显示花枝主交互点');
     assert.equal(await page.locator('#star0,#branch').count(),0);
+    // 未点击花枝前，提前点击桥面不应触发水纹或轨迹
+    await spot(452,270);
+    assert.deepEqual((await state()).activated,[false,false,false]);
+    assert.equal((await state()).heroCount,0);
     assert.deepEqual(await saved(),[]);
     await snap('春溪');
     if(gl){
@@ -166,9 +171,16 @@ async function check(label,touch,quiet=false){
     }
     await stage(3);
     assert((await state()).completed);
+    assert.equal(await page.locator('#targets .target:not([hidden])').count(),5,'主交互完成后解锁全部 5 个交互点');
     assert.deepEqual(await saved(),[3]);
     assert.deepEqual(await page.evaluate(()=>window.notes),[293.66,493.88,369.99,429]);
     assert.equal(await page.locator('#beads .lit').count(),3);
+    await page.waitForFunction(()=>window.__WENSHENG__.state.stream.heroCount===0);
+    // 主交互完成后自由连点花枝与其余热点，应沿多条不同轨道飘流落花
+    await press('#bough');await press('#bough');await press('#bridge');await press('#basket');
+    const freeState=await state();
+    assert(freeState.heroCount>=3,'自由点击应按用户点击次数生出多朵落花');
+    assert(freeState.tracksUsed.length>=2,'自由落花应沿多条不同轨迹飘动');
     await page.waitForFunction(()=>window.__WENSHENG__.state.stream.heroCount===0);
     if(gl)await page.mouse.move(2,4);
     await snap('水纹织成');
@@ -267,13 +279,15 @@ async function check(label,touch,quiet=false){
     assert((await state()).completed);
     await press('#again');await skip();
     assert.deepEqual((await state()).activated,[false,false,false]);
+    assert.equal(await page.locator('#targets .target:not([hidden])').count(),1,'重映后应重新锁定次级交互点');
     assert.deepEqual(await saved(),[3]);
     await spot(718,76);
     assert((await state()).heroCount>0,'冠部应可点落花');
-    await press('#again');await skip();
-    await press('#basket');assert((await state()).heroCount>0);
-    await press('#foam');await press('#bridge');await press('#pool');
+    await stage(3);
     assert((await state()).completed);
+    assert.equal(await page.locator('#targets .target:not([hidden])').count(),5);
+    await press('#basket');await press('#foam');await press('#bridge');await press('#pool');
+    assert((await state()).heroCount>0);
     await page.reload();await skip();
     assert.deepEqual(await saved(),[3]);
     assert.equal(await page.evaluate(()=>window.__WENSHENG__.state.collectedCount),1);

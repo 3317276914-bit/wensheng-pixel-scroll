@@ -1,16 +1,17 @@
 'use strict';
 /* ============================================================================
- * 卷四《灯火丰年》街景烘焙资产
+ * 卷四《灯火丰年》古城长街与城楼烘焙资产
  * 原则：
  *  1. 100% 纯 Canvas 像素原语（整数坐标 rect/dot/line/poly/lsScan + Bayer 离散色阶），不内嵌任何位图。
- *  2. 街面就是摊开的画卷。横向与进深由两根画轴的交点推出，见 laS / laX / laP；
- *     楼、坊、杆、摊、人一律先定落脚点，再从那里往上画，不另设灭点。
- *  3. 立着的东西各成一片（laCard），转动画卷时取落脚处的深度，脚不离地。
+ *  2. 视角下压至街面平视仰望：地面铺展在画卷下段（LANTERN_BACK=276 → LANTERN_FRONT=449），
+ *     两侧五进连续街屋沿单一灭点 (480, 236) 近大远小、屋檐错落，视线收束进中央城墙门洞。
+ *  3. 中央以青砖城墙、拱形门洞与重檐歇山两层城楼为主视觉焦点，「五谷丰登」四盏字灯直接挂在城楼下檐。
+ *  4. 所有立件各成一片（laCard），按落脚点深度取视差（laD），与卷面街石同步转动不打滑。
  * ==========================================================================*/
 
 const LANTERN_VERSE = '千灯悬穗影，岁稔满锦城。';
 const LANTERN_WINDOW = { x: 54, y: 35.85, w: 492, h: 336.3, sourceW: 1422, sourceH: 972 };
-const LANTERN_BACK = 200, LANTERN_FRONT = 449;
+const LANTERN_BACK = 276, LANTERN_FRONT = 449;
 
 const LANTERN_MOTIFS = [
   {id:'frame',tag:'方框宫灯',name:'方框里的宫灯',x:668,y:506,zoom:2.35,thumb:200,
@@ -33,67 +34,80 @@ const LANTERN_MOTIFS = [
 const LANTERN_HUES = [
   {name:'灯红',hex:'#a62c2b',at:[600,580],note:'方框里的深红地，到长街上成了宫灯的灯面和檐下的朱漆。'},
   {name:'穗黄',hex:'#e6a83c',at:[214,248],note:'取样点落在黄色小纹上。画卷把这种暖黄给了谷穗流苏和绕灯的金蜂。'},
-  {name:'连格紫',hex:'#3a2346',at:[420,512],note:'十字带的暗紫退进长街的夜色，屋瓦、远塔和人影都用它压暗。'},
+  {name:'连格紫',hex:'#3a2346',at:[420,512],note:'十字带的暗紫退进长街的夜色，屋瓦、城楼瓦面与远山都用它压暗。'},
   {name:'灯青',hex:'#4d6a96',at:[478,325],note:'团窠圆灯的蓝色灯身，到了画里是走马灯的灯罩和水洼里的冷光。'}
 ];
 
-/* ── 卷面投影：地面就是摊开的画卷，所有东西都按落脚点站在卷面上 ── */
-// world.js 把卷面画成半宽 306 收到 414 的梯形，两条边线的交点就是整幅画的灭点。
-// X 是以卷前沿为准的横向距离，y 是落脚点在画面上的纵坐标，Z 是离地高度。
-const LA_VY = LANTERN_BACK - 306 * (LANTERN_FRONT - LANTERN_BACK) / 108;
-const laS = y => (y - LA_VY) / (LANTERN_FRONT - LA_VY);
+/* ── 地面与街景统一投影：卷面为石板街道，视线平视收向中央城楼门洞 (480, 236) ── */
+const LA_VP_Y = 236;
+const LA_VY = LA_VP_Y;
+const laS = y => clamp((y - LA_VP_Y) / (LANTERN_FRONT - LA_VP_Y), 0.16, 1.15);
 const laX = (X, y) => 480 + X * laS(y);
 const laP = (X, y, Z = 0) => [laX(X, y), y - Z * laS(y)];
-// 卷轴转动时，卷面远端和近端各向一边错开；立着的东西取落脚处的深度，才不会在卷面上打滑。
-const laD = y => 2 * (y - LANTERN_BACK) / (LANTERN_FRONT - LANTERN_BACK) - 1;
-const LA_PERSON = 36;
+// 卷面真实视差深度（与 world.js 画卷梯形完全同式），保证立件脚下零打滑
+const laD = y => clamp(2 * (y - LANTERN_BACK) / (LANTERN_FRONT - LANTERN_BACK) - 1, -1, 1);
+const laScrollHalfW = y => 306 + 108 * clamp((y - LANTERN_BACK) / (LANTERN_FRONT - LANTERN_BACK));
+const LA_PERSON = 42;
 const laRectQ = (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1];
 
 const LANTERN_BORDER = (() => {
-  const w = y => 306 + 108 * (y - LANTERN_BACK) / (LANTERN_FRONT - LANTERN_BACK) - 5, t = LANTERN_BACK + 6, b = 433;
+  const w = y => laScrollHalfW(y) - 4, t = LANTERN_BACK + 4, b = 436;
   return [[-60, -80], [1020, -80], [1020, t], [480 + w(t), t], [480 + w(b), b], [480 - w(b), b], [480 - w(t), t], [-60, t]];
 })();
 
-// lamps / upper 是挂灯的柱号；被前一座屋挡住的柱子不挂。
-const LA_HOUSES = [
-  { id: 'l1', kind: 'tower', x0: -294, x1: -170, y: 264, bays: 3, door: [1], lamps: [3], upper: [0, 1, 2, 3] },
-  { id: 'r1', kind: 'hall', x0: 166, x1: 290, y: 262, bays: 3, door: [1], lamps: [0, 1] },
-  { id: 'l2', kind: 'hall', x0: -354, x1: -190, y: 322, bays: 3, door: [2], lamps: [2, 3], banner: { kind: 'wine', variant: 0, w: 22, h: 38, Z: 50 } },
-  { id: 'r2', kind: 'tower', x0: 198, x1: 350, y: 324, bays: 3, door: [0], lamps: [0, 1], upper: [0, 1, 2, 3], banner: { kind: 'tea', variant: 2, w: 20, h: 38, Z: 116 } },
-  { id: 'l3', kind: 'hall', x0: -394, x1: -238, y: 380, bays: 3, door: [1, 2], lamps: [0, 1, 3], sign: true, harvest: true },
-  { id: 'r3', kind: 'hall', x0: 258, x1: 394, y: 374, bays: 3, door: [1], lamps: [0, 3] }
+// 中央城墙与城楼位置（门洞落地在 y = 288）
+const LA_GATE_Y = 288;
+const LA_GATE_D = laD(LA_GATE_Y);
+
+// 两侧连续五进古街建筑（紧接城墙一直铺到前景摊铺之前 y=408，近大远小、一二层错落、屋檐连绵）
+// 前景粮摊(y=418..430)、灯摊(y=414..428)、走马灯与街口主宫灯(y=432)立于前排铺面之前，绝不被建筑遮挡
+const LA_STREET_ROWS = [
+  // 左街 5 进（由远及近：一二层与檐高有机错落，首进紧贴城墙，末进为前景「米」铺靠背）
+  { id: 'l0', side: -1, y0: 286, y1: 304, curb: -214, outer: -420, floors: 1, h1: 118, roofH: 50, bays: 2, door: [0], lamps: [1] },
+  { id: 'l1', side: -1, y0: 302, y1: 324, curb: -220, outer: -425, floors: 2, h1: 96, h2: 88, roofH: 54, bays: 2, door: [1], lamps: [0, 2], upper: [1] },
+  { id: 'l2', side: -1, y0: 322, y1: 348, curb: -226, outer: -430, floors: 1, h1: 122, roofH: 52, bays: 2, door: [0], lamps: [1, 2], banner: { kind: 'rice', variant: 1, w: 18, h: 32, Z: 88 } },
+  { id: 'l3', side: -1, y0: 346, y1: 376, curb: -232, outer: -435, floors: 2, h1: 100, h2: 96, roofH: 58, bays: 3, door: [1], lamps: [1, 2], upper: [0, 2], banner: { kind: 'wine', variant: 0, w: 22, h: 38, Z: 146 } },
+  { id: 'l4', side: -1, y0: 374, y1: 408, curb: -240, outer: -430, floors: 2, h1: 98, h2: 82, roofH: 52, bays: 2, door: [0], lamps: [0, 1], upper: [0, 1], sign: '米', harvest: true },
+  // 右街 5 进（由远及近：与左街高低错落呼应，末进为灯摊与街口宫灯的「灯」铺背景）
+  { id: 'r0', side: 1, y0: 286, y1: 304, curb: 214, outer: 420, floors: 2, h1: 94, h2: 84, roofH: 50, bays: 2, door: [1], lamps: [1], upper: [1] },
+  { id: 'r1', side: 1, y0: 302, y1: 324, curb: 220, outer: 425, floors: 1, h1: 118, roofH: 50, bays: 2, door: [0], lamps: [0, 1] },
+  { id: 'r2', side: 1, y0: 322, y1: 348, curb: 226, outer: 430, floors: 2, h1: 98, h2: 92, roofH: 56, bays: 2, door: [1], lamps: [0, 2], upper: [0, 1], banner: { kind: 'tea', variant: 2, w: 20, h: 36, Z: 144 } },
+  { id: 'r3', side: 1, y0: 346, y1: 376, curb: 232, outer: 435, floors: 1, h1: 120, roofH: 52, bays: 3, door: [1], lamps: [0, 2] },
+  { id: 'r4', side: 1, y0: 374, y1: 408, curb: 240, outer: 430, floors: 2, h1: 98, h2: 86, roofH: 54, bays: 2, door: [1], lamps: [0, 2], upper: [0, 1], sign: '灯' }
 ];
-// 街灯从街口排到牌坊，左右各站一列。右列少一根，给街口宫灯让位。
-const LA_POSTS = [[116, 356], [116, 318], [116, 284], [-116, 284], [-116, 318], [-116, 358], [-116, 402]];
-const LA_GATE_Y = 240;
+
+// 沿街灯柱：顺着两条透视马路边线收向城门洞
+const LA_POSTS = [
+  [172, 378], [172, 342], [172, 312],
+  [-172, 312], [-172, 342], [-172, 378], [-172, 416]
+];
 
 /* ── 主焦点灯位常量 ── */
-const LANTERN_ENTRY = { x: 622, y: 321, s: 1.5, d: laD(428), hookX: 622, hookY: 268, poleX: 666, footY: 428 };
-const LANTERN_TASSEL_LAMP = { x: 288, y: 350, s: 0.92, d: laD(408), hookX: 288, hookY: 316, poleX: 270, footY: 408 };
-const LANTERN_SPIN = { x: 738, y: 400 - lsMetricsSpin(1).footYOff, s: 1, d: laD(424), footY: 400 };
+const LANTERN_ENTRY = { x: 642, y: 344, s: 1.46, d: laD(432), hookX: 642, hookY: 292, poleX: 682, footY: 432 };
+const LANTERN_TASSEL_LAMP = { x: 288, y: 356, s: 0.94, d: laD(416), hookX: 288, hookY: 322, poleX: 266, footY: 416 };
+const LANTERN_SPIN = { x: 742, y: 404 - lsMetricsSpin(0.96).footYOff, s: 0.96, d: laD(426), footY: 404 };
 
-// 「五谷丰登」横绳系在牌坊前的两根灯杆上
-const LA_POLE_X = 146, LA_POLE_Y = 272;
-const LANTERN_ROPE_D = laD(LA_POLE_Y);
-const LANTERN_ROPE_X0 = round(laX(-LA_POLE_X, LA_POLE_Y)), LANTERN_ROPE_X1 = round(laX(LA_POLE_X, LA_POLE_Y));
-const LANTERN_ROPE = x => 42 + 9 * sin(PI * clamp((x - LANTERN_ROPE_X0) / (LANTERN_ROPE_X1 - LANTERN_ROPE_X0)));
-const LANTERN_WORD_S = 1.56;
-const LANTERN_WORD_CORD = 14;
-const LANTERN_WORD_X = [390, 450, 510, 570];
+// 「五谷丰登」四盏字灯直接挂在中央城楼下重檐之下（无违和高杆横绳，与城楼建筑融为一体）
+const LANTERN_ROPE_D = LA_GATE_D;
+const LANTERN_ROPE_X0 = 342, LANTERN_ROPE_X1 = 618;
+const LANTERN_ROPE = x => 160 + 2 * sin(PI * clamp((x - LANTERN_ROPE_X0) / (LANTERN_ROPE_X1 - LANTERN_ROPE_X0)));
+const LANTERN_WORD_S = 1.38;
+const LANTERN_WORD_CORD = 9;
+const LANTERN_WORD_X = [374, 444, 516, 586];
 
-/* ── 火星行走路径 [x, y, 落脚深度]：右侧檐灯 → 牌坊 → 左侧檐灯 → 谷穗灯 → 灯杆 → 横绳 ── */
+/* ── 火星行走路径 [x, y, 落脚深度]：街口宫灯 → 右街连檐 → 城楼 → 左街连檐 → 谷穗灯 → 城楼下檐「五谷丰登」 ── */
 const LANTERN_PATH = (() => {
-  const ry = x => round(LANTERN_ROPE(x)) + 8, dR = LANTERN_ROPE_D;
+  const ry = x => round(LANTERN_ROPE(x)) + 14, dG = LA_GATE_D;
   return [
     [LANTERN_ENTRY.x, LANTERN_ENTRY.y, LANTERN_ENTRY.d],
-    [690, 330, laD(376)], [722, 338, laD(376)], [700, 296, laD(326)], [650, 282, laD(326)],
-    [632, 232, laD(262)], [588, 206, laD(LA_GATE_Y)],
-    [536, 184, laD(LA_GATE_Y)], [480, 172, laD(LA_GATE_Y)], [424, 184, laD(LA_GATE_Y)],
-    [372, 206, laD(262)], [332, 232, laD(266)],
-    [314, 284, laD(322)], [262, 304, laD(330)], [246, 334, laD(380)],
-    [LANTERN_TASSEL_LAMP.x + 2, LANTERN_TASSEL_LAMP.y - 8, LANTERN_TASSEL_LAMP.d],
-    [340, 270, laD(300)], [364, 170, dR], [366, 90, dR], [372, ry(372), dR],
-    [395, ry(390), dR], [455, ry(450), dR], [515, ry(510), dR], [575, ry(570), dR], [592, 50, dR]
+    [688, 348, laD(416)], [656, 306, laD(378)], [618, 272, laD(346)],
+    [588, 246, laD(318)], [554, 224, dG],
+    [522, 166, dG], [480, 146, dG], [438, 166, dG],
+    [406, 224, dG], [372, 246, laD(318)], [342, 272, laD(346)],
+    [304, 306, laD(378)], [278, 340, laD(406)],
+    [LANTERN_TASSEL_LAMP.x + 2, LANTERN_TASSEL_LAMP.y - 6, LANTERN_TASSEL_LAMP.d],
+    [318, 278, laD(340)], [344, 212, dG], [358, ry(358), dG],
+    [378, ry(374), dG], [448, ry(444), dG], [520, ry(516), dG], [590, ry(586), dG], [608, ry(608), dG]
   ];
 })();
 const LANTERN_PATH_N = LANTERN_PATH.length - 1;
@@ -134,10 +148,10 @@ function lanternNearestU(x, y, uMin = 0, uMax = 1) {
   }
   return bu;
 }
-const LANTERN_WORD_U = LANTERN_WORD_X.map(x => lanternNearestU(x + 5, round(LANTERN_ROPE(x)) + 8, 0.7));
+const LANTERN_WORD_U = LANTERN_WORD_X.map(x => lanternNearestU(x + 4, round(LANTERN_ROPE(x)) + 14, 0.72));
 const LANTERN_STAGE_U = [
-  lanternNearestU(480, 172),
-  lanternNearestU(LANTERN_TASSEL_LAMP.x + 2, LANTERN_TASSEL_LAMP.y - 8),
+  lanternNearestU(480, 146, 0.20, 0.55),
+  lanternNearestU(LANTERN_TASSEL_LAMP.x + 2, LANTERN_TASSEL_LAMP.y - 6, 0.45, 0.78),
   LANTERN_WORD_U[3]
 ];
 const LANTERN_WORDS = ['五', '谷', '丰', '登'].map((ch, i) => [ch, LANTERN_WORD_X[i], 2, LANTERN_WORD_U[i]]);
@@ -216,7 +230,6 @@ const LANTERN_GLYPHS = {
     '................'
   ]
 };
-// 匾额「丰年」11×13 手工像素字（横平竖直、描金立体）
 const LANTERN_PLAQUE_GLYPHS = {
   '丰': [
     '.....#.....',
@@ -234,36 +247,36 @@ const LANTERN_PLAQUE_GLYPHS = {
     '.....#.....'
   ],
   '年': [
-    '....#......',
     '...#.......',
+    '..#........',
+    '.#########.',
+    '#....#.....',
+    '.....#.....',
     '..#######..',
-    '...#..#....',
-    '...#..#....',
-    '..#######..',
-    '......#....',
-    '......#....',
+    '..#..#.....',
+    '..#..#.....',
     '###########',
-    '......#....',
-    '......#....',
-    '......#....',
-    '......#....'
+    '.....#.....',
+    '.....#.....',
+    '.....#.....',
+    '.....#.....'
   ]
 };
 
 /* ── 研习场景标签（m 严格 0,1,2,3 对应 LANTERN_MOTIFS 索引） ── */
 const LANTERN_LABELS = [
-  { m: 0, x: LANTERN_ENTRY.x, y: LANTERN_ENTRY.y, d: LANTERN_ENTRY.d, dx: -78, dy: 26, title: '街口宫灯', sub: '方框宫灯' },
-  { m: 1, x: LANTERN_SPIN.x, y: LANTERN_SPIN.y, d: LANTERN_SPIN.d, dx: 62, dy: -34, title: '走马圆灯', sub: '团窠圆灯' },
-  { m: 2, x: LANTERN_TASSEL_LAMP.x, y: LANTERN_TASSEL_LAMP.y + 4, d: LANTERN_TASSEL_LAMP.d, dx: -70, dy: -40, title: '檐下谷穗', sub: '灯旁垂穗' },
-  { m: 3, x: 420, y: 88, d: LANTERN_ROPE_D, dx: -84, dy: -26, title: '绕灯金蜂', sub: '黄色小纹（待核）' }
+  { m: 0, x: LANTERN_ENTRY.x, y: LANTERN_ENTRY.y, d: LANTERN_ENTRY.d, dx: -82, dy: 24, title: '街口宫灯', sub: '方框宫灯' },
+  { m: 1, x: LANTERN_SPIN.x, y: LANTERN_SPIN.y, d: LANTERN_SPIN.d, dx: 56, dy: -36, title: '走马圆灯', sub: '团窠圆灯' },
+  { m: 2, x: LANTERN_TASSEL_LAMP.x, y: LANTERN_TASSEL_LAMP.y + 4, d: LANTERN_TASSEL_LAMP.d, dx: -72, dy: -38, title: '檐下谷穗', sub: '灯旁垂穗' },
+  { m: 3, x: 480, y: 186, d: LA_GATE_D, dx: -92, dy: -46, title: '绕灯金蜂', sub: '黄色小纹（待核）' }
 ];
 
-/* ── 晚霞色阶 LUT（sky 与 far 共用同一 cardY 色阶 → 接缝完全不可见） ── */
+/* ── 暮色华灯天幕（地平线随视角下压落在 y ≈ 240，上方夜空更舒展大气） ── */
 const LA_SKY_STOPS = [
-  [-160, '#0a1026'], [-60, '#101a3a'], [-10, '#1b254c'], [30, '#2b2c56'],
-  [66, '#4d365f'], [98, '#7c3f65'], [126, '#a84866'], [148, '#d05c64'],
-  [166, '#c65664'], [186, '#84405d'], [212, '#452e4e'], [250, '#231d38'],
-  [312, '#14162c'], [400, '#0c1228'], [700, '#0c1228']
+  [-160, '#090e24'], [-50, '#0e1736'], [10, '#162146'], [58, '#252a54'],
+  [104, '#44325c'], [148, '#743d63'], [184, '#a64a64'], [214, '#d46364'],
+  [236, '#e27d66'], [260, '#8d435c'], [290, '#442c4c'], [330, '#221c36'],
+  [410, '#0e1228'], [700, '#0b1128']
 ];
 const LA_SKY_PAL = LA_SKY_STOPS.map(s => lpHex(s[1]));
 function laSkyBaseRGB(yCard) {
@@ -275,7 +288,6 @@ function laSkyBaseRGB(yCard) {
   const a = LA_SKY_PAL[i], b = LA_SKY_PAL[i + 1];
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
-// 直接写相邻离散色阶（4 档色阶 + Bayer 选档），干净像素块感
 function laSkyChannel(v, thr) {
   const levels = [6, 10, 14, 18, 24, 30, 38, 48, 60, 74, 90, 108, 126, 146, 168, 190, 212, 232, 250];
   let i = 0;
@@ -291,19 +303,18 @@ function laPaintSkyPixels(c, w, h, originCardX, originCardY, withStars) {
     for (let px = 0; px < w; px++) {
       const xc = px + originCardX;
       const b4 = BAYER4[((py & 3) << 2) | (px & 3)];
-      const thr = b4 * 4 + (((px >> 2) + (py >> 2)) & 3); // 0..63 微抖动相位
+      const thr = b4 * 4 + (((px >> 2) + (py >> 2)) & 3);
       const idx = (py * w + px) * 4;
       d[idx] = laSkyChannel(rgb[0], thr);
       d[idx + 1] = laSkyChannel(rgb[1], thr);
       d[idx + 2] = laSkyChannel(rgb[2], thr);
       d[idx + 3] = 255;
-      if (withStars && yc < 74) {
-        // 稀疏星点（card 坐标散列，跨 sky/far 一致）
+      if (withStars && yc < 110) {
         const gx = floor(xc), gy = yc;
         const hsh = ((gx * 73856093) ^ (gy * 19349663)) >>> 0;
-        const fade = clamp((74 - yc) / 74);
-        if (hsh % 173 === 0 && ((hsh >> 8) % 100) / 100 < fade * 0.95) {
-          d[idx] = 214; d[idx + 1] = 222; d[idx + 2] = 255;
+        const fade = clamp((110 - yc) / 110);
+        if (hsh % 167 === 0 && ((hsh >> 8) % 100) / 100 < fade * 0.95) {
+          d[idx] = 216; d[idx + 1] = 226; d[idx + 2] = 255;
         }
       }
     }
@@ -311,7 +322,6 @@ function laPaintSkyPixels(c, w, h, originCardX, originCardY, withStars) {
   c.putImageData(img, 0, 0);
 }
 
-/* ── 晚霞像素云、弯月、远城屋顶与双塔剪影 ── */
 function laDrawCloudPixelScan(c, cx, cy, rx, ry, colFn) {
   const xa = Math.ceil(cx - rx), xb = Math.floor(cx + rx);
   const ya = Math.ceil(cy - ry), yb = Math.floor(cy + ry);
@@ -329,12 +339,11 @@ function laDrawCloudPixelScan(c, cx, cy, rx, ry, colFn) {
 
 function laDrawDuskCloud(c, cx, cy, w, h, seed, tier = 0) {
   const rng = createRng(seed);
-  // 每团云由 5~8 片扁长椭圆层叠组成，左右两端逐渐变小变稀（羽化成雾丝，无平顶横杆）
   const puffs = [];
   const n = 5 + (seed % 3);
   for (let i = 0; i < n; i++) {
-    const f = (i + 0.5) / n; // 0..1 沿云长度
-    const env = sin(PI * clamp(f, 0.05, 0.95)); // 中部饱满、两端收窄
+    const f = (i + 0.5) / n;
+    const env = sin(PI * clamp(f, 0.05, 0.95));
     const px = round(cx + (f - 0.5) * w * 0.86 + rng.R(-4, 4));
     const py = round(cy + sin(f * PI) * h * 0.12 + rng.R(-1.2, 1.2));
     const prx = max(5, round(w * 0.14 * (0.45 + 0.65 * env)));
@@ -342,20 +351,17 @@ function laDrawDuskCloud(c, cx, cy, w, h, seed, tier = 0) {
     puffs.push({ x: px, y: py, rx: prx, ry: pry, edge: env });
   }
   const hexOf = rgb => 'rgb(' + round(clamp(rgb[0], 0, 255)) + ',' + round(clamp(rgb[1], 0, 255)) + ',' + round(clamp(rgb[2], 0, 255)) + ')';
-  // 低云与高空云分别取与环境接近的玫瑰紫调，不做过暗的紫黑团
   for (let layer = 0; layer < 3; layer++) {
     for (const pf of puffs) {
       const rx = pf.rx * (layer === 0 ? 1.05 : layer === 1 ? 0.88 : 0.66);
       const ry = pf.ry * (layer === 0 ? 1.0 : layer === 1 ? 0.72 : 0.45);
       const oy = layer === 0 ? 0 : layer === 1 ? -0.6 : 0.5;
-      laDrawCloudPixelScan(c, pf.x, pf.y + oy, rx, ry, (xx, yy, d, ny) => {
+      laDrawCloudPixelScan(c, pf.x, pf.y + oy, rx, ry, (xx, yy, d) => {
         const skyC = laSkyBaseRGB(yy);
-        // 边缘按 Bayer 概率羽化融进天空（外圈渐隐，云心无硬轮廓）
         const edgeAlpha = layer === 0 ? clamp((1.02 - d) * 2.2) * (0.4 + 0.6 * pf.edge) : 1;
         if (layer === 0 && lsBayer(xx + seed, yy) > edgeAlpha) return null;
-        // 云顶略深紫、云底映暖橘珊瑚
         const warmMix = layer === 2 ? (tier ? 0.52 : 0.26) : layer === 1 ? (tier ? 0.3 : 0.14) : (tier ? 0.12 : 0.06);
-        const warmC = tier ? [255, 158, 104] : [214, 112, 108];
+        const warmC = tier ? [255, 162, 108] : [214, 114, 110];
         const shade = layer === 0 ? 0.92 : layer === 1 ? 0.96 : 1.0;
         return hexOf([
           (skyC[0] * (1 - warmMix) + warmC[0] * warmMix) * shade,
@@ -365,43 +371,37 @@ function laDrawDuskCloud(c, cx, cy, w, h, seed, tier = 0) {
       });
     }
   }
-  // 云底落金细碎亮丝（只画在中段饱满处，1px 断点）
   for (const pf of puffs) {
     if (pf.edge < 0.55) continue;
     for (let dx = -round(pf.rx * 0.5); dx <= round(pf.rx * 0.5); dx += 3) {
       if (((dx + seed) & 3) === 0) continue;
-      const xx = pf.x + dx;
-      const ny = dx / pf.rx;
+      const xx = pf.x + dx, ny = dx / pf.rx;
       const yy = round(pf.y + sqrt(max(0, 1 - ny * ny)) * pf.ry * 0.72);
-      const skyC = laSkyBaseRGB(yy);
-      const cMix = tier ? [255, 186, 116] : [232, 124, 104];
+      const skyC = laSkyBaseRGB(yy), cMix = tier ? [255, 186, 116] : [232, 124, 104];
       dot(c, xx, yy, hexOf([skyC[0] * 0.35 + cMix[0] * 0.65, skyC[1] * 0.35 + cMix[1] * 0.65, skyC[2] * 0.35 + cMix[2] * 0.65]));
     }
   }
 }
 
 function laDrawMoon(c, x, y) {
-  for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) {
-    const out = hypot(dx, dy), cut = hypot(dx - 5.2, dy + 3.4);
-    if (out > 10.2 || cut <= 9.2) continue;
-    const rim = min(10.2 - out, cut - 9.2);
-    dot(c, x + dx, y + dy, rim < 0.8 ? '#e8b888' : out < 8.4 && lsBayer(x + dx, y + dy) > 0.62 ? '#ffe6a4' : '#fff4cf');
+  for (let dy = -11; dy <= 11; dy++) for (let dx = -11; dx <= 11; dx++) {
+    const out = hypot(dx, dy), cut = hypot(dx - 5.5, dy + 3.6);
+    if (out > 11.2 || cut <= 10.0) continue;
+    const rim = min(11.2 - out, cut - 10.0);
+    dot(c, x + dx, y + dy, rim < 0.8 ? '#e8b888' : out < 9.2 && lsBayer(x + dx, y + dy) > 0.62 ? '#ffe6a4' : '#fff4cf');
   }
 }
 
 function laDrawPagoda(c, x, baseY, tiers, scale) {
-  x = round(x);
-  let y = round(baseY);
+  x = round(x); let y = round(baseY);
   const palBody = '#1b1e38', palRim = '#7a4f6c', palRoof = '#15182e', palHi = '#3c3558';
   for (let t = 0; t < tiers; t++) {
     const f = 1 - t / (tiers + 0.8);
     const hw = round((13 * scale) * f + 4 * scale);
     const bodyW = round(hw * 0.62), bodyH = max(3, round(5 * scale * f + 2));
-    // 塔身
     rect(c, x - bodyW, y - bodyH, bodyW * 2, bodyH, palBody);
     rect(c, x - bodyW, y - bodyH, 1, bodyH, palRim);
-    dot(c, x, y - bodyH + 1, '#0d1024'); // 壶门
-    // 塔檐（四角微翘的三角形平檐）
+    dot(c, x, y - bodyH + 1, '#0d1024');
     const ew = hw + max(2, round(3 * scale));
     y -= bodyH;
     poly(c, [x - ew - 2, y - 3, x - ew + 2, y, x + ew - 2, y, x + ew + 2, y - 3, x + round(ew * 0.55), y - 4, x - round(ew * 0.55), y - 4], palRoof);
@@ -409,39 +409,35 @@ function laDrawPagoda(c, x, baseY, tiers, scale) {
     line(c, x - ew - 1, y - 3, x + ew - 2, y, palRim, 1);
     y -= 2;
   }
-  // 塔刹
   line(c, x, y - round(11 * scale), x, y, '#2c2c4c', 2);
   line(c, x, y - round(11 * scale), x, y - 2, '#8e6c82', 1);
-  for (const dy of [-3, -6, -8]) dot(c, x - 2, y + dy, '#363558'), dot(c, x - 1, y + dy, '#4e4468');
   dot(c, x, y - round(11 * scale) - 1, '#ffd484');
 }
 
 function laPaintSkyStaticBodies(c) {
-  // 在任意已按卡片坐标对齐的 context 上绘制静态晚霞天光、弯月、薄云（sky 与 far 同源）
-  pixelGlow(c, 480, 188, 268, 40, '#ff925869', 6, 1.6, 1);
-  pixelGlow(c, 480, 194, 168, 24, '#ffbe6c7d', 5, 1.5, 1);
-  pixelGlow(c, 480, 198, 98, 14, '#ffe28a80', 4, 1.4, 1);
-  pixelGlow(c, 284, 92, 30, 30, '#ffe0b02c', 5, 1.5, 1);
-  laDrawMoon(c, 284, 92);
-  for (const [sx, sy] of [[170, 24], [420, 12], [548, 18], [698, 26], [842, 38]]) {
+  // 城楼背后暮色余晖
+  pixelGlow(c, 480, 224, 300, 56, '#ff925866', 6, 1.6, 1);
+  pixelGlow(c, 480, 232, 188, 34, '#ffbe6c7c', 5, 1.5, 1);
+  pixelGlow(c, 480, 238, 112, 20, '#ffe28a82', 4, 1.4, 1);
+  pixelGlow(c, 266, 76, 34, 34, '#ffe0b02e', 5, 1.5, 1);
+  laDrawMoon(c, 266, 76);
+  for (const [sx, sy] of [[170, 28], [392, 22], [568, 20], [728, 32], [858, 48], [642, 46]]) {
     dot(c, sx, sy, '#fff2c8', 2);
     dot(c, sx - 2, sy, '#d8d8f4'); dot(c, sx + 2, sy, '#d8d8f4');
     dot(c, sx, sy - 2, '#d8d8f4'); dot(c, sx, sy + 2, '#d8d8f4');
   }
   for (const [x, y, w, h, seed, tier] of [
-    [44, 96, 210, 12, 11, 0], [928, 92, 230, 13, 23, 0], [196, 126, 130, 9, 29, 0], [806, 118, 140, 9, 37, 0],
-    [8, 160, 210, 16, 41, 1], [124, 184, 150, 11, 47, 1], [48, 136, 160, 11, 73, 1],
-    [954, 158, 220, 16, 59, 1], [836, 184, 150, 11, 67, 1], [966, 134, 170, 11, 83, 1]
+    [60, 126, 220, 13, 11, 0], [912, 122, 240, 14, 23, 0], [218, 152, 140, 10, 29, 0], [776, 146, 150, 10, 37, 0],
+    [16, 198, 220, 16, 41, 1], [140, 222, 160, 12, 47, 1], [946, 196, 220, 16, 59, 1], [820, 220, 160, 12, 67, 1]
   ]) laDrawDuskCloud(c, x, y, w, h, seed, tier);
 }
 
-// 远城沿天际线铺开，脚下化进暮霭里。画在外圈天空上，卷里卷外是同一张，宽屏和转角都不断线。
-const LA_PAGODAS = [[92, 7, 0.98], [872, 7, 0.82]];
+const LA_PAGODAS = [[86, 7, 0.98], [876, 7, 0.88]];
 function laPaintSkyline(c, g) {
   const foot = LANTERN_BACK + 4, X0 = -240, X1 = 1200;
   const ridge = (x, seed, amp, base) => round(base - amp * (0.55 * laNoise(x / 58, seed) + 0.3 * laNoise(x / 21, seed + 9) + 0.15 * laNoise(x / 6, seed + 17)));
   for (let x = X0; x < X1; x++) {
-    const a = ridge(x, 3, 30, foot - 4), b = ridge(x, 41, 20, foot);
+    const a = ridge(x, 3, 34, foot - 6), b = ridge(x, 41, 22, foot);
     for (let y = a; y < foot; y++) if (lsBayer(x, y) < 0.78) dot(c, x, y, y === a ? '#7c4866' : '#64405f');
     for (let y = b; y < foot; y++) dot(c, x, y, y === b ? '#5c3a5e' : '#482f55');
   }
@@ -460,16 +456,15 @@ function laPaintSkyline(c, g) {
       line(c, x + 3, yt, x + w - 4, yt, rim, 1);
       if (win) for (let wx = x + 4; wx < x + w - 4; wx += 5) {
         rect(c, wx, yt + 6, 2, 2, '#3c2c4c');
-        // 两端的窗不点，免得灯光在贴图边缘齐刷刷断掉
         if (rng.rand() < 0.72 * smooth(clamp(min(wx + 40, 1000 - wx) / 120))) rect(g, wx, yt + 6, 2, 2, rng.rand() < 0.4 ? '#ffd670' : '#f09c40');
       }
       x += w + (rng.rand() < 0.3 ? rng.R(2, 8) | 0 : -1);
     }
   };
-  row(foot - 3, 12, 24, 9, 15, '#3c294c', '#352546', '#74466a', false);
+  row(foot - 4, 12, 24, 10, 16, '#3c294c', '#352546', '#74466a', false);
   for (const [px, tiers, sc] of LA_PAGODAS) {
-    laDrawPagoda(c, px, foot - 1, tiers, sc);
-    let yy = foot - 1;
+    laDrawPagoda(c, px, foot - 2, tiers, sc);
+    let yy = foot - 2;
     for (let t = 0; t < tiers; t++) {
       const f = 1 - t / (tiers + 0.8), ew = round(13 * sc * f + 4 * sc) + max(2, round(3 * sc));
       yy -= max(3, round(5 * sc * f + 2));
@@ -477,20 +472,20 @@ function laPaintSkyline(c, g) {
       yy -= 2;
     }
   }
-  row(foot + 3, 16, 32, 9, 14, '#292140', '#221c38', '#8a5470', true);
-  for (let x = X0; x < X1; x++) for (let y = foot + 3; y < foot + 26; y++) {
-    if (lsBayer(x, y) < 0.92 * (1 - (y - foot - 3) / 23)) dot(c, x, y, '#292140');
+  row(foot + 2, 16, 32, 10, 15, '#292140', '#221c38', '#8a5470', true);
+  for (let x = X0; x < X1; x++) for (let y = foot + 2; y < foot + 26; y++) {
+    if (lsBayer(x, y) < 0.92 * (1 - (y - foot - 2) / 24)) dot(c, x, y, '#292140');
   }
 }
 
 function laBuildFarArt({ sky, windows }) {
-  const W = 1140, H = 300, farOx = -60, farOy = -60, far = sheet(W, H), farLit = sheet(W, H);
+  const W = 1140, H = 360, farOx = -60, farOy = -60, far = sheet(W, H), farLit = sheet(W, H);
   far.drawImage(sky.canvas, -240 - farOx, -160 - farOy);
   farLit.drawImage(windows.canvas, -240 - farOx, -160 - farOy);
   return { sky, far, farTiles: laSliceAlphaTiles(farLit, 64), farOx, farOy };
 }
 
-/* ── 湿石板街面就是卷面：石缝横向按进深等距，纵向收向两根画轴的交点 ── */
+/* ── 湿青石板街道：沿同一灭点 (480, 236) 收束进中央城门洞 ── */
 const LA_GROUND_TOP = LANTERN_BACK, LA_GROUND_BOT = 446;
 const LA_STONE_COOL = ['#14132a', '#1b1932', '#24203b', '#2e2845', '#393050', '#47395b', '#584466', '#6e5070', '#8a5f7a', '#aa7280', '#cc8a84'];
 const LA_STONE_WARM = ['#1a1226', '#24162b', '#321d30', '#452836', '#5b343a', '#76433c', '#94553c', '#b46c3e', '#d28a44', '#eaac54', '#f8ce74', '#ffeaa8'];
@@ -509,20 +504,19 @@ function laNoise(x, y) {
     lsLerp(laHash(xi, yi + 1), laHash(xi + 1, yi + 1), fx), fy);
 }
 
-// 街心御道 ±38，夹石到 46；店前台沿 118～126，再往外是铺面前的小石。
-const LA_LANE = 38, LA_CURB = 118;
-// 1/laS 与真实进深成正比，每行石头的进深都一样。
-const laRowY = i => LA_VY + (LANTERN_FRONT - LA_VY) / (1 + i * 0.0125);
+// 街心御道 ±48，夹石到 58；店前石沿 186～198，两侧铺石直抵屋脚
+const LA_LANE = 48, LA_CURB = 186;
+const laRowY = i => LA_VP_Y + (LANTERN_FRONT - LA_VP_Y) / (1 + i * 0.045);
 function laStoneRows() {
   const rows = [], rng = createRng(9107);
-  for (let ri = 0; laRowY(ri) > LA_GROUND_TOP; ri++) {
-    const cuts = ri % 2 ? [-46, -LA_LANE, 0, LA_LANE, 46] : [-46, -LA_LANE, -19, 19, LA_LANE, 46];
+  for (let ri = 0; laRowY(ri) > LA_GROUND_TOP && ri < 120; ri++) {
+    const cuts = ri % 2 ? [-58, -LA_LANE, 0, LA_LANE, 58] : [-58, -LA_LANE, -24, 24, LA_LANE, 58];
     for (const s of [-1, 1]) {
-      let x = 46 + rng.R(8, 26);
-      while (x < LA_CURB - 10) { cuts.push(s * x); x += rng.R(22, 34); }
-      cuts.push(s * LA_CURB, s * (LA_CURB + 8));
-      x = LA_CURB + 8 + rng.R(8, 26);
-      while (x < 404) { cuts.push(s * x); x += rng.R(20, 32); }
+      let x = 58 + rng.R(12, 32);
+      while (x < LA_CURB - 12) { cuts.push(s * x); x += rng.R(26, 40); }
+      cuts.push(s * LA_CURB, s * (LA_CURB + 12));
+      x = LA_CURB + 12 + rng.R(12, 28);
+      while (x < 460) { cuts.push(s * x); x += rng.R(24, 38); }
       cuts.push(s * 6000);
     }
     cuts.sort((a, b) => a - b);
@@ -531,7 +525,6 @@ function laStoneRows() {
   return rows;
 }
 
-// 灯光两张图：light 是地上的光池，gleam 是湿石板映出的竖向灯影。落点都取灯杆或檐柱的脚下。
 function laStreetLight(lamps, carried) {
   const W = 960, H = LA_GROUND_BOT - LA_GROUND_TOP;
   const light = new Float32Array(W * H), gleam = new Float32Array(W * H), carry = new Float32Array(W * H);
@@ -545,7 +538,7 @@ function laStreetLight(lamps, carried) {
   };
   const streak = (x, y0, y1, w, a, id) => {
     for (let yy = max(LA_GROUND_TOP, round(y0)); yy < min(LA_GROUND_BOT, y1); yy++) {
-      const t = (yy - y0) / (y1 - y0), step = yy >> 1;
+      const t = (yy - y0) / max(1, y1 - y0), step = yy >> 1;
       const fade = pow(1 - t, 1.15) * clamp(t * 7 + 0.35);
       const half = w * 0.5 * (1 - 0.3 * t) * (0.5 + 0.72 * laHash(step, id));
       const cx = x + (laHash(step, id + 71) - 0.5) * w * 0.34;
@@ -558,29 +551,30 @@ function laStreetLight(lamps, carried) {
   lamps.forEach((l, i) => {
     if (l.upper) return;
     const s = laS(l.fy);
-    if (l.layer === 'gate') { streak(l.fx, l.fy, l.fy + 52, 11, 0.7, 100 + i * 11); return; }
+    if (l.layer === 'gate') { streak(l.fx, l.fy, l.fy + 58, 12, 0.72, 100 + i * 11); return; }
     const post = l.layer.startsWith('post');
-    pool(l.fx, l.fy + (post ? 2 : 6), (post ? 60 : 50) * s, (post ? 20 : 16) * s, post ? 0.66 : 0.6);
-    streak(l.fx, l.fy + 3, l.fy + 48 * s, 12 * s, 0.76, 100 + i * 11);
+    pool(l.fx, l.fy + 2, (post ? 58 : 48) * s, (post ? 18 : 14) * s, post ? 0.68 : 0.62);
+    streak(l.fx, l.fy + 2, l.fy + 46 * s, 12 * s, 0.75, 100 + i * 11);
   });
-  pool(480, 226, 118, 22, 0.8);
-  pool(480, 256, 128, 30, 0.7);
-  pool(LANTERN_ENTRY.x, 422, 150, 42, 0.95);
-  streak(LANTERN_ENTRY.x, 398, 446, 30, 0.9, 61);
-  pool(LANTERN_TASSEL_LAMP.x, 410, 104, 32, 0.8);
-  streak(LANTERN_TASSEL_LAMP.x, 416, 446, 20, 0.7, 67);
-  pool(480, 318, 170, 62, 0.42);
-  LANTERN_WORDS.forEach(([, wx], i) => streak(480 + (wx - 480) * 1.04, 286, 402, 19, 0.7, 21 + i * 13));
-  for (const p of carried) pool(p.x, p.y, 26 * p.s, 8 * p.s, 0.9, carry);
+  // 城门洞内透出的暖光与御道长影
+  pool(480, 294, 88, 26, 1.05);
+  streak(480, 288, 378, 34, 0.85, 53);
+  pool(LANTERN_ENTRY.x, 426, 140, 38, 0.95);
+  streak(LANTERN_ENTRY.x, 404, 446, 28, 0.88, 61);
+  pool(LANTERN_TASSEL_LAMP.x, 416, 100, 28, 0.82);
+  streak(LANTERN_TASSEL_LAMP.x, 418, 446, 20, 0.68, 67);
+  pool(480, 352, 155, 54, 0.40);
+  LANTERN_WORDS.forEach(([, wx], i) => streak(480 + (wx - 480) * 0.72, 294, 396, 15, 0.62, 21 + i * 13));
+  for (const p of carried) pool(p.x, p.y, 26 * p.s, 8 * p.s, 0.88, carry);
   return { light, gleam, carry };
 }
 
 function laBuildPuddles() {
   const mask = sheet(960, 540), inner = sheet(960, 540), cool = sheet(960, 540), warm = sheet(960, 540);
   const puddles = [
-    { cx: 462, cy: 304, rx: 34, ry: 7, seed: 3, glow: [[452, 12]] },
-    { cx: 540, cy: 350, rx: 44, ry: 9, seed: 11, glow: [[514, 14], [570, 11]] },
-    { cx: 430, cy: 408, rx: 54, ry: 11, seed: 21, glow: [[408, 17], [450, 15]] }
+    { cx: 480, cy: 318, rx: 32, ry: 6, seed: 3, glow: [[480, 14]] },
+    { cx: 528, cy: 356, rx: 46, ry: 8, seed: 11, glow: [[510, 14], [552, 11]] },
+    { cx: 438, cy: 408, rx: 58, ry: 10, seed: 21, glow: [[416, 17], [456, 15]] }
   ].map(p => {
     const pts = [], rng = createRng(p.seed * 97), ph1 = rng.R(0, 6), ph2 = rng.R(0, 6);
     for (let i = 0; i < 44; i++) {
@@ -600,7 +594,6 @@ function laBuildPuddles() {
       dot(cool, xx, yy, LA_POOL_COOL[floor(f)]);
       dot(warm, xx, yy, LA_POOL_WARM[floor(f)]);
     }
-    // 倒影竖着拉长，每行断开、宽窄不一，和石板上的灯影接得上。
     for (const [gx, gw] of p.glow) for (let yy = p.cy - p.ry; yy <= p.cy + p.ry; yy++) {
       if (laHash(yy, gx) < 0.26) continue;
       const half = gw * 0.5 * (0.35 + 0.75 * laHash(yy, gx + 5)), cx = gx + (laHash(yy, gx + 9) - 0.5) * 5;
@@ -635,27 +628,25 @@ function laBuildGround(lamps, carried) {
       const s = laS(y + 0.5), near = clamp((y - LA_GROUND_TOP) / H);
       const joint = y === row.y1 - 1, lip = y === row.y0;
       let k = 0;
-      // 街面只铺到画轴为止，卷外留给远天。
-      const half = 306 + 108 * (y - LANTERN_BACK) / (LANTERN_FRONT - LANTERN_BACK), xa = Math.ceil(480 - half), xb = floor(480 + half);
+      const half = laScrollHalfW(y), xa = Math.ceil(480 - half), xb = floor(480 + half);
       for (let x = max(0, xa); x < min(W, xb); x++) {
         const X = (x + 0.5 - 480) / s;
         while (k < row.cuts.length - 2 && X >= row.cuts[k + 1]) k++;
         const inStone = (X - row.cuts[k]) * s;
-        const lane = abs(X) < LA_LANE, border = abs(X) >= LA_LANE && abs(X) < 46;
-        const curb = abs(X) >= LA_CURB && abs(X) < LA_CURB + 8;
+        const lane = abs(X) < LA_LANE, border = abs(X) >= LA_LANE && abs(X) < 58;
+        const curb = abs(X) >= LA_CURB && abs(X) < LA_CURB + 12;
         const tone = laHash(k * 7 + row.ri * 131, 17), grit = laHash(x, y);
         const shine = smooth(clamp((laNoise(x / 44, y / 8) - 0.46) * 3.4));
         const seam = (joint || inStone < 1) && grit > 0.07;
 
-        let rel = (tone - 0.5) * 1.35 + (lane ? 0.44 : 0) + (border ? -0.5 : 0) + (curb ? 0.5 : 0) + (abs(X) > LA_CURB + 8 ? -0.3 : 0);
+        let rel = (tone - 0.5) * 1.35 + (lane ? 0.46 : 0) + (border ? -0.52 : 0) + (curb ? 0.54 : 0) + (abs(X) > LA_CURB + 12 ? -0.35 : 0);
         if (lip && !seam) rel += 0.62;
         else if (rowH > 5 && y === row.y0 + 1 && grit > 0.55) rel += 0.3;
         if (inStone >= 1 && inStone < 2 && rowH > 4) rel += 0.28;
         if (rowH > 7 && y > row.y1 - 4) rel -= 0.24;
         if (grit < 0.035) rel -= 0.8; else if (grit > 0.975) rel += 0.6;
-        if (rowH > 7 && tone > 0.88 && abs(inStone - 7 - (y - row.y0) * 0.9 - 2 * laHash(y, k)) < 0.6) rel -= 1.1;
         if (seam) rel -= 1.7;
-        rel -= 1.4 * smooth(clamp((abs(X) - 376) / 34));
+        rel -= 1.3 * smooth(clamp((abs(x - 480) - half + 24) / 28));
         for (const p of wet.puddles) {
           const d = hypot((x - p.cx) / (p.rx * 1.22), (y - p.cy) / (p.ry * 1.5));
           if (d < 1) rel -= 0.85 * (1 - d) + 0.35;
@@ -663,11 +654,10 @@ function laBuildGround(lamps, carried) {
 
         const dash = laHash((x + ((y * 5) & 7)) >> 3, y) > 0.56 ? 1 : 0.25;
         const thr = lsBayer(x, y) - 0.5, i = (y - LA_GROUND_TOP) * W + x;
-        const dusk = Math.exp(-(((x - 480) / (120 + 220 * near)) ** 2)) * (1.9 * (1 - near) ** 1.8 + 0.3);
-        const cv = 2.75 + 0.8 * (1 - near) ** 2 + dusk + rel + shine * dash * (0.75 + dusk * 0.42);
+        const dusk = Math.exp(-(((x - 480) / (96 + 185 * near)) ** 2)) * (2.0 * (1 - near) ** 1.6 + 0.35);
+        const cv = 2.7 + 0.8 * (1 - near) ** 2 + dusk + rel + shine * dash * (0.75 + dusk * 0.42);
         const lit = min(1.25, light[i]), gl = min(1.3, gleam[i]);
-        const wv = 2.35 + rel * (0.8 + lit * 0.3) + lit * 4.7 + carry[i] * 1.4 + shine * dash * (0.35 + lit * 1.5) + gl * (seam ? 1.5 : 3.9) * (0.72 + shine * 0.5);
-        // 行人手里的灯一直亮着，石板未受檐灯时也有几小片暖光。
+        const wv = 2.3 + rel * (0.8 + lit * 0.3) + lit * 4.7 + carry[i] * 1.4 + shine * dash * (0.35 + lit * 1.5) + gl * (seam ? 1.5 : 3.9) * (0.72 + shine * 0.5);
         const own = carry[i] > 0.12 + lsBayer(x + 1, y + 2) * 0.42;
         put(coolImg, i * 4, own ? warmPal[clamp(round(2.6 + rel * 0.8 + carry[i] * 3.4 + thr), 0, 8)] : coolPal[clamp(round(cv + thr), 0, coolPal.length - 1)]);
         put(warmImg, i * 4, warmPal[clamp(round(wv + thr), 0, warmPal.length - 1)]);
@@ -677,10 +667,9 @@ function laBuildGround(lamps, carried) {
   ground.putImageData(coolImg, 0, LA_GROUND_TOP);
   groundWarm.putImageData(warmImg, 0, LA_GROUND_TOP);
 
-  // 粮摊前后散落的谷粒
   const grng = createRng(5588);
   for (let i = 0; i < 110; i++) {
-    const gx = round(grng.R(118, 316)), gy = round(grng.R(409, 427));
+    const gx = round(grng.R(128, 320)), gy = round(grng.R(414, 434));
     dot(ground, gx, gy, grng.rand() < 0.5 ? '#b98a3a' : '#8c642e');
     dot(groundWarm, gx, gy, '#f4c862');
     if (i % 9 === 0) { line(ground, gx, gy, gx + 3, gy - 1, '#a67c34', 1); line(groundWarm, gx, gy, gx + 3, gy - 1, '#ffd878', 1); }
@@ -703,8 +692,7 @@ function laClipTo(src, mask) {
   return c.canvas;
 }
 
-/* ── 立件：每座屋、每根杆、每个人单独成片，按落脚点前后排 ── */
-// 先在整幅坐标里画，再裁到有像素的范围。willReadFrequently 让整幅读回留在内存里。
+/* ── 立件裁切烘焙器 ── */
 const _laScratch = [];
 function laScratch(i) {
   if (!_laScratch[i]) {
@@ -730,13 +718,12 @@ function laCrop(src) {
   c.drawImage(src.canvas, -x0, -y0);
   return { c: c.canvas, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
-// 返回 {id, foot, d, base, lit, lat}：base 常驻，lit 随灯亮起叠加，lat 压在窗光上面。
 function laCard(id, foot, paint, more = {}) {
   const c = laScratch(0), g = laScratch(1), a = laScratch(2);
   paint(c, g, a);
-  return { id, foot, d: laD(foot), base: laCrop(c), lit: laCrop(g), lat: laCrop(a), ...more };
+  const d = more.d !== undefined ? more.d : laD(foot);
+  return { id, foot, d, base: laCrop(c), lit: laCrop(g), lat: laCrop(a), ...more };
 }
-// 摆在卷面上的方正物件：正面、顶面和朝街心的一侧，三个面都由同一投影算出。
 function laBox(c, X0, X1, y, D, Z, col, z0 = 0) {
   const q = (...pts) => pts.flatMap(p => p.map(round));
   const X = X0 > 0 ? X0 : X1 < 0 ? X1 : null;
@@ -746,7 +733,6 @@ function laBox(c, X0, X1, y, D, Z, col, z0 = 0) {
   if (col.rim) line(c, round(laX(X0, y)), round(laP(X0, y, Z)[1]), round(laX(X1, y)) - 1, round(laP(X0, y, Z)[1]), col.rim, 1);
 }
 
-/* ── 牌楼（四柱三间三楼，正脊宽平、彩绘梁枋、描金「丰年」匾、抱鼓石） ── */
 function laPaintGlyph(c, rows, x0, y0, col, shadowCol) {
   x0 = round(x0); y0 = round(y0);
   if (shadowCol) {
@@ -759,142 +745,200 @@ function laPaintGlyph(c, rows, x0, y0, col, shadowCol) {
       if (rows[r][k] === '#') dot(c, x0 + k, y0 + r, col);
 }
 
-// 门洞敞开，走得进人，也看得见牌坊后面的街。
-function laPaintGate(c, g) {
-  const baseY = LA_GATE_Y + 4, cols = [386, 430, 530, 574];
-  c.save(); g.save();
-  c.translate(0, -4); g.translate(0, -4);
+/* ── 中央古城墙、拱形门洞与重檐歇山两层城楼 ── */
+function laPaintCityGateTower(baseC, litC, latC) {
+  const yWallBot = LA_GATE_Y + 2, yWallTop = 224;
+  const xL = 212, xR = 748;
 
-  // 次间左右楼顶（宽脊缓坡，先画在底层）
-  lsRoofQuad(c, [366, 172], [424, 172], [352, 187], [444, 187], { sag: 2, hornL: 7, hornR: 2, cols: 20, uy: 5, ridgeH: 3, sagR: 0.4 });
-  lsRoofQuad(c, [536, 172], [594, 172], [516, 187], [608, 187], { sag: 2, hornL: 2, hornR: 7, cols: 20, uy: 5, ridgeH: 3, sagR: 0.4 });
+  // 1) 青砖古城墙（收分梯形城台，砖缝交错，垛口女墙）
+  const wallQ = [xL + 8, yWallTop, xR - 8, yWallTop, xR, yWallBot, xL, yWallBot];
+  lsScan(baseC, wallQ, (xx, yy) => {
+    const row = Math.floor((yy - yWallTop) / 5);
+    const brick = Math.floor((xx + (row & 1) * 7) / 14);
+    const seamY = (yy - yWallTop) % 5 === 0;
+    const seamX = (xx + (row & 1) * 7) % 14 === 0;
+    if (seamY || seamX) return '#15192e';
+    const h = laHash(brick * 17, row * 31);
+    const dist = abs(xx - 480) / 260;
+    const idx = clamp(floor((0.68 - dist * 0.25 + (h - 0.5) * 0.45) * 4), 0, 3);
+    return ['#242b46', '#2e3758', '#3c466a', '#4e5a80'][idx];
+  });
+  // 点灯后城墙受下方灯火与门洞暖光映照
+  lsScan(litC, wallQ, (xx, yy) => {
+    const dArch = hypot((xx - 480) / 108, (yy - 266) / 52);
+    const topGlow = expDecay((yy - yWallTop) / 28) * expDecay(abs(xx - 480) / 155);
+    const g = max(topGlow * 0.72, dArch < 1.3 ? (1.3 - dArch) * 0.78 : 0);
+    if (g < 0.14 || lsBayer(xx, yy) > g) return null;
+    return g > 0.55 ? '#9c5838' : '#64383a';
+  });
+  function expDecay(v) { return Math.exp(-v * v); }
 
-  const hCol = baseY - 182 - 6;
-  for (const cx of cols) {
-    rect(c, cx - 4, 182, 8, hCol, '#2c080c');
-    rect(c, cx - 3, 182, 6, hCol, LP.redDark);
-    rect(c, cx - 1, 182, 3, hCol, LP.red);
-    rect(c, cx - 1, 182, 1, hCol, '#dc4430');
-    rect(c, cx + 2, 182, 1, hCol, '#7c1618');
-    // 点亮后柱身迎光的一道亮红，只落在柱子上
-    rect(g, cx - 2, 198, 2, hCol - 18, '#c83424');
-    rect(g, cx - 1, 198, 1, hCol - 18, '#f06440');
+  // 城墙顶沿石板与雉堞女墙（垛口）
+  rect(baseC, xL + 4, yWallTop - 2, xR - xL - 8, 4, '#56648c');
+  rect(baseC, xL + 4, yWallTop + 2, xR - xL - 8, 2, '#1d2238');
+  for (let mx = xL + 10; mx < xR - 18; mx += 22) {
+    // 城楼主体范围以外画垛口，城楼脚下做平座栏杆
+    if (mx > 336 && mx < 612) continue;
+    rect(baseC, mx, yWallTop - 11, 14, 10, '#2c3554');
+    rect(baseC, mx, yWallTop - 12, 14, 2, '#6c7ca6');
+    rect(baseC, mx + 6, yWallTop - 7, 2, 4, '#14182b'); // 射孔
   }
+  // 城墙根条石基座
+  rect(baseC, xL - 2, yWallBot - 5, xR - xL + 4, 5, '#1d2238');
+  rect(baseC, xL - 2, yWallBot - 5, xR - xL + 4, 1, '#58648a');
 
-  // 次间平板枋与小额枋、雀替
-  for (const [bx0, bx1] of [[380, 432], [528, 580]]) {
-    rect(c, bx0, 189, bx1 - bx0, 6, LP.redDeep);
-    rect(c, bx0, 189, bx1 - bx0, 1, LP.goldLit);
-    rect(c, bx0, 193, bx1 - bx0, 1, LP.gold);
-    lsBeamQuad(c, [bx0, 195, bx1, 195, bx1, 200, bx0, 200], { segs: 4, large: false });
-    for (let x = bx0; x < bx1; x += 2) dot(g, x, 200, '#ffb45c');
+  // 2) 中央拱形城门洞（门洞向内退深，灯火透出御道，朱漆铜钉大门向内敞开）
+  const archL = 434, archR = 526, archSpring = 266, archRad = 46;
+  const archPts = [];
+  for (let i = 0; i <= 24; i++) {
+    const a = PI + (i / 24) * PI;
+    archPts.push(round(480 + cos(a) * archRad), round(archSpring + sin(a) * (archRad * 0.62)));
   }
-  const bracket = (cx, y, w, h, col, a, b) => {
-    for (const sd of [-1, 1]) {
-      if ((cx === 386 && sd < 0) || (cx === 574 && sd > 0)) continue;
-      poly(c, [cx + sd * 3, y, cx + sd * w, y, cx + sd * 3, y + h], col);
-      dot(c, cx + sd * 5, y + 1, a); dot(c, cx + sd * 7, y, b);
+  archPts.push(archR, yWallBot, archL, yWallBot);
+  // 拱券石外圈（砖石发券）
+  const rimPts = [];
+  for (let i = 0; i <= 24; i++) {
+    const a = PI + (i / 24) * PI;
+    rimPts.push(round(480 + cos(a) * (archRad + 8)), round(archSpring + sin(a) * ((archRad + 8) * 0.62)));
+  }
+  rimPts.push(archR + 8, yWallBot, archL - 8, yWallBot);
+  lsScan(baseC, rimPts, (xx, yy) => {
+    const ang = atan2((yy - archSpring) / 0.62, xx - 480);
+    return (floor(ang * 9) & 1) ? '#465278' : '#354062';
+  });
+  // 门洞深处（退远拱券砖顶 + 城内远街温暖雾光与点点远灯，不画生硬实心黄圆）
+  lsScan(baseC, archPts, (xx, yy) => {
+    const ny = clamp((yy - (archSpring - archRad * 0.62)) / (yWallBot - (archSpring - archRad * 0.62)));
+    const nx = abs(xx - 480) / archRad;
+    if (ny < 0.34) return nx > 0.6 ? '#140e1d' : '#241828';
+    const v = clamp((ny - 0.25) * 0.85 - nx * 0.45);
+    return v > 0.35 ? '#482624' : v > 0.15 ? '#2e1a22' : '#1b111e';
+  });
+  lsScan(litC, archPts, (xx, yy) => {
+    const ny = clamp((yy - (archSpring - archRad * 0.62)) / (yWallBot - (archSpring - archRad * 0.62)));
+    const nx = abs(xx - 480) / archRad;
+    // 门洞内两侧有石壁阴影，中央深处透出城内灯市暖霞
+    const haze = clamp(1.15 - hypot(nx * 1.15, (ny - 0.72) * 1.25));
+    const idx = floor(haze * 5 + lsBayer(xx, yy) - 0.3);
+    if (idx < 0) return null;
+    return ['#5e2620', '#8c3f24', '#bc642c', '#e29642', '#f6c86e'][min(4, idx)];
+  });
+  // 门洞深处远影屋檐与小串灯（提示城内仍是繁华闹市）
+  rect(baseC, 452, 272, 56, 16, '#2a1622');
+  rect(litC, 456, 276, 48, 12, '#9a4c28');
+  for (const [lx, ly] of [[458, 272], [468, 268], [480, 266], [492, 268], [502, 272]]) {
+    dot(litC, lx, ly, '#ffe694', 2);
+  }
+  // 敞开在洞口两侧的朱漆铜钉城门扇
+  for (const [dx0, dx1] of [[archL + 2, archL + 13], [archR - 13, archR - 2]]) {
+    for (const c of [baseC, latC]) {
+      rect(c, dx0, archSpring - 4, dx1 - dx0, yWallBot - archSpring + 4, c === latC ? '#7c1a1a' : '#4a1014');
+      for (let py = archSpring; py < yWallBot - 4; py += 6) {
+        dot(c, dx0 + 3, py, '#e8b84c'); dot(c, dx1 - 4, py, '#e8b84c');
+      }
     }
-  };
-  for (const cx of cols) bracket(cx, 200, 11, 6, '#4e1a16', LP.goldLit, LP.tealLit);
-
-  // 明间大额枋与平板枋（贯通四柱）
-  lsBeamQuad(c, [380, 188, 580, 188, 580, 197, 380, 197], { segs: 14, large: true });
-  rect(c, 378, 183, 204, 5, LP.redDeep);
-  rect(c, 378, 183, 204, 1, '#f4c45c');
-  rect(c, 378, 186, 204, 1, '#b8842c');
-  for (const cx of [430, 530]) bracket(cx, 197, 13, 7, '#3c1412', '#e6b44a', '#437a66');
-
-  // 明间斗拱与垫拱板
-  rect(c, 394, 164, 172, 19, '#18282e');
-  for (let px = 398; px < 560; px += 12) {
-    rect(c, px, 166, 8, 8, (px >> 2) % 2 ? '#23444a' : '#3c2028');
-    dot(c, px + 4, 169, '#c89c3c');
   }
-  lsDougongRow(c, 394, 566, 174, 9, { step: 11 });
-  lsDougongRow(c, 358, 426, 184, 6, { step: 10 });
-  lsDougongRow(c, 534, 602, 184, 6, { step: 10 });
-
-  // 中央明间大顶（宽正脊、四角垂脊、宝顶）
-  lsRoofQuad(c, [426, 143], [534, 143], [392, 161], [568, 161], { sag: 2.5, hornL: 8, hornR: 8, cols: 38, uy: 6, ridgeH: 4, sagR: 0.5 });
-  for (const [a, b] of [[[426, 144], [395, 159]], [[534, 144], [565, 159]]]) {
-    line(c, a[0], a[1], b[0], b[1], '#151c30', 3);
-    line(c, a[0], a[1] - 1, b[0], b[1] - 1, '#7c90bc', 1);
-    dot(c, round(lsLerp(a[0], b[0], 0.45)), round(lsLerp(a[1], b[1], 0.45)) - 2, '#e8bc54');
-    dot(c, round(lsLerp(a[0], b[0], 0.68)), round(lsLerp(a[1], b[1], 0.68)) - 2, '#d8a444');
+  // 门洞深处远影灯串（提示城内仍是繁华闹市）
+  for (const [lx, ly] of [[466, 266], [480, 262], [494, 266]]) {
+    dot(litC, lx, ly, '#fff4be', 2);
   }
-  poly(c, [475, 141, 485, 141, 483, 136, 477, 136], '#8c5c1c');
-  rect(c, 477, 136, 6, 1, '#f4c45c');
-  oval(c, 480, 133, 3, 3, '#e6b44a');
-  dot(c, 479, 132, '#fff0b0', 2);
 
-  // 匾额「丰年」
-  rect(c, 451, 179, 58, 22, '#2c180c');
-  rect(c, 452, 180, 56, 20, '#e8b84c');
-  rect(c, 453, 181, 54, 18, '#9c6c24');
-  rect(c, 454, 182, 52, 16, '#141226');
-  for (let xx = 456; xx < 504; xx += 4) { dot(c, xx, 183, '#b88c38'); dot(c, xx, 196, '#8c6428'); }
-  laPaintGlyph(c, LANTERN_PLAQUE_GLYPHS['丰'], 464, 183, '#ffe082', '#5c3810');
-  laPaintGlyph(c, LANTERN_PLAQUE_GLYPHS['年'], 485, 183, '#ffe082', '#5c3810');
+  // 3) 城楼须弥座与平座栏杆（承托城楼一层）
+  const tL = 342, tR = 618, yF1Bot = 222, yF1Top = 160;
+  rect(baseC, tL - 8, yF1Bot - 5, tR - tL + 16, 7, '#5c6688');
+  rect(baseC, tL - 6, yF1Bot - 4, tR - tL + 12, 5, '#3b4260');
+  rect(baseC, tL - 8, yF1Bot - 6, tR - tL + 16, 1, '#98a6cc');
 
-  // 柱身金箍与抱鼓石
-  for (const cx of cols) {
-    rect(c, cx - 3, 206, 6, 2, '#c89434');
-    rect(c, cx - 3, baseY - 16, 6, 2, '#b8842c');
-    rect(c, cx - 8, baseY - 7, 16, 7, '#22263c');
-    rect(c, cx - 8, baseY - 7, 16, 2, '#525c80');
-    rect(c, cx - 6, baseY - 5, 12, 4, '#3a4260');
-    oval(c, cx, baseY - 8, 5, 5, '#3e4868');
-    oval(c, cx - 1, baseY - 9, 4, 4, '#6e7ea6');
-    dot(c, cx - 2, baseY - 10, '#b4c2e2', 2);
-    rect(c, cx - 9, baseY - 1, 18, 1, '#141828');
+  // 4) 城楼一层（五开间朱漆列柱、满堂雕花格扇窗、青绿彩画大额枋、斗拱与重檐下顶）
+  lsScan(baseC, laRectQ(tL, yF1Top, tR, yF1Bot - 5), (xx, yy) => yy % 6 === 0 ? '#241016' : '#3a181e');
+  const cols1 = [348, 400, 452, 508, 560, 612];
+  const f1Glows = cols1.map(cx => [cx, 192, 34]);
+  laWashWall(litC, laRectQ(tL, yF1Top, tR, yF1Bot - 5), f1Glows, LA_WALL_GLOW);
+  for (let i = 0; i < cols1.length - 1; i++) {
+    const bx0 = cols1[i] + 5, bx1 = cols1[i + 1] - 5;
+    if (i === 2) laPaintWindowBay(baseC, litC, latC, laRectQ(bx0, 174, bx1, yF1Bot - 8), 4, 3);
+    else laPaintWindowBay(baseC, litC, latC, laRectQ(bx0, 176, bx1, 206), 3, 2, yF1Bot - 6);
   }
-  c.restore(); g.restore();
+  for (const cx of cols1) laDrawColumn(baseC, latC, cx, yF1Top + 4, yF1Bot - 5, 6);
+  // 城楼平座朱漆栏杆
+  for (const [c, pCol, rCol] of [[baseC, '#5c1e1c', '#7c2822'], [latC, '#922a22', '#be3c2a']]) {
+    rect(c, tL - 6, yF1Bot - 15, tR - tL + 12, 2, rCol);
+    rect(c, tL - 6, yF1Bot - 7, tR - tL + 12, 2, pCol);
+    for (let rx = tL - 4; rx <= tR + 4; rx += 6) rect(c, rx, yF1Bot - 14, 1, 8, pCol);
+    for (const cx of cols1) { rect(c, cx - 2, yF1Bot - 17, 4, 12, rCol); dot(c, cx, yF1Bot - 18, '#f0c054'); }
+  }
+  // 城楼一层青绿彩画大额枋与斗拱
+  lsBeamQuad(baseC, laRectQ(tL - 4, yF1Top + 6, tR + 4, yF1Top + 14), { segs: 16, large: true });
+  lsScan(litC, laRectQ(tL - 4, yF1Top + 6, tR + 4, yF1Top + 14), (xx, yy) => lsBayer(xx, yy) < 0.36 ? '#f0a44c' : null);
+  lsDougongRow(baseC, tL - 4, tR + 4, yF1Top - 2, 9, { step: 11 });
+
+  // 城楼下重檐（宽展飞檐，直接承挂「五谷丰登」四盏字灯！）
+  const eave1L = [312, 158], eave1R = [648, 158], ridge1L = [364, 134], ridge1R = [596, 134];
+  laPunch([litC, latC], [ridge1L, ridge1R, eave1R, eave1L]);
+  lsRoofQuad(baseC, ridge1L, ridge1R, eave1L, eave1R, { sag: 2.6, hornL: 9, hornR: 9, cols: 48, uy: 6, ridge: false });
+  // 下重檐垂脊与金饰
+  for (const [a, b] of [[ridge1L, eave1L], [ridge1R, eave1R]]) {
+    line(baseC, a[0], a[1], b[0], b[1] - 3, '#131a2e', 4);
+    line(baseC, a[0], a[1] - 1, b[0], b[1] - 4, '#7d92bc', 1);
+  }
+  lsScan(litC, laRectQ(322, 157, 638, 162), laSoffitGlow);
+
+  // 5) 城楼二层（三开间高阁、雕花格窗、平座回廊、「丰年」御匾、重檐歇山大顶）
+  const uL = 376, uR = 584, yF2Bot = 138, yF2Top = 104;
+  lsScan(baseC, laRectQ(uL, yF2Top, uR, yF2Bot), (xx, yy) => yy % 6 === 0 ? '#261218' : '#3e1a22');
+  const cols2 = [382, 434, 526, 578];
+  laWashWall(litC, laRectQ(uL, yF2Top, uR, yF2Bot), cols2.map(cx => [cx, 122, 32]), LA_WALL_GLOW);
+  for (let i = 0; i < cols2.length - 1; i++) {
+    laPaintWindowBay(baseC, litC, latC, laRectQ(cols2[i] + 5, 113, cols2[i + 1] - 5, 132), i === 1 ? 4 : 2, 1, yF2Bot);
+  }
+  for (const cx of cols2) laDrawColumn(baseC, latC, cx, yF2Top + 2, yF2Bot, 5);
+  // 二层平座栏杆
+  for (const [c, pCol, rCol] of [[baseC, '#5c1e1c', '#7c2822'], [latC, '#962e24', '#c4422c']]) {
+    rect(c, uL - 6, yF2Bot - 8, uR - uL + 12, 2, rCol);
+    for (let rx = uL - 4; rx <= uR + 4; rx += 5) rect(c, rx, yF2Bot - 7, 1, 7, pCol);
+  }
+  lsBeamQuad(baseC, laRectQ(uL - 2, yF2Top + 2, uR + 2, yF2Top + 9), { segs: 10, large: false });
+  lsDougongRow(baseC, uL - 2, uR + 2, yF2Top - 5, 8, { step: 10 });
+
+  // 城楼歇山主顶（宽正脊、双鸱吻、中央宝顶，气势雄伟）
+  const rTopL = [408, 74], rTopR = [552, 74], eTopL = [350, 102], eTopR = [610, 102];
+  laPunch([litC, latC], [rTopL, rTopR, eTopR, eTopL]);
+  lsRoofQuad(baseC, rTopL, rTopR, eTopL, eTopR, { sag: 3.0, hornL: 10, hornR: 10, cols: 44, uy: 6, ridgeH: 4, sagR: 0.6 });
+  for (const [a, b] of [[rTopL, eTopL], [rTopR, eTopR]]) {
+    line(baseC, a[0], a[1], b[0], b[1] - 3, '#131a2e', 4);
+    line(baseC, a[0], a[1] - 1, b[0], b[1] - 4, '#889ec9', 1);
+    dot(baseC, round(lsLerp(a[0], b[0], 0.55)), round(lsLerp(a[1], b[1], 0.55)) - 2, '#f0c258');
+  }
+  // 城楼正脊中央鎏金宝顶
+  poly(baseC, [474, 72, 486, 72, 484, 67, 476, 67], '#8c5c1c');
+  rect(baseC, 476, 67, 8, 1, '#f6c860');
+  oval(baseC, 480, 63, 3, 4, '#e6b44a');
+  dot(baseC, 479, 62, '#fff4be', 2);
+
+  // 城楼「丰年」描金大匾（高悬二层檐下正中，点灯后边缘泛暖金）
+  for (const c of [baseC, latC]) {
+    rect(c, 451, 105, 58, 22, '#2c180c');
+    rect(c, 452, 106, 56, 20, c === latC ? '#f4c85e' : '#c49234');
+    rect(c, 453, 107, 54, 18, '#8a5c1c');
+    rect(c, 454, 108, 52, 16, '#141226');
+    for (let xx = 456; xx < 504; xx += 4) { dot(c, xx, 109, '#b88c38'); dot(c, xx, 122, '#8c6428'); }
+    laPaintGlyph(c, LANTERN_PLAQUE_GLYPHS['丰'], 464, 109, c === latC ? '#fff09c' : '#e8c468', '#5c3810');
+    laPaintGlyph(c, LANTERN_PLAQUE_GLYPHS['年'], 485, 109, c === latC ? '#fff09c' : '#e8c468', '#5c3810');
+  }
 }
 
-/* ── 临街木楼 ── */
+/* ── 两侧连续退远街屋（真正面向街心的斜透视铺面 + 错落飞檐 + 临街山墙厚重立面） ── */
 const LA_PLANK = (xx, yy) => (yy % 5 === 0 ? '#261316' : '#3a1e20');
 const LA_WALL_GLOW = ['#4a2422', '#642f24', '#843f26', '#a4552c', '#c06c34'];
 const LA_UPPER_GLOW = ['#5c3a40', '#7a4a42', '#9c6244', '#bc7c4a'];
+const laSoffitGlow = (xx, yy) => xx % 4 === 0 ? '#6e3020' : lsBayer(xx, yy) < 0.4 ? '#c8743a' : xx % 4 === 1 ? '#a64e28' : '#b86030';
 
-function laPaintDoorBay(baseC, litC, latC, q) {
-  const [x0, yT, x1, , , yB] = q, w = x1 - x0, h = yB - yT, X = f => round(x0 + w * f), Yv = f => round(yT + h * f);
-  lsScan(baseC, q, '#1b0d12');
-  // 半卷竹帘
-  const blind = laRectQ(x0, yT, x1, Yv(0.2));
-  lsScan(baseC, blind, (xx, yy) => (yy % 2 ? '#6e5232' : '#4c3622'));
-  lsScan(latC, blind, (xx, yy) => (yy % 2 ? '#7e603c' : '#543c26'));
-  lsScan(litC, q, (xx, yy) => {
-    const nx = (xx - x0) / w, ny = (yy - yT) / h, d = hypot(nx - 0.5, ny - 0.62);
-    return d < 0.32 ? '#ffca68' : d < 0.6 ? '#ee9a3c' : '#c06c28';
-  });
-  // 柜台和货架在未点灯和点灯两张里都画，门洞里才有东西。
-  for (const [c, counter, jar] of [[baseC, '#2c1614', '#3a1c14'], [litC, '#7c421e', '#8c4820']]) {
-    rect(c, x0 + 2, Yv(0.72), w - 4, yB - Yv(0.72), counter);
-    for (let i = 0; i < 3; i++) rect(c, X(0.32 + i * 0.2) - 1, Yv(0.5) - 3, 3, 4, jar);
-    rect(c, X(0.24), Yv(0.5) + 1, round(w * 0.62), 1, jar);
-  }
-  const leaf = laRectQ(x0 + 1, Yv(0.2), X(0.24), yB);
-  lsScan(baseC, leaf, (xx, yy) => ((xx + yy) % 4 === 0 ? '#4e2218' : '#5e2a1c'));
-  lsScan(latC, leaf, (xx, yy) => ((xx + yy) % 4 === 0 ? '#5e2a1e' : '#743422'));
-  for (const c of [baseC, latC]) {
-    rect(c, x0 - 1, yT - 2, 3, h + 2, '#4c1416');
-    rect(c, x1 - 2, yT - 2, 3, h + 2, '#4c1416');
-    rect(c, x0 - 1, yT - 2, w + 2, 3, '#3c1012');
-    rect(c, x0 - 1, yB - 2, w + 2, 2, '#7c341e');
-    dot(c, X(0.24) - 3, Yv(0.56), c === latC ? '#e6b44a' : '#b8842c', 2);
-  }
-  rect(latC, x0 - 1, yT, 1, h - 2, '#b83828');
-  rect(latC, x1, yT, 1, h - 2, '#c43c2a');
-}
-
-function laPaintWindowBay(baseC, litC, latC, q, nV, nH, yFloor) {
-  lsWinQuad(baseC, litC, latC, q, { barsV: nV, barsH: nH });
-  if (yFloor) {
-    const pan = laRectQ(q[0], q[5] + 3, q[2], yFloor);
-    lsScan(baseC, pan, '#2a1418');
-    rect(baseC, q[0] + 2, q[5] + 5, q[2] - q[0] - 4, max(1, yFloor - q[5] - 7), '#452226');
-    lsScan(litC, pan, (xx, yy) => lsBayer(xx, yy) < 0.5 ? '#6e3426' : '#582a22');
+function laPunch(layers, pts) {
+  for (const c of layers) {
+    c.save();
+    c.globalCompositeOperation = 'destination-out';
+    poly(c, pts.flatMap(p => p.map(round)), '#000');
+    c.restore();
   }
 }
 
@@ -904,186 +948,257 @@ function laDrawColumn(baseC, latC, cx, yT, yB, w) {
     rect(c, x0 - 2, yB - ph, w + 4, ph, '#2b2e46');
     rect(c, x0 - 2, yB - ph, w + 4, 1, c === latC ? '#8a7f86' : '#7c84a6');
   }
-  const h = yB - ph - yT;
+  const h = max(2, yB - ph - yT);
   rect(baseC, x0 - 1, yT, w + 2, h, '#2e0a0e');
   rect(baseC, x0, yT, w, h, LP.redDark);
   rect(baseC, x0 + 1, yT, max(1, w - 2), h, LP.red);
   rect(latC, x0, yT, w, h, '#8c1c1a');
   rect(latC, x0 + 1, yT, max(1, w - 2), h, '#b82a20');
-  rect(latC, x0 + 1, yT + 2, 1, h - 4, '#dc4a30');
+  rect(latC, x0 + 1, yT + 2, 1, max(1, h - 4), '#dc4a30');
   rect(latC, x0, yT + 2, w, 1, '#c89034');
 }
 
-// 檐灯和门窗把木墙照暖，离灯越远越稀。
 function laWashWall(litC, q, glows, pal) {
   lsScan(litC, q, (xx, yy) => {
-    let g = 0.12;
+    let g = 0.14;
     for (const [gx, gy, r] of glows) g += 0.95 * Math.exp(-(((xx - gx) / r) ** 2 + ((yy - gy) / (r * 1.15)) ** 2) * 1.5);
     const i = floor(min(0.999, g) * pal.length + lsBayer(xx, yy) - 0.35 - (yy % 5 === 0 ? 0.9 : 0));
     return i < 0 ? null : pal[min(pal.length - 1, i)];
   });
 }
 
-// 檐口底边：椽子一明一暗，灯光从下往上照。
-const laSoffitGlow = (xx, yy) => xx % 4 === 0 ? '#6e3020' : lsBayer(xx, yy) < 0.4 ? '#c8743a' : xx % 4 === 1 ? '#a64e28' : '#b86030';
-
-const LA_HOUSE_D = 40, LA_PLINTH = 4;
-// 屋面压住的墙不能再透出灯光：点灯层叠在常驻层上面，得把屋面这一块挖掉。
-function laPunch(layers, pts) {
-  for (const c of layers) {
-    c.save();
-    c.globalCompositeOperation = 'destination-out';
-    poly(c, pts.flatMap(p => p.map(round)), '#000');
-    c.restore();
+function laPaintDoorBay(baseC, litC, latC, q) {
+  const x0 = min(q[0], q[6]), x1 = max(q[2], q[4]), yT = min(q[1], q[3]), yB = max(q[5], q[7]);
+  const w = max(6, x1 - x0), h = max(8, yB - yT);
+  lsScan(baseC, q, '#1b0d12');
+  lsScan(litC, q, (xx, yy) => {
+    const nx = (xx - x0) / w, ny = (yy - yT) / h, d = hypot(nx - 0.5, ny - 0.56);
+    const idx = floor(clamp(1.05 - d * 1.1) * 4 + lsBayer(xx, yy) - 0.35);
+    return idx < 0 ? '#5c261c' : ['#863a20', '#b45c26', '#dc8a34', '#f2ba58'][min(3, idx)];
+  });
+  // 门框四边（严格贴合透视四边形）
+  for (const [c, col] of [[baseC, '#441214'], [latC, '#8a221c']]) {
+    line(c, q[0], q[1], q[2], q[3], col, 2);
+    line(c, q[2], q[3], q[4], q[5], col, 2);
+    line(c, q[4], q[5], q[6], q[7], col, 2);
+    line(c, q[6], q[7], q[0], q[1], col, 2);
   }
-}
-// 从高处看下来，出檐会挡住墙头，望板看不见，只露檐口那道边。
-function laPaintRoof(baseC, litC, latC, h, eave, ridge) {
-  const { y } = h, s = laS(y), ov = 7;
-  const yR = y - LA_HOUSE_D / 2, yE = y + 9, X0 = h.x0 - ov, X1 = h.x1 + ov;
-  const r0 = laP(X0, yR, ridge), r1 = laP(X1, yR, ridge), e0 = laP(X0, yE, eave), e1 = laP(X1, yE, eave);
-  const side = h.x0 > 0 ? -1 : 1;
-  laPunch([litC, latC], [r0, r1, e1, e0]);
-  lsRoofQuad(baseC, r0, r1, e0, e1, { sag: 1.4, hornL: 4, hornR: 4, sagR: 0.6, ridgeH: 3, cols: max(12, round((e1[0] - e0[0]) / 6)), uy: 4 });
-  // 垂脊和博风板顺着屋面两边走
-  for (const [a, b, sd] of [[r0, e0, -1], [r1, e1, 1]]) {
-    const ex = b[0], ey = b[1] - 4;
-    if (sd === side) line(baseC, a[0] + sd * 2, a[1] + 3, ex + sd * 2, ey + 3, '#5a281c', 2);
-    line(baseC, a[0], a[1], ex, ey, '#131a2e', 4);
-    line(baseC, a[0], a[1] - 1, ex, ey - 1, '#50628e', 2);
-    line(baseC, a[0], a[1] - 2, ex, ey - 2, '#8b9dc6', 1);
-  }
-  const N = 24, band = [];
-  for (let i = 0; i <= N; i++) { const u = i / N; band.push(lsLerp(e0[0], e1[0], u), e0[1] + 1.4 * 4 * u * (1 - u) - 4 * ((1 - u) ** 3 + u ** 3) + 1); }
-  for (let i = N; i >= 0; i--) band.push(band[i * 2], band[i * 2 + 1] + 4);
-  lsScan(litC, band, laSoffitGlow);
-  return { eaveY: round(e0[1] + 4), s };
+  // 店内温暖柜台剪影
+  const ct = lsSubQuad(q, 0.08, 0.68, 0.92, 0.96);
+  lsScan(baseC, ct, '#2c1614');
+  lsScan(litC, ct, '#6e381c');
 }
 
-function laPaintHouse(h, lamps) {
-  const { y, x0, x1, bays, kind } = h, s = laS(y), tower = kind === 'tower';
-  const inner = x0 > 0 ? x0 : x1, sideIn = x0 > 0 ? -1 : 1;
-  const cx = i => round(laX(lsLerp(x0 + 2, x1 - 2, i / bays), y));
-  const Yz = Z => round(y - Z * s);
-  const topZ = tower ? 126 : 66, eave = tower ? 126 : 70, ridge = tower ? 160 : 103;
-  const foot = y + LA_PLINTH;
-  const colW = max(3, round(4.6 * s));
+function laPaintWindowBay(baseC, litC, latC, q, nV, nH, yFloor) {
+  lsWinQuad(baseC, litC, latC, q, { barsV: nV, barsH: nH });
+  if (yFloor) {
+    const pan = [q[6], q[7] + 2, q[4], q[5] + 2, q[4], yFloor, q[6], yFloor];
+    lsScan(baseC, pan, '#2a1418');
+    lsScan(litC, pan, (xx, yy) => lsBayer(xx, yy) < 0.5 ? '#6e3426' : '#582a22');
+  }
+}
+
+// 绘制一进沿街斜透视铺面（面向街心的主立面 + 面向镜头的近端山墙 + 斜挑飞檐）
+function laPaintStreetBuilding(h, lamps) {
+  const { side, y0, y1, curb, outer, floors, h1, h2 = 0, roofH, bays } = h;
+  const tower = floors === 2;
+  const totalH = h1 + (tower ? h2 : 0);
+  const foot = y1;
+  const midY = round(y0 * 0.35 + y1 * 0.65);
+
+  // 将任意 (进深插值 t∈[0,1], 离地高度 Z) 映射到沿街面屏幕坐标
+  const fPt = (t, Z) => laP(curb, lsLerp(y0, y1, t), Z);
+  // 近端面向镜头的外山墙边缘（收束在画卷宽度之内，给远景双塔与夜色留呼吸感）
+  const outXAt = y => 480 + side * min(abs(outer * laS(y)), laScrollHalfW(y) - 6);
+  const gPt = (y, Z) => [outXAt(y), y - Z * laS(y)];
 
   const card = laCard(h.id, foot, (baseC, litC, latC) => {
-    const quad = (...pts) => pts.flatMap(p => p.map(round));
-    // 朝街心的山墙：往灭点收，只露窄窄一条。
-    const side = quad(laP(inner, y, topZ), laP(inner, y - LA_HOUSE_D / 2, ridge - 5), laP(inner, y - LA_HOUSE_D, topZ), laP(inner, y - LA_HOUSE_D), laP(inner, y));
-    lsScan(baseC, side, (xx, yy) => yy % 5 === 0 ? '#1a0d12' : '#2b161a');
-    lsScan(litC, side, (xx, yy) => {
-      const n = (y - yy) / (topZ * s);
-      return yy % 5 === 0 || lsBayer(xx, yy) < 0.3 + n * 0.5 ? '#46221e' : '#744026';
+    const q = (...pts) => pts.flatMap(p => p.map(round));
+
+    // A) 面向镜头的近端传统宋式山墙（青砖夯墙 + 穿斗木构梁柱 + 细密花格窗，不画巨型现代方窗！）
+    const pC0 = fPt(1, 0), pCT = fPt(1, totalH);
+    const pO0 = gPt(y1, 0), pOT = gPt(y1, totalH);
+    const gablePeakX = (pCT[0] + pOT[0]) * 0.5 + side * 4;
+    const gablePeakY = pCT[1] - roofH * laS(y1) * 0.88;
+    const gablePoly = q(pC0, pCT, [gablePeakX, gablePeakY], pOT, pO0);
+    lsScan(baseC, gablePoly, (xx, yy) => {
+      if (yy < pCT[1]) return yy % 4 === 0 ? '#180f18' : '#261722'; // 山花木板
+      const row = floor(yy / 5), brick = floor((xx + (row & 1) * 6) / 12);
+      if (yy % 5 === 0 || (xx + (row & 1) * 6) % 12 === 0) return '#1a121c';
+      return laHash(brick, row) < 0.45 ? '#2c1c28' : '#362230';
     });
-    for (const Z of tower ? [47, 80, 118] : [47]) {
-      const [ax, ay] = laP(inner, y, Z), [bx, by] = laP(inner, y - LA_HOUSE_D, Z);
-      line(baseC, ax, ay, bx, by, '#6e1c1a', 2);
-      line(latC, ax, ay, bx, by, '#8e2a1e', 2);
+    lsScan(litC, gablePoly, (xx, yy) => {
+      const nearStreet = clamp(1 - abs(xx - pC0[0]) / max(28, abs(pO0[0] - pC0[0])));
+      return nearStreet > 0.25 && lsBayer(xx, yy) < nearStreet * 0.56 ? '#5e3026' : null;
+    });
+    // 山墙外沿朱柱、穿斗中柱与夯石基脚
+    const xMinG = round(min(pC0[0], pO0[0])), xMaxG = round(max(pC0[0], pO0[0])), gW = xMaxG - xMinG;
+    rect(baseC, xMinG, round(y1) - 6, gW, 6, '#282e46');
+    rect(baseC, xMinG, round(y1) - 6, gW, 1, '#68749a');
+    for (const f of [0.06, 0.50, 0.94]) {
+      const cx = round(xMinG + gW * f);
+      laDrawColumn(baseC, latC, cx, round(pCT[1]), round(y1) - 4, 4);
     }
-    {
-      const [bx, by] = laP(inner, y - LA_HOUSE_D);
-      line(baseC, bx, by, bx, by - topZ * s, '#3c1014', 2);
-    }
-
-    // 台基和石阶
-    laBox(baseC, x0 - 4, x1 + 4, y + LA_PLINTH, LA_PLINTH, 4, { front: '#2c3048', top: '#5a6080', side: '#20243a', rim: '#7c84a6' });
-    laBox(latC, x0 - 4, x1 + 4, y + LA_PLINTH, LA_PLINTH, 4, { front: '#3c3448', top: '#8a7480', side: '#2a2438', rim: '#c09c84' });
-
-    // 一层墙面、柱、门窗
-    const yG = Yz(4), xa = round(laX(x0, y)), xb = round(laX(x1, y));
-    lsScan(baseC, laRectQ(xa, Yz(tower ? 76 : topZ), xb, yG), LA_PLANK);
-    const lampX = [], glows = [];
-    for (const i of h.lamps) lampX.push([cx(i), i]);
-    for (const [gx] of lampX) glows.push([gx, Yz(36), 30 * s]);
-    for (let i = 0; i < bays; i++) glows.push([(cx(i) + cx(i + 1)) / 2, Yz(26), 24 * s]);
-    laWashWall(litC, laRectQ(xa, Yz(tower ? 76 : topZ), xb, yG), glows, LA_WALL_GLOW);
-    for (let i = 0; i < bays; i++) {
-      const a = cx(i) + 5, b = cx(i + 1) - 4;
-      if (h.door.includes(i)) laPaintDoorBay(baseC, litC, latC, laRectQ(a, Yz(44), b, yG));
-      else laPaintWindowBay(baseC, litC, latC, laRectQ(a, Yz(43), b, Yz(18)), b - a > 34 ? 3 : 2, 2, yG);
-    }
-    for (let i = 0; i <= bays; i++) laDrawColumn(baseC, latC, cx(i), Yz(53), yG, colW);
-    const beam = laRectQ(xa, Yz(53), xb, Yz(46));
-    lsBeamQuad(baseC, beam, { segs: bays * 3 });
-    lsScan(litC, laRectQ(xa, Yz(53), xb, Yz(46)), (xx, yy) => lsBayer(xx, yy) < 0.34 ? '#e89a48' : null);
-    for (const i of h.door) {
-      const mid = (cx(i) + cx(i + 1)) / 2, half = 15 / s;
-      const X = (mid - 480) / s;
-      laBox(baseC, X - half, X + half, y + LA_PLINTH + 4, 4, 2, { front: '#262a40', top: '#4c5272', side: '#1c2034', rim: '#6c7496' });
-      laBox(latC, X - half, X + half, y + LA_PLINTH + 4, 4, 2, { front: '#3a3244', top: '#7e6a78', side: '#262034', rim: '#b8947c' });
-    }
-
-    if (tower) {
-      // 二层：白墙、槛窗、栏杆
-      lsScan(baseC, laRectQ(xa, Yz(topZ), xb, Yz(76)), (xx, yy) => yy % 7 === 0 ? '#382834' : '#4a3644');
-      const up = [];
-      for (const i of h.upper) up.push([cx(i), Yz(98), 28 * s]);
-      for (let i = 0; i < bays; i++) up.push([(cx(i) + cx(i + 1)) / 2, Yz(94), 24 * s]);
-      laWashWall(litC, laRectQ(xa, Yz(topZ), xb, Yz(76)), up, LA_UPPER_GLOW);
-      for (let i = 0; i < bays; i++) laPaintWindowBay(baseC, litC, latC, laRectQ(cx(i) + 5, Yz(103), cx(i + 1) - 4, Yz(84)), 3, 1);
-      for (let i = 0; i <= bays; i++) laDrawColumn(baseC, latC, cx(i), Yz(110), Yz(76), colW);
-      lsBeamQuad(baseC, laRectQ(xa, Yz(110), xb, Yz(104)), { segs: bays * 3 });
-      // 腰檐
-      const ov = 7, k0 = laP(x0, y, 77), k1 = laP(x1, y, 77), f0 = laP(x0 - ov, y + 8, 65), f1 = laP(x1 + ov, y + 8, 65);
-      laPunch([litC, latC], [k0, k1, f1, f0]);
-      const fIn = sideIn > 0 ? f1 : f0, kIn = sideIn > 0 ? k1 : k0;
-      const kb = laP(inner, y - LA_HOUSE_D, 77), fb = laP(inner + sideIn * ov, y - LA_HOUSE_D - 8, 65);
-      poly(baseC, quad(kIn, kb, fb, fIn), '#1d2540');
-      line(baseC, fIn[0], fIn[1], fb[0], fb[1], '#50628e', 1);
-      lsRoofQuad(baseC, k0, k1, f0, f1, { sag: 1, hornL: 3, hornR: 3, cols: max(12, round((f1[0] - f0[0]) / 6)), uy: 4, ridge: false });
-      for (const [a, b] of [[k0, f0], [k1, f1]]) { line(baseC, a[0], a[1], b[0], b[1] - 3, '#131a2e', 3); line(baseC, a[0], a[1] - 1, b[0], b[1] - 4, '#8b9dc6', 1); }
-      lsScan(litC, laRectQ(round(f0[0]) + 3, round(f0[1]) + 1, round(f1[0]) - 3, round(f0[1]) + 5), laSoffitGlow);
-      // 平座栏杆
-      const yT = Yz(86), yB = Yz(76);
-      for (const [c, post, rail] of [[baseC, '#6e2c20', '#7c3426'], [latC, '#8c3c28', '#a04a30']]) {
-        for (let xx = xa + 2; xx < xb - 1; xx += 4) rect(c, xx, yT, 1, yB - yT, post);
-        rect(c, xa - 1, yT - 1, xb - xa + 2, 2, rail);
-        rect(c, xa - 1, yB - 2, xb - xa + 2, 2, post);
-        for (let i = 0; i <= bays; i++) { rect(c, cx(i) - 1, yT - 3, 3, yB - yT + 3, rail); dot(c, cx(i), yT - 4, '#d8a444'); }
+    // 最前排 l4 / r4 山墙：开精致宋式双联格窗（与前方粮摊、灯摊和谐成背景，不抢主焦点！）
+    if ((h.id === 'l4' || h.id === 'r4') && gW > 70) {
+      const midG = round((xMinG + xMaxG) * 0.5);
+      // 底层一左一右两扇窄木格窗（避开下方粮摊/灯摊，只露温暖木格微光）
+      const y1T = round(y1 - h1 * laS(y1) * 0.72), y1B = round(y1 - h1 * laS(y1) * 0.28);
+      laPaintWindowBay(baseC, litC, latC, laRectQ(xMinG + 14, y1T, midG - 10, y1B), 3, 2);
+      laPaintWindowBay(baseC, litC, latC, laRectQ(midG + 10, y1T, xMaxG - 14, y1B), 3, 2);
+      // 二层雕花栏杆与三开间精致花格窗
+      if (tower) {
+        const y2B = round(y1 - (h1 + 14) * laS(y1)), y2T = round(y1 - (totalH - 12) * laS(y1));
+        laPaintWindowBay(baseC, litC, latC, laRectQ(xMinG + 16, y2T, midG - 8, y2B), 4, 2);
+        laPaintWindowBay(baseC, litC, latC, laRectQ(midG + 8, y2T, xMaxG - 16, y2B), 4, 2);
+        // 一二层间山墙小挑檐（彻底打破平箱感！）
+        const yBelt = round(y1 - h1 * laS(y1));
+        rect(baseC, xMinG - 4, yBelt - 3, gW + 8, 5, '#19223a');
+        rect(baseC, xMinG - 4, yBelt - 4, gW + 8, 2, '#6276a4');
+        rect(baseC, xMinG - 2, yBelt + 2, gW + 4, 2, '#4a1816');
       }
     }
-    laPaintRoof(baseC, litC, latC, h, eave, ridge);
+    // 山墙梁枋与山花人字博风板（宋式悬山韵味）
+    for (const Z of tower ? [h1, totalH] : [totalH]) {
+      const a = fPt(1, Z), b = gPt(y1, Z);
+      line(baseC, a[0], a[1], b[0], b[1], '#4c1818', 3);
+      line(latC, a[0], a[1], b[0], b[1], '#8c2c22', 2);
+    }
+    line(baseC, pCT[0], pCT[1], gablePeakX, gablePeakY, '#141c30', 4);
+    line(baseC, pOT[0], pOT[1], gablePeakX, gablePeakY, '#141c30', 4);
+    line(baseC, pCT[0], pCT[1] - 1, gablePeakX, gablePeakY - 1, '#7a90ba', 1);
+    line(baseC, pOT[0], pOT[1] - 1, gablePeakX, gablePeakY - 1, '#7a90ba', 1);
+    // 山花正中悬鱼木雕
+    rect(baseC, round(gablePeakX) - 2, round(gablePeakY) + 3, 4, 7, '#a8742a');
+    dot(baseC, round(gablePeakX), round(gablePeakY) + 9, '#f2c862', 2);
 
+    // B) 面向街心的主斜透视立面（店铺大门、暖窗、红柱、彩画额枋全部沿街退远！）
+    const wall1 = q(fPt(0, h1), fPt(1, h1), fPt(1, 0), fPt(0, 0));
+    lsScan(baseC, wall1, LA_PLANK);
+    const glows1 = [];
+    for (let i = 0; i < bays; i++) {
+      const mp = fPt((i + 0.5) / bays, h1 * 0.48);
+      glows1.push([mp[0], mp[1], 32 * laS(lsLerp(y0, y1, (i + 0.5) / bays))]);
+    }
+    laWashWall(litC, wall1, glows1, LA_WALL_GLOW);
+
+    // 底层台基石沿
+    const plinth = q(fPt(0, 7), fPt(1, 7), fPt(1, 0), fPt(0, 0));
+    lsScan(baseC, plinth, '#303652');
+    line(baseC, ...fPt(0, 7), ...fPt(1, 7), '#7c86ac', 1);
+
+    // 底层各开间门窗（沿透视梯形逐间绘制）
+    for (let i = 0; i < bays; i++) {
+      const t0 = (i + 0.14) / bays, t1 = (i + 0.86) / bays;
+      if (h.door.includes(i)) {
+        laPaintDoorBay(baseC, litC, latC, q(fPt(t0, h1 * 0.78), fPt(t1, h1 * 0.78), fPt(t1, 7), fPt(t0, 7)));
+      } else {
+        laPaintWindowBay(baseC, litC, latC, q(fPt(t0, h1 * 0.76), fPt(t1, h1 * 0.76), fPt(t1, h1 * 0.30), fPt(t0, h1 * 0.30)), 2, 2);
+      }
+    }
+    // 底层朱漆立柱与彩画额枋
+    for (let i = 0; i <= bays; i++) {
+      const t = i / bays, topP = fPt(t, h1 * 0.90), botP = fPt(t, 6);
+      const cw = max(2, round(4.5 * laS(lsLerp(y0, y1, t))));
+      laDrawColumn(baseC, latC, round(botP[0]), round(topP[1]), round(botP[1]), cw);
+    }
+    lsBeamQuad(baseC, q(fPt(0, h1 * 0.92), fPt(1, h1 * 0.92), fPt(1, h1 * 0.80), fPt(0, h1 * 0.80)), { segs: bays * 3 });
+
+    // C) 若为二层阁楼：画挑出腰檐、二层白墙暖窗、平座木栏杆
+    if (tower) {
+      const wall2 = q(fPt(0, totalH), fPt(1, totalH), fPt(1, h1), fPt(0, h1));
+      lsScan(baseC, wall2, (xx, yy) => yy % 7 === 0 ? '#342432' : '#483444');
+      const glows2 = [];
+      for (let i = 0; i < bays; i++) {
+        const mp = fPt((i + 0.5) / bays, h1 + h2 * 0.52);
+        glows2.push([mp[0], mp[1], 28 * laS(lsLerp(y0, y1, (i + 0.5) / bays))]);
+      }
+      laWashWall(litC, wall2, glows2, LA_UPPER_GLOW);
+      for (let i = 0; i < bays; i++) {
+        const t0 = (i + 0.14) / bays, t1 = (i + 0.86) / bays;
+        laPaintWindowBay(baseC, litC, latC, q(fPt(t0, h1 + h2 * 0.78), fPt(t1, h1 + h2 * 0.78), fPt(t1, h1 + h2 * 0.24), fPt(t0, h1 + h2 * 0.24)), 2, 1);
+      }
+      for (let i = 0; i <= bays; i++) {
+        const t = i / bays, topP = fPt(t, totalH - 4), botP = fPt(t, h1);
+        laDrawColumn(baseC, latC, round(botP[0]), round(topP[1]), round(botP[1]), max(2, round(4 * laS(lsLerp(y0, y1, t)))));
+      }
+      // 二层挑台栏杆
+      const rT0 = fPt(0, h1 + 18), rT1 = fPt(1, h1 + 18), rB0 = fPt(0, h1 + 2), rB1 = fPt(1, h1 + 2);
+      for (const [c, col] of [[baseC, '#7c2e22'], [latC, '#b0482e']]) {
+        line(c, rT0[0], rT0[1], rT1[0], rT1[1], col, 2);
+        line(c, rB0[0], rB0[1], rB1[0], rB1[1], col, 2);
+        const posts = max(6, bays * 4);
+        for (let k = 0; k <= posts; k++) {
+          const u = k / posts;
+          line(c, lsLerp(rT0[0], rT1[0], u), lsLerp(rT0[1], rT1[1], u), lsLerp(rB0[0], rB1[0], u), lsLerp(rB0[1], rB1[1], u), col, 1);
+        }
+      }
+      // 朝街心探出的斜挑腰檐（一二层之间的重檐瓦垄！）
+      const wR0 = fPt(0, h1 + 4), wR1 = fPt(1, h1 + 4);
+      const wE0 = laP(curb - side * 26, y0, h1 - 12), wE1 = laP(curb - side * 26, y1 + 2, h1 - 12);
+      const waistQ = side < 0 ? [wR0, wR1, wE0, wE1] : [wR1, wR0, wE1, wE0];
+      laPunch([litC, latC], [wR0, wR1, wE1, wE0]);
+      lsRoofQuad(baseC, waistQ[0], waistQ[1], waistQ[2], waistQ[3], { sag: 1.2, hornL: 3, hornR: 3, cols: 14, uy: 4, ridge: false });
+      lsScan(litC, q(wE0, wE1, [wE1[0], wE1[1] + 5], [wE0[0], wE0[1] + 5]), laSoffitGlow);
+    }
+
+    // D) 斜透视主屋顶：从朝外侧屋脊斜倾覆盖向街心飞檐（视角压低后只见优雅斜檐与翘角，不见呆板大平面！）
+    const eaveIn0 = laP(curb - side * 32, y0 - 2, totalH - 10);
+    const eaveIn1 = laP(curb - side * 34, y1 + 4, totalH - 10);
+    const ridgeOut0 = [lsLerp(fPt(0, totalH)[0], gPt(y0, totalH)[0], 0.58), fPt(0, totalH + roofH)[1]];
+    const ridgeOut1 = [lsLerp(fPt(1, totalH)[0], gPt(y1, totalH)[0], 0.58), fPt(1, totalH + roofH)[1]];
+    const roofArgs = side < 0 ? [ridgeOut0, ridgeOut1, eaveIn0, eaveIn1] : [ridgeOut1, ridgeOut0, eaveIn1, eaveIn0];
+    laPunch([litC, latC], [ridgeOut0, ridgeOut1, eaveIn1, eaveIn0]);
+    lsRoofQuad(baseC, roofArgs[0], roofArgs[1], roofArgs[2], roofArgs[3], {
+      sag: 1.8, hornL: 6, hornR: 6, cols: max(12, bays * 6), uy: 5, ridgeH: 3, sagR: 0.5
+    });
+    // 近端垂脊与飞翘檐角
+    line(baseC, ridgeOut1[0], ridgeOut1[1], eaveIn1[0], eaveIn1[1] - 3, '#131a2e', 4);
+    line(baseC, ridgeOut1[0], ridgeOut1[1] - 1, eaveIn1[0], eaveIn1[1] - 4, '#889ec9', 1);
+    lsScan(litC, q(eaveIn0, eaveIn1, [eaveIn1[0], eaveIn1[1] + 5], [eaveIn0[0], eaveIn0[1] + 5]), laSoffitGlow);
+
+    // 铺面招牌（「米」/「灯」）、檐下晒粮、挑旗杆
     if (h.sign) {
-      const i = h.door[0], sx = cx(i + 1), sy = Yz(51);
+      const sp = fPt(0.55, h1 * 0.84), sx = round(sp[0]), sy = round(sp[1]);
       for (const c of [baseC, latC]) {
-        rect(c, sx - 12, sy, 24, 20, '#2c1612');
-        rect(c, sx - 11, sy + 1, 22, 18, '#c89434');
-        rect(c, sx - 10, sy + 2, 20, 16, '#5e1412');
-        lsPixelGlyph(c, '米', sx - 8, sy + 2, '#f8d878');
+        rect(c, sx - 11, sy, 22, 19, '#2c1612');
+        rect(c, sx - 10, sy + 1, 20, 17, '#c89434');
+        rect(c, sx - 9, sy + 2, 18, 15, '#5e1412');
+        if (h.sign === '米') lsPixelGlyph(c, '米', sx - 8, sy + 2, '#f8d878');
+        else diamond(c, sx, sy + 9, 5, '#f8d878');
       }
     }
     if (h.harvest) {
-      // 檐下晒着玉米、辣椒
+      const hp = fPt(0.28, h1 * 0.86);
       for (const c of [baseC, latC]) {
-        lsCornBunch(c, cx(0) + 13, Yz(52), 15, 0);
-        lsChiliString(c, cx(1) - 13, Yz(51), 17, 0, 5);
+        lsCornBunch(c, round(hp[0]), round(hp[1]), 14, 0);
+        lsChiliString(c, round(hp[0]) + 10, round(hp[1]) + 2, 16, 0, 5);
       }
     }
     if (h.banner) {
-      const b = h.banner, by = Yz(b.Z);
+      const b = h.banner, bp = fPt(0.65, b.Z), bx = round(bp[0]), by = round(bp[1]), dir = -side;
       for (const c of [baseC, latC]) {
-        line(c, round(laX(inner, y)), by, round(laX(inner, y)) + sideIn * (b.w + 9), by, '#2c1612', 3);
-        line(c, round(laX(inner, y)), by - 1, round(laX(inner, y)) + sideIn * (b.w + 9), by - 1, '#8c5230', 1);
-        line(c, round(laX(inner, y)), by - 8, round(laX(inner, y)) + sideIn * 12, by - 1, '#6e3c24', 1);
+        line(c, bx, by, bx + dir * (b.w + 8), by, '#2c1612', 3);
+        line(c, bx, by - 1, bx + dir * (b.w + 8), by - 1, '#985c34', 1);
       }
     }
-  });
+  }, { d: laD(midY) });
 
-  const hang = (i, Z, upper, sz) => {
-    const eaveY = round(laP(0, y + 9, Z)[1]) + 3, palace = (i + (x0 > 0 ? 1 : 0) + (upper ? 1 : 0)) % 3 === 1;
-    lamps.push(laLamp(h.id, cx(i), eaveY, 5, sz * s, palace ? 'palace' : 'round', cx(i), foot + 4, x0 > 0 ? 1 : -1, { upper, pal: (i + (upper ? 1 : 0)) % 4 === 3 ? 1 : 0 }));
+  // 在斜挑飞檐下挂一排透视缩放的宫灯与圆灯
+  const hang = (idx, Z, upper, sz) => {
+    const t = clamp((idx + 0.35) / (bays + 0.5), 0.14, 0.88);
+    const yy = lsLerp(y0, y1, t), s = laS(yy);
+    const [hx, hy] = laP(curb - side * 24, yy, Z - 10);
+    const palace = (idx + (side > 0 ? 1 : 0) + (upper ? 1 : 0)) % 3 === 1;
+    lamps.push(laLamp(h.id, round(hx), round(hy) + 3, max(3, round(5 * s)), max(0.32, sz * s),
+      palace ? 'palace' : 'round', round(hx), round(yy) + 2, side, { upper, pal: (idx + (upper ? 1 : 0)) % 4 === 3 ? 1 : 0 }));
   };
-  for (const i of h.lamps) hang(i, eave === 70 ? 70 : 65, false, 0.6);
-  for (const i of h.upper || []) hang(i, eave, true, 0.54);
+  for (const i of h.lamps || []) hang(i, tower ? h1 - 2 : totalH, false, 0.62);
+  for (const i of h.upper || []) hang(i, totalH, true, 0.54);
   return card;
 }
 
-/* ── 灯 ── */
-// 点亮先后按灯离火星路线的远近排，右街归第一段，左街归第二段，互不抢跑。
+/* ── 灯位生成 ── */
 function laLamp(layer, hookX, hookY, cordLen, s, kind, fx, fy, side, more = {}) {
   const m = kind === 'palace' ? lsPalaceMetrics(s) : lsRoundMetrics(s);
   const y = hookY + cordLen - (kind === 'palace' ? m.topOff : m.topYOff);
@@ -1094,7 +1209,7 @@ function laLamp(layer, hookX, hookY, cordLen, s, kind, fx, fy, side, more = {}) 
   };
 }
 
-/* ── 街灯、两处摊子、街口灯杆 ── */
+/* ── 街灯杆、粮摊、灯摊与街口主宫灯 ── */
 function laBambooPole(c, x0, y0, x1, y1, w = 4) {
   line(c, x0, y0, x1, y1, '#22150e', w + 2);
   line(c, x0, y0, x1, y1, '#5e462a', w);
@@ -1109,103 +1224,90 @@ function laBambooPole(c, x0, y0, x1, y1, w = 4) {
 const laShadow = (c, x, y, rx, ry, a = 0.55) => oval(c, round(x), round(y), rx, ry, 'rgba(10,7,20,' + a + ')');
 
 function laPostCard(X, y, i, lamps) {
-  const s = laS(y), x = round(laX(X, y)), sd = X > 0 ? -1 : 1, top = round(y - 64 * s), arm = round(9 * s), hx = x + sd * arm;
+  const s = laS(y), x = round(laX(X, y)), sd = X > 0 ? -1 : 1, top = round(y - 74 * s), arm = round(11 * s), hx = x + sd * arm;
   const card = laCard('post' + i, y, c => {
-    laShadow(c, x, y, 6, 2);
-    rect(c, x - 4, y - 4, 8, 4, '#2b2e46'); rect(c, x - 4, y - 4, 8, 1, '#7c84a6');
-    rect(c, x - 2, top, 4, y - 4 - top, '#22100e');
-    rect(c, x - 1, top, 2, y - 4 - top, '#6a3222'); rect(c, x - 1, top, 1, y - 4 - top, '#a85a3c');
-    rect(c, x - 2, y - round(24 * s), 4, 2, '#c89434');
+    laShadow(c, x, y, max(3, round(6 * s)), 2);
+    rect(c, x - 3, y - 4, 6, 4, '#2b2e46'); rect(c, x - 3, y - 4, 6, 1, '#7c84a6');
+    rect(c, x - 2, top, 4, max(4, y - 4 - top), '#22100e');
+    rect(c, x - 1, top, 2, max(4, y - 4 - top), '#6a3222'); rect(c, x - 1, top, 1, max(4, y - 4 - top), '#a85a3c');
     rect(c, min(x, hx) - 1, top + 3, arm + 3, 2, '#2c1612'); rect(c, min(x, hx) - 1, top + 3, arm + 3, 1, '#8c5230');
-    line(c, x + sd, top + 9, x + sd * 6, top + 4, '#5e3020', 1);
-    poly(c, [x - 6, top + 1, x + 6, top + 1, x + 2, top - 4, x - 2, top - 4], '#26304c');
-    line(c, x - 6, top, x + 5, top, '#8b9dc6', 1); dot(c, x - 1, top - 6, '#e6b44a', 2);
+    poly(c, [x - 5, top + 1, x + 5, top + 1, x + 2, top - 3, x - 2, top - 3], '#26304c');
+    dot(c, x - 1, top - 5, '#e6b44a', 2);
   });
-  lamps.push(laLamp('post' + i, hx, top + 5, 4, 0.62 * s, 'round', hx, y, X > 0 ? 1 : -1));
+  lamps.push(laLamp('post' + i, hx, top + 5, max(3, round(4 * s)), max(0.36, 0.64 * s), 'round', hx, y, X > 0 ? 1 : -1));
   return card;
 }
 
-// 粮摊：长桌、麻袋垛、挂谷穗灯的木杆，各有各的落脚点。
 function laGrainCards() {
-  const y = 408, X0 = -372, X1 = -262, Z = 17, s = laS(y), xa = round(laX(X0, y)), xb = round(laX(X1, y));
+  const y = 418, X0 = -362, X1 = -254, Z = 18, s = laS(y), xa = round(laX(X0, y)), xb = round(laX(X1, y));
   const front = round(y - Z * s);
   const table = laCard('grain', y, c => {
-    lsPerson(c, 166, 388, round(LA_PERSON * laS(388)), { robe: 'blue', view: 'front', hair: 'cap', sash: '#c89634', lightDir: 1 });
+    lsPerson(c, 196, 398, round(LA_PERSON * laS(398)), { robe: 'blue', view: 'front', hair: 'cap', sash: '#c89634', lightDir: 1 });
     laShadow(c, (xa + xb) / 2, y, (xb - xa) / 2 + 3, 3, 0.6);
-    laBox(c, X0, X1, y, 18, Z, { front: '#3c1412', top: '#8a4c2c', side: '#2a0f0e', rim: '#c47c46' });
-    for (let k = 1; k < 3; k++) {
-      const yy = y - 18 * k / 3, p = laP(X0 + 2, yy, Z), q = laP(X1 - 2, yy, Z);
-      line(c, p[0], p[1], q[0], q[1], '#6e3a22', 1);
-    }
-    rect(c, xa + 1, front + 2, xb - xa - 2, y - front - 4, '#6e221a');
+    laBox(c, X0, X1, y, 16, Z, { front: '#3c1412', top: '#8a4c2c', side: '#2a0f0e', rim: '#c47c46' });
+    rect(c, xa + 1, front + 2, xb - xa - 2, max(2, y - front - 4), '#6e221a');
     for (let i = 0; i < 3; i++) {
-      const w = (xb - xa - 8) / 3, px = round(xa + 4 + i * w), pw = round(w) - 4, py = front + 3, ph = y - front - 6;
-      rect(c, px, py, pw, ph, '#8a5a28'); rect(c, px + 1, py + 1, pw - 2, ph - 2, '#5c1814');
-      diamond(c, px + (pw >> 1), py + (ph >> 1), 3, '#d8a444'); dot(c, px + (pw >> 1), py + (ph >> 1), '#7c241c');
+      const w = (xb - xa - 8) / 3, px = round(xa + 4 + i * w), pw = max(4, round(w) - 4), py = front + 3, ph = max(4, y - front - 6);
+      rect(c, px, py, pw, ph, '#8a5a28'); rect(c, px + 1, py + 1, max(2, pw - 2), max(2, ph - 2), '#5c1814');
+      diamond(c, px + (pw >> 1), py + (ph >> 1), 3, '#d8a444');
     }
     const at = yy => round(yy - Z * laS(yy));
-    lsBarrel(c, 146, at(396), 16, 10, 11, LP.wheat);
-    lsBarrel(c, 190, at(396), 15, 9, 19, LP.rice);
-    lsBasket(c, 216, at(397), 7, 7, LP.date, 31);
-    lsWinnowTray(c, 168, at(403), 10, 3, LP.rice, 13);
-    lsMound(c, 205, at(405), 7, 5, LP.millet || LP.wheat, 35);
-    lsMound(c, 137, at(405), 7, 5, LP.wheat, 37);
-    for (let i = 0; i < 18; i++) dot(c, 142 + ((i * 23) % 74), at(406) - ((i * 7) % 4), i % 2 ? '#f4cc6c' : '#d8a444');
+    lsBarrel(c, 174, at(406), 15, 10, 11, LP.wheat);
+    lsBarrel(c, 214, at(406), 14, 9, 19, LP.rice);
+    lsBasket(c, 240, at(408), 7, 7, LP.date, 31);
+    lsWinnowTray(c, 194, at(412), 10, 3, LP.rice, 13);
+    lsMound(c, 228, at(414), 7, 5, LP.wheat, 35);
+    for (let i = 0; i < 16; i++) dot(c, 170 + ((i * 23) % 70), at(415) - ((i * 7) % 4), i % 2 ? '#f4cc6c' : '#d8a444');
   });
-  const sacks = laCard('sacks', 424, c => {
-    lsSack(c, 142, 419, 17, 17, 47);
-    lsSack(c, 126, 424, 18, 18, 41);
-    lsSack(c, 157, 424, 17, 16, 43);
-    lsWinnowTray(c, 196, 421, 13, 4, LP.wheat, 17);
-    lsBasket(c, 232, 422, 10, 9, LP.rice, 44);
+  const sacks = laCard('sacks', 430, c => {
+    lsSack(c, 162, 424, 17, 17, 47);
+    lsSack(c, 146, 430, 18, 18, 41);
+    lsSack(c, 178, 430, 17, 16, 43);
+    lsWinnowTray(c, 216, 427, 13, 4, LP.wheat, 17);
+    lsBasket(c, 250, 428, 10, 9, LP.rice, 44);
   });
   const T = LANTERN_TASSEL_LAMP;
   const tassel = laCard('tassel', T.footY, c => {
     laShadow(c, T.poleX, T.footY, 7, 2);
     rect(c, T.poleX - 5, T.footY - 5, 10, 5, '#2b2e46'); rect(c, T.poleX - 5, T.footY - 5, 10, 1, '#7c84a6');
-    laBambooPole(c, T.poleX, T.footY - 5, T.poleX, 302, 3);
-    line(c, T.poleX - 5, 314, T.hookX + 5, 314, '#22150e', 4);
-    line(c, T.poleX - 5, 313, T.hookX + 5, 313, '#8c6a3c', 2);
-    line(c, T.poleX + 1, 326, T.hookX - 3, 315, '#5c4426', 2);
-    rect(c, T.poleX - 3, 311, 6, 5, '#a82820'); rect(c, T.poleX - 3, 311, 6, 1, '#ee4832');
-    rect(c, T.poleX - 1, 298, 3, 4, '#e6b44a');
-    lsBasket(c, T.x + 2, 415, 11, 9, LP.wheat, 45);
+    laBambooPole(c, T.poleX, T.footY - 5, T.poleX, 308, 3);
+    line(c, T.poleX - 5, 320, T.hookX + 5, 320, '#22150e', 4);
+    line(c, T.poleX - 5, 319, T.hookX + 5, 319, '#8c6a3c', 2);
+    line(c, T.poleX + 1, 332, T.hookX - 3, 321, '#5c4426', 2);
+    rect(c, T.poleX - 3, 317, 6, 5, '#a82820'); rect(c, T.poleX - 3, 317, 6, 1, '#ee4832');
+    rect(c, T.poleX - 1, 304, 3, 4, '#e6b44a');
+    lsBasket(c, T.x + 2, 422, 11, 9, LP.wheat, 45);
   });
   return [table, sacks, tassel];
 }
 
-// 灯摊：长桌、竹架、桌上走马灯。竹架立在桌后，横杆下再挂几盏小灯。
-const LA_RACK = { y: 330, x0: 703, x1: 840, foot: 407 };
+const LA_RACK = { y: 336, x0: 706, x1: 836, foot: 414 };
 function laLampStallCard() {
-  const y = 424, X0 = 236, X1 = 372, Z = 18, s = laS(y), xa = round(laX(X0, y)), xb = round(laX(X1, y));
+  const y = 428, X0 = 248, X1 = 374, Z = 18, s = laS(y), xa = round(laX(X0, y)), xb = round(laX(X1, y));
   const front = round(y - Z * s), R = LA_RACK;
   return laCard('stall', y, c => {
     for (const x of [R.x0, R.x1]) { laShadow(c, x, R.foot, 6, 2); laBambooPole(c, x, R.foot, x, R.y - 5, 3); }
-    laBambooPole(c, R.x0 - 9, R.y, R.x1 + 9, R.y, 3);
+    laBambooPole(c, R.x0 - 8, R.y, R.x1 + 8, R.y, 3);
     line(c, R.x0 + 2, R.y + 13, R.x0 + 13, R.y + 1, '#5c6c30', 2);
     line(c, R.x1 - 2, R.y + 13, R.x1 - 13, R.y + 1, '#5c6c30', 2);
     for (const x of [R.x0, R.x1]) { rect(c, x - 3, R.y - 2, 6, 5, '#b82822'); dot(c, x, R.y, '#f05a3c'); }
     for (let xx = R.x0 - 6; xx <= R.x1 + 6; xx += 4) dot(c, xx, R.y + 2 + round(sin(xx * 0.09) * 1.4), (xx >> 2) % 2 ? '#e6b44a' : '#d43828');
-    lsPerson(c, 803, 402, round(LA_PERSON * laS(402)), { robe: 'rose', view: 'front', hair: 'bun', sash: '#c89634', lightDir: -1 });
+    lsPerson(c, 800, 408, round(LA_PERSON * laS(408)), { robe: 'rose', view: 'front', hair: 'bun', sash: '#c89634', lightDir: -1 });
     laShadow(c, (xa + xb) / 2, y, (xb - xa) / 2 + 4, 3, 0.62);
-    // 桌面空档能看见后腿，桌子才立得起来。
     for (const X of [X0 + 3, X1 - 3]) { const p = laP(X, y - 16); rect(c, round(p[0]) - 2, p[1] - 15, 3, 15, '#2a120e'); }
-    laBox(c, X0, X1, y, 18, Z, { front: '#4c1a14', top: '#8a4a2a', side: '#30100e', rim: '#c4824c' }, Z - 4);
-    for (const x of [xa + 1, xb - 5]) { rect(c, x, front + 4, 4, y - front - 4, '#3c1c14'); rect(c, x + 1, front + 4, 2, y - front - 4, '#6e3820'); }
-    rect(c, xa + 10, front + 1, xb - xa - 20, 13, '#982420');
-    rect(c, xa + 10, front + 1, xb - xa - 20, 1, '#e8b84c'); rect(c, xa + 10, front + 12, xb - xa - 20, 1, '#c89634');
-    for (let i = 0; i < 4; i++) { const gx = round(xa + 24 + i * (xb - xa - 48) / 3); diamond(c, gx, front + 7, 3, '#e6b44a'); dot(c, gx, front + 7, '#8c1c18'); }
-    for (let xx = xa + 11; xx < xb - 11; xx += 3) dot(c, xx, front + 14, xx % 2 ? '#e6b44a' : '#c83828');
-    // 桌上摊开的灯纸和蜡烛
-    rect(c, 826, front - 5, 12, 3, '#d8c298'); rect(c, 828, front - 7, 9, 2, '#b82822');
-    rect(c, 716, front - 3, 7, 2, '#8c5e24'); rect(c, 718, front - 7, 2, 4, '#f0dcb0'); dot(c, 718, front - 8, '#ffd668', 2);
+    laBox(c, X0, X1, y, 16, Z, { front: '#4c1a14', top: '#8a4a2a', side: '#30100e', rim: '#c4824c' }, Z - 4);
+    for (const x of [xa + 1, xb - 5]) { rect(c, x, front + 4, 4, max(2, y - front - 4), '#3c1c14'); rect(c, x + 1, front + 4, 2, max(2, y - front - 4), '#6e3820'); }
+    rect(c, xa + 10, front + 1, max(10, xb - xa - 20), 13, '#982420');
+    rect(c, xa + 10, front + 1, max(10, xb - xa - 20), 1, '#e8b84c'); rect(c, xa + 10, front + 12, max(10, xb - xa - 20), 1, '#c89634');
+    for (let i = 0; i < 4; i++) { const gx = round(xa + 22 + i * max(10, xb - xa - 44) / 3); diamond(c, gx, front + 7, 3, '#e6b44a'); dot(c, gx, front + 7, '#8c1c18'); }
+    rect(c, 820, front - 5, 11, 3, '#d8c298'); rect(c, 822, front - 7, 8, 2, '#b82822');
   });
 }
 
 function laHeroPoleCard() {
-  const E = LANTERN_ENTRY, x = E.poleX, y = E.footY, top = 254;
+  const E = LANTERN_ENTRY, x = E.poleX, y = E.footY, top = 278;
   return laCard('hero', y, c => {
-    laShadow(c, x, y, 11, 3, 0.6);
+    laShadow(c, x, y, 10, 3, 0.6);
     poly(c, [x - 9, y + 1, x + 9, y + 1, x + 7, y - 7, x - 7, y - 7], '#2b2e46');
     rect(c, x - 7, y - 7, 14, 2, '#6c7496'); rect(c, x - 8, y - 2, 16, 1, '#454c6a');
     laBambooPole(c, x, y - 7, x, top, 5);
@@ -1214,30 +1316,30 @@ function laHeroPoleCard() {
     line(c, x + 7, ay, ax, ay, '#22150e', 5);
     line(c, x + 7, ay - 1, ax, ay - 1, '#6e5230', 3);
     line(c, x + 6, ay - 2, ax, ay - 2, '#a88450', 1);
-    line(c, x - 2, ay + 30, x - 28, ay + 2, '#22150e', 4);
-    line(c, x - 2, ay + 30, x - 28, ay + 2, '#5e4528', 2);
-    for (const [bx, by] of [[x, ay], [E.hookX, ay], [x, ay + 28]]) { rect(c, bx - 3, by - 3, 6, 6, '#8c1e1a'); rect(c, bx - 3, by - 3, 6, 1, '#d83a2c'); }
+    line(c, x - 2, ay + 28, x - 26, ay + 2, '#22150e', 4);
+    line(c, x - 2, ay + 28, x - 26, ay + 2, '#5e4528', 2);
+    for (const [bx, by] of [[x, ay], [E.hookX, ay], [x, ay + 26]]) { rect(c, bx - 3, by - 3, 6, 6, '#8c1e1a'); rect(c, bx - 3, by - 3, 6, 1, '#d83a2c'); }
   });
 }
 
-/* ── 行人：身高和脚下位置同一算法，走到哪儿站到哪儿 ── */
+/* ── 行人：沿街向城门洞渐远缩小，近大远小，提灯映照湿石板 ── */
 const LA_WALKERS = [
-  [466, 247, 'front', 'ochre', 'cap', null], [494, 251, 'left', 'plum', 'bun', 'round'],
-  [414, 252, 'right', 'green', 'cap', null], [548, 254, 'left', 'rose', 'bun', 'lotus'],
-  [406, 268, 'back', 'teal', 'bun', 'round'], [518, 270, 'back', 'indigo', 'scholar', null],
-  [558, 276, 'right', 'crimson', 'doubleBun', 'rabbit'], [440, 280, 'back', 'brown', 'elder', 'staff'],
-  [492, 288, 'left', 'orange', 'bun', 'round'], [412, 298, 'right', 'plum', 'bun', 'lotus'],
-  [538, 306, 'front', 'cream', 'elder', 'round'], [502, 320, 'back', 'red', 'doubleBun', 'round'],
-  [361, 311, 'right', 'blue', 'cap', null], [416, 336, 'left', 'rose', 'bun', 'rabbit'],
-  [462, 334, 'front', 'indigo', 'topknot', null], [342, 350, 'right', 'crimson', 'scholar', 'round'],
-  [488, 364, 'left', 'teal', 'cap', 'round'], [404, 376, 'right', 'ochre', 'bun', null],
-  [560, 382, 'left', 'orange', 'bun', 'rabbit'], [330, 390, 'back', 'cream', 'elder', 'staff'],
-  [508, 398, 'back', 'purple', 'doubleBun', 'lotus'], [588, 408, 'left', 'green', 'topknot', null],
-  [342, 422, 'right', 'blue', 'bun', 'round'], [560, 424, 'left', 'rose', 'scholar', null]
+  [468, 294, 'back', 'ochre', 'cap', null], [492, 296, 'left', 'plum', 'bun', 'round'],
+  [452, 302, 'right', 'green', 'cap', 'round'], [508, 304, 'left', 'rose', 'bun', 'lotus'],
+  [440, 314, 'back', 'teal', 'bun', 'round'], [514, 316, 'back', 'indigo', 'scholar', null],
+  [538, 326, 'left', 'crimson', 'doubleBun', 'rabbit'], [456, 328, 'back', 'brown', 'elder', 'staff'],
+  [496, 336, 'left', 'orange', 'bun', 'round'], [422, 342, 'right', 'plum', 'bun', 'lotus'],
+  [544, 348, 'front', 'cream', 'elder', 'round'], [478, 354, 'back', 'red', 'doubleBun', 'round'],
+  [392, 358, 'right', 'blue', 'cap', null], [434, 370, 'left', 'rose', 'bun', 'rabbit'],
+  [512, 374, 'front', 'indigo', 'topknot', null], [364, 382, 'right', 'crimson', 'scholar', 'round'],
+  [492, 388, 'left', 'teal', 'cap', 'round'], [404, 396, 'right', 'ochre', 'bun', null],
+  [566, 398, 'left', 'orange', 'bun', 'rabbit'], [346, 408, 'back', 'cream', 'elder', 'staff'],
+  [518, 412, 'back', 'purple', 'doubleBun', 'lotus'], [596, 418, 'left', 'green', 'topknot', null],
+  [356, 428, 'right', 'blue', 'bun', 'round'], [566, 430, 'left', 'rose', 'scholar', null]
 ];
 function laWalkerCards(carried) {
   return LA_WALKERS.map(([x, y, view, robe, hair, lamp], i) => {
-    const s = laS(y), ph = round(LA_PERSON * s);
+    const s = laS(y), ph = max(14, round(LA_PERSON * s));
     if (lamp && lamp !== 'staff') carried.push({ x: x + (view === 'left' || view === 'back' ? -1 : 1) * ph * 0.42, y: y + 1, s });
     return laCard('walker' + i, y, c => lsPerson(c, x, y, ph, {
       view, robe, hair, lamp, lightDir: lamp ? undefined : (x < 480 ? 1 : -1),
@@ -1246,39 +1348,21 @@ function laWalkerCards(carried) {
   });
 }
 
-/* ── 牌坊前两根灯杆，拉一道横绳 ── */
+// 城楼下檐挂钩点（保留 'rope' 卡片 ID 与 lantern.js 衔接，去掉独立高杆，仅在下檐绘金挂扣）
 function laRopeCard() {
-  const y = LA_POLE_Y;
-  return laCard('rope', y, c => {
-    for (const x of [LANTERN_ROPE_X0, LANTERN_ROPE_X1]) {
-      const sd = x < 480 ? 1 : -1, top = round(LANTERN_ROPE(x)) - 4;
-      laShadow(c, x, y, 8, 2);
-      rect(c, x - 6, y - 6, 12, 6, '#2b2e46'); rect(c, x - 6, y - 6, 12, 1, '#7c84a6');
-      rect(c, x - 3, top, 6, y - 6 - top, '#22100e');
-      rect(c, x - 2, top, 4, y - 6 - top, '#6a3222'); rect(c, x - 2, top, 1, y - 6 - top, '#a85a3c');
-      for (const by of [84, 132, 180, 228]) { rect(c, x - 3, by, 6, 2, '#3a2424'); dot(c, x - 2, by, '#d8a444'); dot(c, x + 1, by, '#d8a444'); }
-      rect(c, x - 3, top + 4, 6, 5, '#b02420'); dot(c, x - 2, top + 5, '#ee4832', 2);
-      rect(c, x - 2, top - 5, 4, 5, '#e6b44a'); dot(c, x - 1, top - 4, '#fff0b0', 2);
-      poly(c, [x - sd * 2, top + 5, x - sd * 10, top + 7, x - sd * 18, top + 13, x - sd * 15, top + 15, x - sd * 9, top + 10, x - sd * 2, top + 9], '#d42c24');
+  return laCard('rope', LA_GATE_Y + 1, c => {
+    for (const [, wx] of LANTERN_WORDS) {
+      const wy = round(LANTERN_ROPE(wx));
+      rect(c, wx - 2, wy - 2, 5, 3, '#b82822');
+      dot(c, wx, wy - 1, '#ffe08a');
     }
-    const pts = [];
-    for (let x = LANTERN_ROPE_X0; x <= LANTERN_ROPE_X1; x += 4) pts.push(x, round(LANTERN_ROPE(x)));
-    pts.push(LANTERN_ROPE_X1, round(LANTERN_ROPE(LANTERN_ROPE_X1)));
-    path(c, pts, '#1f1110', 3);
-    path(c, pts, '#c49052', 1);
-    for (const [, wx] of LANTERN_WORDS) { const wy = round(LANTERN_ROPE(wx)); rect(c, wx - 2, wy - 2, 4, 3, '#b82822'); dot(c, wx - 1, wy - 2, '#f45c3c'); }
-    for (const gx of [420, 480, 540]) {
-      const gy = round(LANTERN_ROPE(gx));
-      dot(c, gx, gy, '#e6b44a'); poly(c, [gx - 2, gy + 1, gx + 2, gy + 1, gx, gy + 4], gx === 480 ? '#d43828' : '#e6b44a');
-    }
-  });
+  }, { d: LA_GATE_D });
 }
 
-/* ── 外圈天空：四边用抖动淡进底色，竖屏和超宽屏才看不出画布边 ── */
+/* ── 外圈天空：四边抖动淡入深靛底色 ── */
 const LANTERN_BG = '#0b1128';
 function laBuildOuterSky() {
   const sky = sheet(1440, 860), c = sky;
-  // world.js 画在 (X-720, Y-160)，卡片 (x,y) 对应画布像素 (x+240, y+160)
   laPaintSkyPixels(c, 1440, 860, -240, -160, true);
   c.save();
   c.translate(240, 160);
@@ -1348,7 +1432,6 @@ function lanternScroll(){
       }
     }
   }
-  // 立景底绢只含自绘纹样。拖动视角后导出，图版也不会从地面边缘露出来。
   for(let y=42;y<418;y+=44){
     for(let x=46;x<764;x+=56){
       const ox=x+((floor(y/44)%2)*26);
@@ -1396,22 +1479,22 @@ function laSliceAlphaTiles(srcCtx, tile = 64) {
 function createLanternArt() {
   const lamps = [], carried = [];
   const cards = [
-    laCard('gate', LA_GATE_Y, (c, g) => laPaintGate(c, g)),
-    ...LA_HOUSES.map(h => laPaintHouse(h, lamps)),
+    laCard('gate', LA_GATE_Y, (c, g, a) => laPaintCityGateTower(c, g, a), { d: LA_GATE_D }),
+    ...LA_STREET_ROWS.map(h => laPaintStreetBuilding(h, lamps)),
     ...LA_POSTS.map(([X, y], i) => laPostCard(X, y, i, lamps)),
     ...laGrainCards(), laLampStallCard(), laHeroPoleCard(), laRopeCard(), ...laWalkerCards(carried)
   ].sort((a, b) => a.foot - b.foot);
-  // 牌楼四盏小红灯挂在平板枋与次间额枋底沿
-  for (const [hx, hy] of [[364, 189], [596, 189], [440, 185], [520, 185]]) {
-    lamps.push(laLamp('gate', hx, hy, 8, 0.5, 'round', hx, LA_GATE_Y + 2, hx < 480 ? -1 : 1));
+  // 城楼二层檐角四盏宫灯 + 门洞两侧灯
+  for (const [hx, hy] of [[360, 102], [434, 102], [526, 102], [600, 102], [428, 250], [532, 250]]) {
+    lamps.push(laLamp('gate', hx, hy, 5, hy < 150 ? 0.48 : 0.44, 'round', hx, LA_GATE_Y + 2, hx < 480 ? -1 : 1));
   }
-  const banners = LA_HOUSES.filter(h => h.banner).map(h => {
-    const b = h.banner, sd = h.x0 > 0 ? -1 : 1, x = round(laX(h.x0 > 0 ? h.x0 : h.x1, h.y)), y = round(h.y - b.Z * laS(h.y));
-    return { ...b, layer: h.id, x: sd > 0 ? x + 5 : x - 5 - b.w, y: y + 1 };
+  const banners = LA_STREET_ROWS.filter(h => h.banner).map(h => {
+    const b = h.banner, bp = laP(h.curb, lsLerp(h.y0, h.y1, 0.65), b.Z), dir = -h.side;
+    return { ...b, layer: h.id, x: dir > 0 ? round(bp[0]) + 4 : round(bp[0]) - 4 - b.w, y: round(bp[1]) + 1 };
   });
   return {
     ...laBuildFarArt(laBuildOuterSky()), cards, lamps, banners, ...laBuildGround(lamps, carried),
-    fishLamp: { hookX: 772, hookY: LA_RACK.y + 1, x: 772, y: LA_RACK.y + 22, s: 0.86 },
-    grainTargetY: 402, grainGroundY: 416
+    fishLamp: { hookX: 770, hookY: LA_RACK.y + 1, x: 770, y: LA_RACK.y + 22, s: 0.84 },
+    grainTargetY: 410, grainGroundY: 422
   };
 }

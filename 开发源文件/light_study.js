@@ -15,12 +15,12 @@ function createLightStudy(overlayEl, hudEl, opts = {}) {
         { name: '蓝翅', pct: 20, hex: '#245b87', note: '双鸟展翼处织以宝蓝与十字宾花，在画卷中化作青碧羽衣。' }
       ],
       sceneCallouts: [
-        { x: 400, y: 202, d: 0.46, dx: -116, dy: -56, title: '枝头含绶鸟', sub: '↔ 锦面十瓣棕榈座双鸟' },
-        { x: 505, y: 208, d: 0.46, dx: 76,   dy: -58, title: '口衔红绶带', sub: '↔ 联珠纹绶带与颈珠' },
-        { x: 534, y: 202, d: 0.46, dx: 92,   dy: 32,  title: '双翼十字花', sub: '↔ 蓝翅织锦几何宾花' },
-        { x: 266, y: 236, d: 0.46, dx: -102, dy: 44,  title: '海棠老干花枝', sub: '↔ 团窠卷草花叶骨架' }
+        { x: 374, y: 198, d: gardenD(360), dx: -116, dy: -56, title: '枝头含绶鸟', sub: '↔ 锦面十瓣棕榈座双鸟' },
+        { x: 460, y: 204, d: gardenD(360), dx: 76,   dy: -58, title: '口衔红绶带', sub: '↔ 联珠纹绶带与颈珠' },
+        { x: 492, y: 198, d: gardenD(360), dx: 92,   dy: 32,  title: '双翼十字花', sub: '↔ 蓝翅织锦几何宾花' },
+        { x: 256, y: 236, d: gardenD(360), dx: -102, dy: 44,  title: '海棠老干花枝', sub: '↔ 团窠卷草花叶骨架' }
       ],
-      roundel: { x: 461, y: 208, d: 0.46, rx: 84, ry: 44 },
+      roundel: { x: 425, y: 202, d: gardenD(360), rx: 78, ry: 42 },
       motifs: [
         { id: 'pair',    name: '相向含绶鸟', desc: '两翼各织十字花，弯颈相对，正是画卷双鸟隔枝相望的母本。', u: 0.33, v: 0.56, zoom: 2.45 },
         { id: 'ribbon',  name: '联珠纹绶带', desc: '双喙之间垂落连珠绶带，寓意吉祥绵长与丝路交融。',       u: 0.33, v: 0.47, zoom: 2.65 },

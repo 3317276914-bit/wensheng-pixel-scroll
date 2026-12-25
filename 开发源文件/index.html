@@ -50,11 +50,11 @@ button{justify-content:center;pointer-events:auto}
 @media(pointer:coarse){.intro .mouse-only{display:none}.intro .touch-only{display:inline-flex}}
 .target{position:absolute;transform:translate(-50%,-50%);border-radius:50%;touch-action:none}
 .target:focus-visible{outline:1.5px dashed #ffde9f;outline-offset:2px}
-@keyframes beaconPulse{0%,100%{transform:translate(-50%,-50%) rotate(45deg) scale(.92);opacity:.82}50%{transform:translate(-50%,-50%) rotate(45deg) scale(1.16);opacity:1}}
-@keyframes haloRing{0%{transform:translate(-50%,-50%) scale(.75);opacity:.65}100%{transform:translate(-50%,-50%) scale(1.65);opacity:0}}
+@keyframes beaconPulse{0%,100%{transform:translate(-50%,-50%) rotate(45deg) scale(.92);opacity:.92}50%{transform:translate(-50%,-50%) rotate(45deg) scale(1.16);opacity:1}}
+@keyframes haloRing{0%{transform:translate(-50%,-50%) scale(.72);opacity:.88}100%{transform:translate(-50%,-50%) scale(1.72);opacity:0}}
 .show .secret:before,.show .secret:after{content:"";position:absolute;left:50%;top:18%;pointer-events:none}
-.show .secret:before{width:9px;height:9px;background:#ffe494;border:1px solid #fff8d6;box-shadow:0 0 8px #ffa638,0 0 2px #36192a;animation:beaconPulse 2.1s ease-in-out infinite}
-.show .secret:after{width:24px;height:24px;border-radius:50%;border:1px solid #ffd985aa;animation:haloRing 2.1s ease-out infinite}
+.show .secret:before{width:11px;height:11px;background:radial-gradient(circle,#ffffff 18%,#84f7e8 76%,#36d2c6 100%);border:1.5px solid #0b1126;box-shadow:inset 0 0 0 1px #ffffffeb,0 0 0 2px #091022d9,0 0 0 3.5px #8af7e8cc,0 0 12px #050a18cc;animation:beaconPulse 2s ease-in-out infinite}
+.show .secret:after{width:28px;height:28px;border-radius:50%;border:2px solid #96faf0;box-shadow:0 0 0 1.5px #0b1126c8,inset 0 0 0 1px #0b112688,0 0 10px #4ee6d480;animation:haloRing 2s ease-out infinite}
 .show #lake:before,.show #lake:after{top:50%}
 .show #fire:before,.show #fire:after{top:38%}
 #bubble{position:absolute;transform:translate(-50%,-100%);padding:6px 13px;border-radius:4px;background:linear-gradient(180deg,#2a2138f5,#1c1a30f5);color:#ffebb8;font-size:14px;letter-spacing:.08em;pointer-events:none;white-space:nowrap;border:1px solid #dfb46e6e;box-shadow:inset 0 0 0 1px #ffe2a81c,0 6px 18px #050712a8;z-index:16}
@@ -547,7 +547,8 @@ main.art-zoomed .brand{
 .lh-zoom-back:hover{background:#2f4758;color:#fff;border-color:#bfe8e2}
 main.light-studying #vis-overlay{z-index:18}
 @media(prefers-reduced-motion:reduce){
-  .show .secret:before,.show .secret:after{animation:none;transform:translate(-50%,-50%)}
+  .show .secret:before{animation:none;transform:translate(-50%,-50%) rotate(45deg)}
+  .show .secret:after{animation:none;transform:translate(-50%,-50%);opacity:.7}
 }
 #stream-plate{position:absolute;pointer-events:none;display:block}
 #stream-plate[hidden]{display:none}

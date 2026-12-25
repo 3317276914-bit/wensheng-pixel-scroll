@@ -1,6 +1,8 @@
 'use strict';
 // 卷二 · 花树双禽。画卷在 960 × 540 的逻辑像素网格上展开。各画层使用独立的随机序列。
 const GARDEN_VERSE = '花枝轻了又重，两只鸟隔着春风相认。';
+const GARDEN_BACK = 257, GARDEN_FRONT = 429;
+const gardenD = y => clamp(2 * (y - GARDEN_BACK) / (GARDEN_FRONT - GARDEN_BACK) - 1, -1, 1);
 // The lady, clickable fan and study pointer share the same sprite origin.
 const GARDEN_LADY = {x:304, y:266, fanX:69, fanY:28};
 const TANG_WINDOW = { x:54, y:36, w:492, h:336, sourceW:740, sourceH:506 };
@@ -68,7 +70,11 @@ function gardenScroll() {
 function createGardenArt() {
   const ink='#292039';
   const sky=sheet(1440,860), hills=card(), city=card(), lake=card(), court=card();
-  const east=card(), west=card(), tree=card(), twig=card(), front=card(), willow=card();
+  // Split scene into distinct depth strata so dragging produces natural HD-2D parallax
+  // while keeping every root, hoof, foot and abutment grounded on the scroll plane.
+  const hall=card(), bridge=card(), eastGround=card(), eastNear=card();
+  const westShrubs=card(), westGround=card(), treeTrunk=card(), tree=card(), twig=card();
+  const frontMid=card(), front=card(), willowTrunk=card(), willow=card();
   // Broken runs, a dark mass and a sunward edge, so a crown remains legible at 1x.
   function foliage(g,r,x,y,w,h,pal,light=0,petals=false) {
     const blobs=[];
@@ -99,6 +105,8 @@ function createGardenArt() {
     }
   }
   const green=['#142f3b','#1c4546','#2d6456','#588151','#99af62','#e2c971'];
+  // Deeper shaded pine palette behind the lady so her sunlit gown & fan read as a clear focal point.
+  const deepGreen=['#0d202c','#143138','#1f4745','#365f48','#5c7c4e','#8ca25c'];
   const grass=['#222738','#353b40','#455746','#738452','#aba452','#efd879'];
   const azalea=['#482333','#7c2c3e','#ad394d','#e36161','#ff9790','#fff0b1'];
   const rose=['#602e47','#933c56','#c55669','#e97a79','#ffa08c','#ffc29d','#ffe5ba'];
@@ -293,60 +301,67 @@ function createGardenArt() {
     }
     glow(court,532,265,163,42,'#ffbb6b77');
   }
-  // A red waterside hall, with the open bays looking back out onto the sky.
+  // A red waterside hall on its own depth plane behind the yard, deer and willow.
   {
     const r=createRng(22391);
     for(let x=625;x<796;x+=11) {
       const h=r.I(16,44);
-      foliage(east,r,x,248-h/3,19,h,green,-.6);
+      foliage(hall,r,x,248-h/3,19,h,green,-.6);
     }
-    rect(east,638,231,116,75,'#432235');
-    rect(east,648,241,90,51,ramp(east,241,51,['#8f3a35','#f68845','#ffcb77','#c96443']));
+    rect(hall,638,231,116,75,'#432235');
+    rect(hall,648,241,90,51,ramp(hall,241,51,['#8f3a35','#f68845','#ffcb77','#c96443']));
     for(let x=649;x<740;x+=9){
-      rect(east,x,239,2,52,'#723035');
-      for(let y=247;y<268;y+=8) path(east,[x,y,x+5,y-5,x+9,y,x+5,y+5,x,y],'#8a3430');
+      rect(hall,x,239,2,52,'#723035');
+      for(let y=247;y<268;y+=8) path(hall,[x,y,x+5,y-5,x+9,y,x+5,y+5,x,y],'#8a3430');
     }
-    rect(east,644,272,95,3,'#7c302b');rect(east,644,279,95,3,'#872c2b');
-    rect(east,642,237,95,9,'#542230');
-    rect(east,639,236,111,4,'#962e2e');
-    for (const x of [636,665,714,744])post(east,x,234,63);
-    for(const x of [647,733]) lantern(east,x,261);
-    rect(east,626,293,130,4,'#de8752');rect(east,621,297,141,7,'#522837');
+    rect(hall,644,272,95,3,'#7c302b');rect(hall,644,279,95,3,'#872c2b');
+    rect(hall,642,237,95,9,'#542230');
+    rect(hall,639,236,111,4,'#962e2e');
+    for (const x of [636,665,714,744])post(hall,x,234,63);
+    for(const x of [647,733]) lantern(hall,x,261);
+    rect(hall,626,293,130,4,'#de8752');rect(hall,621,297,141,7,'#522837');
+    rect(hall,618,304,148,3,'#2a182d99');
     for(let x=632;x<751;x+=12){
       if(x>676&&x<707)continue;
-      rect(east,x,282,3,12,'#69212f');rect(east,x,281,3,2,'#fac071');
-      rect(east,x,285,12,2,'#b7352d');rect(east,x,287,12,1,'#611e2f');
+      rect(hall,x,282,3,12,'#69212f');rect(hall,x,281,3,2,'#fac071');
+      rect(hall,x,285,12,2,'#b7352d');rect(hall,x,287,12,1,'#611e2f');
     }
     for(let i=0;i<7;i++){
-      rect(east,675-i*2,294+i*3,35+4*i,3,'#73454a');
-      rect(east,675-i*2,294+i*3,35+4*i,1,'#eba25b');
+      rect(hall,675-i*2,294+i*3,35+4*i,3,'#73454a');
+      rect(hall,675-i*2,294+i*3,35+4*i,1,'#eba25b');
     }
-    roof(east,691,232,82,29,true);
+    rect(hall,661,315,63,3,'#2714299e');
+    roof(hall,691,232,82,29,true);
     for(let i=0;i<6;i++){
       const x=670+i*8;
-      rect(east,x,218,6,1,'#5b6363');
+      rect(hall,x,218,6,1,'#5b6363');
     }
-    rect(east,678,235,26,10,'#4f2028');rect(east,679,236,24,7,'#213640');
-    for(const x of [684,691,698]) diamond(east,x,239,2,'#c5934f');
+    rect(hall,678,235,26,10,'#4f2028');rect(hall,679,236,24,7,'#213640');
+    for(const x of [684,691,698]) diamond(hall,x,239,2,'#c5934f');
     for(let i=0;i<18;i++) {
       const x=r.I(740,797),y=r.I(275,313);
-      foliage(east,r,x,y,13,r.I(13,25),i%3?green:rose,-.4);
+      foliage(hall,r,x,y,13,r.I(13,25),i%3?green:rose,-.4);
     }
-    // The willow is rooted on the near verge, in front of the deer's path.
-    oval(willow,765,343,24,3,'#48213359');
-    path(willow,[737,344,750,333,756,315,761,319,759,333,772,343],'#362133',5);
-    path(willow,[736,344,752,334,754,318,758,318,756,334,769,342],'#713236',3);
-    path(willow,[739,343,750,334,751,328,755,315],'#d27146');
-    path(willow,[760,327,759,338,755,343],'#291c32',2);
-    path(willow,[756,319,768,264,765,217,776,191,778,167],'#291e31',8);
-    path(willow,[752,315,764,264,762,217,772,191,778,167],'#794335',2);
-    path(willow,[766,235,757,195,727,171,685,165],'#3c2932',5);
-    path(willow,[763,220,756,191,711,160,692,160],'#906043',2);
+    // The willow is rooted on the near verge (y≈343), in front of the hall and deer.
+    // Lower trunk/roots live in `willowTrunk` (clipped cleanly inside the scroll frame),
+    // upper crown/fronds live in `willow` (free to overhang outside the frame), BOTH at WILLOW_D!
+    oval(willowTrunk,754,344,24,4,'#34182ca8');
+    oval(willowTrunk,760,343,22,3,'#4821336e');
+    path(willowTrunk,[734,344,747,333,753,315,758,319,756,333,769,343],'#362133',5);
+    path(willowTrunk,[733,344,749,334,751,318,755,318,753,334,766,342],'#713236',3);
+    path(willowTrunk,[736,343,747,334,748,328,752,315],'#d27146');
+    path(willowTrunk,[757,327,756,338,752,343],'#291c32',2);
+    path(willowTrunk,[753,319,762,276],'#291e31',8);
+    path(willowTrunk,[749,315,758,276],'#794335',2);
+    path(willow,[762,276,765,264,762,217,773,191,775,167],'#291e31',8);
+    path(willow,[758,276,761,264,759,217,769,191,775,167],'#794335',2);
+    path(willow,[763,235,754,195,724,171,682,165],'#3c2932',5);
+    path(willow,[760,220,753,191,708,160,689,160],'#906043',2);
     for(let j=0;j<24;j++){
-      const x=r.I(683,815),y=round(157+(x-714)**2/230)+r.I(-11,10),h=r.I(5,15);
+      const x=r.I(680,812),y=round(157+(x-711)**2/230)+r.I(-11,10),h=r.I(5,15);
       foliage(willow,r,x,y,r.I(8,22),h,green);
       for(let i=0;i<5;i++){
-        const px=x+r.I(-10,12),length=r.I(13,px>762?68:35);
+        const px=x+r.I(-10,12),length=r.I(13,px>759?68:35);
         const a=r.R(0,6);
         for(let k=0;k<length;k++){
           const sx=px+sin(k*.095+a)*3-k*.13;
@@ -356,24 +371,41 @@ function createGardenArt() {
         }
       }
     }
-    // The bridge is cut out. Only its stonework occludes the rippling pond.
+    // Separate arched bridge layer with naturally tapered stone footings and soft bank contact shadows.
     for(let x=415;x<=652;x++){
       const u=(x-541)/112,a=round(281+31*u*u);
       const b=abs(u)<.68?round(331-37*sqrt(1-(u/.68)**2)):331;
-      rect(east,x,a,1,max(1,b-a),'#71444a');
-      rect(east,x,a,1,max(1,b-a-5),'#ad7360');
-      rect(east,x,a-1,1,3,'#ffd68d');
-      rect(east,x,a+2,1,2,'#9f5647');
-      if(abs(u)<.68)rect(east,x,b-6,1,2,'#f6b579');
-      if(x%10===0)rect(east,x,a+5,1,4,'#835346');
+      const endFade=abs(u)>.88?clamp((1-abs(u))/.12):1;
+      const footY=abs(u)<.68?b:round(331-(1-endFade)*7);
+      rect(bridge,x,a,1,max(1,footY-a),'#71444a');
+      rect(bridge,x,a,1,max(1,footY-a-4),'#ad7360');
+      rect(bridge,x,a-1,1,3,'#ffd68d');
+      rect(bridge,x,a+2,1,2,'#9f5647');
+      if(abs(u)<.68){
+        rect(bridge,x,b-6,1,2,'#f6b579');
+        rect(bridge,x,b-1,1,2,'#2d1a30');
+      } else {
+        // Stepped stone foundation courses + subtle organic grounding edge into the shore.
+        rect(bridge,x,footY-3,1,3,'#52323e');
+        rect(bridge,x,footY,1,2,'#26142ba0');
+      }
+      if(x%10===0)rect(bridge,x,a+5,1,4,'#835346');
       if(abs(u)<.94){
-        rect(east,x,a-10,1,2,'#8d2a35');dot(east,x,a-11,'#ff9f56');
-        rect(east,x,a-6,1,1,'#b93531');
+        rect(bridge,x,a-10,1,2,'#8d2a35');dot(bridge,x,a-11,'#ff9f56');
+        rect(bridge,x,a-6,1,1,'#b93531');
         if((x-541)%14===0) {
-          rect(east,x-1,a-14,3,14,'#882938');rect(east,x-1,a-14,1,13,'#ffa658');
-          diamond(east,x,a-15,2,'#ffbc5c');
+          rect(bridge,x-1,a-14,3,14,'#882938');rect(bridge,x-1,a-14,1,13,'#ffa658');
+          diamond(bridge,x,a-15,2,'#ffbc5c');
         }
       }
+    }
+    // Natural bank stones & soft feathered contact shadows anchoring both bridge abutments.
+    glow(bridge,430,329,22,5,'#20112692');
+    glow(bridge,635,330,22,5,'#20112692');
+    for(const [sx,sy,sw,sh] of [[417,327,7,5],[429,332,6,4],[646,329,7,5],[634,333,6,4]]){
+      oval(bridge,sx,sy,sw,sh,'#3d2c3c');
+      oval(bridge,sx-1,sy-1,max(2,sw-2),max(1,sh-2),'#735d64');
+      dot(bridge,sx-2,sy-2,'#c79e7a');
     }
   }
 
@@ -403,13 +435,13 @@ function createGardenArt() {
     const turf=createRng(45112);
     const eastBank=[275,581,297,552,307,544,314,569,321,595,326,627,331,609,335,583,342,601,346,644,355,675,364,647,373,677,387,725,411,741];
     const westBank=[273,423,291,471,301,486,310,480,318,456,327,421,338,411,346,434,350,413,356,386,361,394,369,449,375,457,382,433,391,464,406,491];
-    for(const [c,edge,sign] of [[east,eastBank,1],[west,westBank,-1]]){
-      for(let y= sign===1?303:280;y<=408;y++){
+    // Continuous earth, grass and footpaths on both banks; extended slightly back under the hall & rear shrubs
+    // so dragging at any diagonal extreme never reveals blank seams between layers.
+    for(const [c,edge,sign] of [[eastGround,eastBank,1],[westGround,westBank,-1]]){
+      for(let y= sign===1?292:280;y<=408;y++){
         const x=round(curve(edge,y)+r.I(-6,6)+5*sin(y*.6));
         const walk=sign>0?334:371;
         const d=abs(y-walk);
-        // The edge of the footpath meanders between the two banks. Draw flecks of
-        // sun in broken bands so the shaded grass does not read as a second lake.
         const warm=d<9?r.pick(['#c88d68','#d3946a','#d99b6d']):'#c98c64';
         for(let off=0;off<430;){
           const u=x+sign*off, step=turf.I(3,10);
@@ -430,74 +462,100 @@ function createGardenArt() {
         rect(c,x,y,r.I(3,20)*sign,1,r.pick(['#85524a','#402d3d','#574247','#eba764']));
       }
     }
-    for(let x=122;x<452;x+=13){
+    // Bridge-to-bank contact shadows painted directly onto both shores at the bridge landings.
+    glow(westGround,427,326,28,11,'#1c0f24b5');
+    oval(westGround,424,328,19,5,'#23122ac2');
+    glow(eastGround,641,328,30,11,'#1c0f24b5');
+    oval(eastGround,639,329,21,5,'#23122ac2');
+    // Hall terrace shadow on the ground immediately in front of the hall steps.
+    glow(eastGround,692,313,72,9,'#23112688');
+
+    // Rear shrubs behind the crabapple tree and lady — on their own mid-back depth layer (`westShrubs`).
+    // Keep clear of the bridge's left stone landing (x > 416) so bushes never float onto masonry.
+    for(let x=122;x<418;x+=13){
       const y=294+sin(x*.08)*6+turf.I(-3,3);
-      foliage(west,turf,x,y,turf.I(11,21),turf.I(8,15),x>360?grass:green,-.45);
+      const behindLady=x>270&&x<418;
+      foliage(westShrubs,turf,x,y,turf.I(11,21),turf.I(8,15),behindLady?deepGreen:(x>360?grass:green),behindLady?-.72:-.45);
     }
-    for(let i=0;i<60;i++){
-      const x=r.I(131,455),y=round(314+sin(x*.06)*11+r.R(-13,9));
-      foliage(west,r,x,y,r.I(7,19),r.I(6,13),i%6?green:rose);
-    }
-    for(let i=0;i<39;i++){
-      const x=r.I(586,798),y=round(318+sin(x*.05)*2+r.R(-4,3));
-      if(x>=665&&x<=712)continue;
-      foliage(east,r,x,y,r.I(6,18),r.I(4,11),i%5?green:azalea);
-    }
-    for(let i=0;i<28;i++){
-      const x=r.I(104,316),y=r.I(343,369);
-      foliage(west,r,x,y,18,10,i%3?green:azalea,-.2);
+    for(let i=0;i<56;i++){
+      const x=r.I(131,416),y=round(314+sin(x*.06)*11+r.R(-13,9));
+      const behindLady=x>268&&x<416;
+      foliage(westShrubs,r,x,y,r.I(7,19),r.I(6,13),behindLady?(i%9?deepGreen:rose):(i%6?green:rose),behindLady?-.65:0);
     }
     for(let i=0;i<30;i++){
       const x=turf.I(114,407),y=340+sin(x*.08)*5+turf.I(-4,3);
-      foliage(west,turf,x,y,turf.I(7,14),turf.I(4,9),i%7?green:azalea,-.6);
+      const behindLady=x>268&&x<410;
+      foliage(westShrubs,turf,x,y,turf.I(7,14),turf.I(4,9),behindLady?deepGreen:(i%7?green:azalea),behindLady?-.85:-.6);
+    }
+    // Gentle cool dusk vignette behind the lady's upper silhouette to elevate figure/ground contrast.
+    glow(westShrubs,352,326,76,34,'#121b2d5a');
+
+    // East yard mid-back shrubs flanking the pavilion steps & bridge landing.
+    for(let i=0;i<39;i++){
+      const x=r.I(586,798),y=round(318+sin(x*.05)*2+r.R(-4,3));
+      if(x>=665&&x<=712)continue;
+      foliage(eastGround,r,x,y,r.I(6,18),r.I(4,11),i%5?green:azalea);
+    }
+    for(let i=0;i<28;i++){
+      const x=r.I(104,316),y=r.I(343,369);
+      foliage(westGround,r,x,y,18,10,i%3?green:azalea,-.2);
     }
     for(let x=85;x<=150;x+=7){
       const y=366+turf.I(-6,7);
-      foliage(west,turf,x,y,13,turf.I(6,14),x%4?green:azalea,-.16,true);
-      meadow(west,turf,x-1,y+5,14,2,true);
+      foliage(westGround,turf,x,y,13,turf.I(6,14),x%4?green:azalea,-.16,true);
+      meadow(westGround,turf,x-1,y+5,14,2,true);
     }
     for(let i=0;i<150;i++){
       const x=turf.I(112,404),y=turf.I(341,362);
-      meadow(west,turf,x,y,turf.I(2,8),1,i%16===0);
+      meadow(westGround,turf,x,y,turf.I(2,8),1,i%16===0);
     }
     for(let i=0;i<28;i++){
-      const x=turf.I(734,788),y=345+turf.I(-3,3);
-      meadow(willow,turf,x,y,turf.I(4,12),1,i%6===0);
+      const x=turf.I(731,785),y=345+turf.I(-3,3);
+      meadow(willowTrunk,turf,x,y,turf.I(4,12),1,i%6===0);
     }
     for(let i=0;i<58;i++){
       const x=turf.I(615,815),y=turf.I(329,341);
-      rect(east,x,y,turf.I(1,4),1,turf.pick(['#ffc77e','#f49879','#ffda9c','#aa644a']));
+      rect(eastGround,x,y,turf.I(1,4),1,turf.pick(['#ffc77e','#f49879','#ffda9c','#aa644a']));
     }
-    glow(west,235,366,82,12,'#3a1637ad');
-    glow(west,340,368,65,11,'#f5b86147');
+    glow(westGround,235,366,82,12,'#3a1637ad');
+    glow(westGround,340,368,65,11,'#f5b86147');
     for(let y=313;y<405;y+=3){
       const x=round(curve(westBank,y))+r.I(-11,1);
-      if(y<355||y>384)rocks(west,r,x,y,r.I(4,13),r.I(4,10));
-      if(y<355||y>383)meadow(west,r,x-4,y,11,2,r.rand()<.41);
+      if(y<355||y>384)rocks(westGround,r,x,y,r.I(4,13),r.I(4,10));
+      if(y<355||y>383)meadow(westGround,r,x-4,y,11,2,r.rand()<.41);
       const a=round(curve(eastBank,y))+r.I(0,12);
-      if(y<=324||y>344)rocks(east,r,a,y,r.I(4,12),r.I(4,12));
-      if(y>347||y<323)meadow(east,r,a+6,y,12,1,r.rand()<.31);
+      if(y<=324||y>344)rocks(eastGround,r,a,y,r.I(4,12),r.I(4,12));
+      if(y>347||y<323)meadow(eastGround,r,a+6,y,12,1,r.rand()<.31);
     }
     // Downstage shadows and patches of light cross the path at an angle.
     for(let i=0;i<110;i++){
       const x=r.I(257,393),y=r.I(358,382);
-      rect(west,x,y,r.I(8,21),r.I(1,2),r.pick(['#552e4b52','#8935403c','#63354934']));
+      rect(westGround,x,y,r.I(8,21),r.I(1,2),r.pick(['#552e4b52','#8935403c','#63354934']));
     }
     for(let i=0;i<50;i++){
       const x=r.I(315,401),y=r.I(361,377);
-      rect(west,x,y,r.I(2,5),1,r.pick(['#ef8184','#ffe1a3','#ffb199']));
+      rect(westGround,x,y,r.I(2,5),1,r.pick(['#ef8184','#ffe1a3','#ffb199']));
     }
     for(let i=0;i<260;i++){
       const x=r.I(78,879);
       if(x>468&&x<659)continue;
-      const bg=x<=480?west:east, y=x<=480?381:350;
+      const bg=x<=480?westGround:eastGround, y=x<=480?381:350;
       const a=curve(x<480?westBank:eastBank,y);
       if (x<=480?x>a-20:x<a+10)continue;
       meadow(bg,r,x,r.I(y,y+22),r.I(4,16),1,i%9===0);
     }
+    // Near-east flowering shrubs separated onto `eastNear` for distinct near-bank parallax.
     for(let i=0;i<32;i++){
       const x=r.I(680,838),y=r.I(355,394);
-      foliage(east,r,x,y,14,9,i%3?green:rose,-.1,true);
+      foliage(eastNear,r,x,y,14,9,i%3?green:rose,-.1,true);
+    }
+    // Split foreground into mid-near (`frontMid`) and closest scroll-edge (`front`).
+    for(const [x,y] of [[172,389],[217,397],[343,400],[745,393],[803,383]]){
+      foliage(frontMid,r,x,y,27,14,azalea,-.3,true);
+    }
+    for(const [x,y,u,v] of [[779,391,27,19],[707,402,29,14],[252,406,33,14]]){
+      rocks(frontMid,r,x,y,u,v);
+      for(let j=0;j<5;j++)meadow(frontMid,r,x+r.I(-u,u),y+1,r.I(8,20),1,r.rand()<.4);
     }
     for(let i=0;i<125;i++){
       const x=r.I(70,886), f=abs(x-540);
@@ -505,50 +563,62 @@ function createGardenArt() {
       if(f>68) foliage(front,r,x,410-h*.26,17,h,r.rand()<.88?green:azalea,-.8);
       if(f>60)meadow(front,r,x,408,r.I(7,h+11),0,i%5===0);
     }
-    for(const [x,y,u,v] of [[252,406,33,14],[394,411,21,11],[707,402,29,14],[651,407,13,6],[427,404,10,7],[779,391,27,19]]){
+    for(const [x,y,u,v] of [[394,411,21,11],[651,407,13,6],[427,404,10,7]]){
       rocks(front,r,x,y,u,v);
       for(let j=0;j<6;j++)meadow(front,r,x+r.I(-u,u),y+1,r.I(8,22),1,r.rand()<.4);
     }
-    for(const [x,y] of [[172,389],[217,397],[343,400],[745,393],[803,383]]){
-      foliage(front,r,x,y,27,14,azalea,-.3,true);
-    }
   }
-  // Reflections are sampled in narrow strips from the architecture. Each bank has a
-  // different waterline, with the undersurface of the bridge open to the far shore.
+  // Reflections sampled from architecture; golden sun path concentrated directly below the setting sun
+  // (x ≈ 554) and fading smoothly into deeper cool teal toward both banks.
   {
     const r=createRng(66369),source=card();
     source.drawImage(sky.canvas,-240,-160);
-    for (const c of [hills,city,court,east,west])source.drawImage(c.canvas,0,0);
-    rect(lake,0,278,960,132,ramp(lake,279,131,['#ad776c','#955466','#714e66','#48526c','#214b5a','#163348']));
+    for (const c of [hills,city,court,hall,bridge,eastGround,westShrubs,westGround])source.drawImage(c.canvas,0,0);
+    rect(lake,0,278,960,132,ramp(lake,279,131,['#9b6b68','#824b60','#5f4460','#3b4864','#1c4152','#122a40']));
     for(let y=282;y<410;y++){
       const d=y-282;
       for (let x=297;x<748;x+=12) {
         const axis=x<436?301:x>603?320:286;
         const sy=round(axis-abs(y-axis)*1.38+r.I(-3,3));
         const offset=r.I(-1,1)*round(1+d*.048);
-        lake.globalAlpha=r.R(.16,.47);
+        const bankFade=clamp(1-abs(x-548)/265,.35,1);
+        lake.globalAlpha=r.R(.14,.42)*bankFade;
         lake.drawImage(source.canvas,x+offset,sy,12,1,x,y,12,1);
       }
     }
     lake.globalAlpha=1;
     lake.save();lake.globalCompositeOperation='source-atop';
-    glow(lake,541,339,122,101,'#ffa3659c');
-    glow(lake,546,359,34,84,'#ffb55249');
+    // Focused golden sun reflection column centered beneath the setting sun (x=554),
+    // tapering gently toward both shaded banks.
+    glow(lake,554,328,74,94,'#ffaa6298');
+    glow(lake,555,346,38,88,'#ffd46e68');
+    glow(lake,556,312,24,42,'#fff0a858');
+    // Subtle dark shade under the arch & along both banks so water brightens toward the sun column.
+    glow(lake,406,356,74,64,'#14223b68');
+    glow(lake,672,364,76,58,'#14223b5e');
+    glow(lake,541,304,64,14,'#22142b52');
     lake.restore();
-    for(let i=0;i<2000;i++){
+    for(let i=0;i<1400;i++){
       const x=r.I(338,730),y=r.I(292,408);
-      rect(lake,x,y,r.I(1,14),1,r.pick(['#f6967142','#9ac6b462','#241b4552','#fec47e56','#24446750']));
+      const nearSun=clamp(1-abs(x-554)/130);
+      const col=nearSun>.45?r.pick(['#fec47e4c','#f696713c','#9ac6b448']):r.pick(['#24446756','#241b4554','#6c9a9238']);
+      rect(lake,x,y,r.I(1,12),1,col);
     }
-    // Soft crabapple blossom reflection along the western pond margin.
-    for(let i=0;i<165;i++){
-      const y=r.I(294,398),spread=22+(y-294)*.45;
-      const x=round(388+r.gaussian()*spread);
-      if(x<342||x>486)continue;
-      rect(lake,x,y,r.I(2,11),1,r.pick(['#ec8b8c38','#ffbfa832','#c862742c','#ffd9b62a']));
+    // Soft crabapple blossom reflection along the western pond margin (subtle near shore).
+    for(let i=0;i<115;i++){
+      const y=r.I(296,396),spread=18+(y-296)*.36;
+      const x=round(396+r.gaussian()*spread);
+      if(x<350||x>472)continue;
+      rect(lake,x,y,r.I(2,9),1,r.pick(['#ec8b8c2c','#ffbfa826','#c8627422']));
     }
-    for(let i=0;i<395;i++) {
-      const y=r.I(294,407),x=550+r.gaussian()*(13+(y-303)*.32);
-      rect(lake,x,y,r.I(1,11),1,r.pick(['#ffdda7ab','#ff9c63a4','#fff0aa99','#ffcc699a']));
+    // Concentrated shimmering sun-path ribbons directly under x=554, widening gently toward the front.
+    for(let i=0;i<440;i++) {
+      const y=r.I(290,407), tY=(y-290)/117;
+      const sigma=9+tY*24;
+      const x=554+r.gaussian()*sigma;
+      if(abs(x-554)>sigma*2.15)continue;
+      const core=abs(x-554)<(8+tY*10);
+      rect(lake,x,y,r.I(core?2:1,core?13:7),1,core?r.pick(['#fff5c4cc','#ffe298ba','#ffd175a8']):r.pick(['#ffbe6c84','#f0965e68','#ffd88e70']));
     }
   }
 
@@ -622,47 +692,47 @@ function createGardenArt() {
     });
   }
 
-  // Two low flowering boughs continue the fork of the new tree. The join
-  // sits behind the flowers, leaving clear sky around both bird silhouettes.
+  // Two shorter, well-proportioned flowering boughs continue the crabapple fork so the twin birds
+  // meet slightly left of center (~424) without over-stretching the branch silhouette.
   {
     const r=createRng(126105);
     drawWood(tree,r,[
-      [298,212,4.1,335,211,3.7,362,216,3.2,383,221,2.7,406,221,2.1,426,218,1.4,440,213,.9],
-      [395,221,1.3,413,226,1.1,427,225,.75],
-      [277,241,5.1,309,242,4.6,342,246,4.1,376,252,3.6,420,250,3,456,245,2.5],
-      [402,251,2.1,424,256,1.6,442,265,.84]
+      [296,210,4.0,328,210,3.5,354,214,2.9,376,216,2.3,396,213,1.5,410,208,.9],
+      [368,215,1.2,386,221,1.0,398,219,.75],
+      [277,240,5.0,308,241,4.4,342,245,3.8,376,248,3.2,414,242,2.5],
+      [372,247,2.0,394,254,1.4,412,262,.84]
     ]);
     const crabapple=gardenSprite('crabapple');
-    // Share the west bank's clip at the feet, especially at maximum parallax.
-    // Both layers have the same depth and baseline. Only the canopy overhangs.
+    // Split crabapple at foot=226 ONLY for clipContours vs overhanging crown; BOTH layers render
+    // at the exact same tree-root depth `gardenD(364)` so trunk and canopy never shear apart.
     const foot=226;
-    west.drawImage(crabapple,0,foot,crabapple.width,crabapple.height-foot,
+    treeTrunk.drawImage(crabapple,0,foot,crabapple.width,crabapple.height-foot,
       116,54+foot,crabapple.width,crabapple.height-foot);
     tree.drawImage(crabapple,0,0,crabapple.width,foot,116,54,crabapple.width,foot);
     const bank=createRng(5892);
     for(let i=0;i<28;i++){
       const x=bank.I(139,306),y=round(364+.067*(x-182))+bank.I(-2,3);
-      if(x<250)meadow(west,bank,x,y,bank.I(2,6),1);
-      else rect(west,x,y,bank.I(1,5),1,bank.pick(['#f99879','#ffce99','#714140','#964a4b']));
+      if(x<250)meadow(treeTrunk,bank,x,y,bank.I(2,6),1);
+      else rect(westGround,x,y,bank.I(1,5),1,bank.pick(['#f99879','#ffce99','#714140','#964a4b']));
     }
     for(const [x,y,w,h] of [
-      [374,220,7,4],[439,213,5,4],[426,225,4,2],
-      [345,246,9,5],[427,250,9,5],[445,267,7,5]
+      [352,216,7,4],[409,208,6,4],[396,220,4,2],
+      [338,245,9,5],[395,247,8,5],[412,262,7,5]
     ]) foliage(tree,r,x,y,w,h,pale,.47,true);
     tree.save();
     tree.globalCompositeOperation='source-atop';
-    glow(tree,508,145,117,83,'#ffc16b48');
+    glow(tree,488,145,117,83,'#ffc16b48');
     tree.restore();
 
-    // Separate flexible end of the branch. Pivots around [454, 245] and supports perch [522, 219].
+    // Separate flexible end of the branch. Pivots around [414, 242] and supports right perch [476, 214].
     drawWood(twig,r,[
-      [454,245,2.5,482,238,2.2,506,226,1.9,524,221,1.7,545,218,1.3,566,214,.9],
-      [488,236,1.7,514,235,1.4,534,240,1.1,550,237,.85],
-      [544,218,1.2,554,207,1,569,201,.85]
+      [414,242,2.5,438,235,2.2,460,222,1.9,478,216,1.6,498,213,1.2,516,208,.85],
+      [444,234,1.6,468,233,1.3,486,237,1.0,501,234,.8],
+      [496,213,1.1,506,203,.95,519,198,.8]
     ]);
-    for(const [x,y,w,h] of [[493,235,9,5],[535,242,8,4],[552,237,5,4],[558,210,7,6],[569,201,6,5],[578,203,3,2]]){
+    for(const [x,y,w,h] of [[449,233,8,5],[488,238,7,4],[503,234,5,4],[509,206,7,5],[519,198,6,5],[527,201,3,2]]){
       foliage(twig,r,x,y,w,h,pale,.62,true);
     }
   }
-  return {sky,hills,city,court,lake,east,west,tree,twig,front,willow};
+  return {sky,hills,city,court,lake,hall,bridge,eastGround,eastNear,westShrubs,westGround,treeTrunk,tree,twig,frontMid,front,willowTrunk,willow};
 }

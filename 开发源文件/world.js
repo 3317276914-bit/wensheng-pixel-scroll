@@ -165,7 +165,8 @@
     const wy = cy - Y - dy - slant * (wx - 480);
     return [wx, wy];
   }
-  const waterDepth = y => isPlate() && plate().groundDepth ? plate().groundDepth(y) : 0.04;
+  const waterDepth = y => isPlate() && plate().groundDepth ? plate().groundDepth(y)
+    : isSpring() && garden?.groundDepth ? garden.groundDepth(y) : 0.04;
   // 水面深度随纵向位置变化，先按默认深度取点，再用取到的 y 校正。
   function screenToWater(cx, cy) {
     let p = screenToCard(cx, cy, 0.04);
@@ -837,13 +838,14 @@
       P.render({
         ctx, onCard, clipContours, hover, study: isStudyActive(),
         guides: !exporting && sceneEnabled(),
-        audioEnergy: lastTelemetry.energy
+        audioEnergy: lastTelemetry.energy,
+        opening
       });
       ctx.restore();
       if (!quiet && opening < 1) P.lift(ctx, point, (u,v)=>onBrocadeScreen(u,v,g), opening);
     } else if (spring && opening > .002) {
       garden.render({ctx,onCard,clipContours,hover,guides:!exporting && sceneEnabled(),
-        study:lightStudy.active,arrival:clamp(1+(introTime-INTRO_END)/.62)});
+        study:lightStudy.active,arrival:clamp(1+(introTime-INTRO_END)/.62),opening});
     } else if (opening > 0.002) {
       ctx.save();
       clipContours(ctx);
@@ -931,7 +933,7 @@
     // WebGL2 surface lights, multi-ripple lake refraction and pixel bloom.
     if (hd2d) {
       renderWaterMask();
-      const [pxLan, pyLan] = creek ? point(P.light.x, P.light.y, P.light.d) : spring ? point(687, 264, -0.15) : point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
+      const [pxLan, pyLan] = creek ? point(P.light.x, P.light.y, P.light.d) : spring ? point(687, 264, gardenD(298)) : point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
       const [pxFire, pyFire] = point(ANCHORS.fire.x, ANCHORS.fire.y, -0.21);
       const fireAmt = !spring && !creek && fire ? smooth((t - effects.fire) / 0.45) * smooth((opening - 0.3) / 0.5) : 0;
       const brocadeMix = 1 - smooth((g.lay - 0.12) / 0.78);
@@ -1089,16 +1091,17 @@
         e.hidden = i > 2;
         e.classList.toggle('lit', !!on[i]);
       });
-      view.setAttribute('aria-label', '灯火丰年，雨后长街两侧木楼挂满宫灯，街尾有牌坊和塔影，头顶横绳上挂着“五谷丰登”四盏字灯。' +
+      view.setAttribute('aria-label', '灯火丰年，雨后古城长街两侧楼肆连檐挂满宫灯，街尾巍立重檐城楼与拱形城门洞，城楼下檐挂着“五谷丰登”四盏字灯。' +
         (lantern.completed ? '五谷丰登，千灯满城。' : '轻点街口宫灯，引燃满街灯火。'));
       $('status').textContent = lantern.completed ? '五谷丰登，千灯满城'
-        : done ? (on[0] && done === 1 ? '檐灯连到牌坊，街尾先亮  ·  1 / 3'
+        : done ? (on[0] && done === 1 ? '檐灯连到城楼，街尾先亮  ·  1 / 3'
           : on[0] && on[1] && done === 2 ? '谷穗垂金，两岸檐灯相接  ·  2 / 3' : `已点亮 ${done} / 3 段灯火`)
         : st.heroCount ? '火星沿檐而行，宫灯一盏盏亮起' : '轻点街口宫灯，引燃满街灯火';
       $('again').hidden = done === 0 && !st.heroCount && !st.mainLit;
       return;
     }
     if (isStream()) {
+      syncPinVisibility();
       const done = stream.activated.filter(Boolean).length;
       document.querySelectorAll('#beads i').forEach((e, i) => {
         e.hidden = i > 2;
@@ -1142,6 +1145,7 @@
     introTime = INTRO_END;
     opening = 1;
     syncSceneControls();
+    syncPinVisibility();
   }
 
   const isStudyActive = () => lightStudy.active || infoVis.active;
@@ -1584,12 +1588,25 @@
     pins.push(p);
   }
 
+  function syncPinVisibility() {
+    const visCheck = isPlate() && plate().isAnchorVisible;
+    if (!visCheck) return;
+    for (const p of pins) {
+      const shown = !!visCheck(p.id);
+      if (p.b.hidden === shown) {
+        p.b.hidden = !shown;
+        p.b.disabled = !shown;
+      }
+    }
+  }
+
   function installPins() {
     targets.replaceChildren();
     pins = [];
     if (isPlate()) {
       for (const [key, title, x, y, d, size] of plate().anchors)
         pin(key, title, [x, y, d], size, false);
+      syncPinVisibility();
       return;
     }
     if (isSpring()) {
@@ -1610,7 +1627,9 @@
 
   function updatePins() {
     if (!sceneEnabled()) return;
+    syncPinVisibility();
     for (const p of pins) {
+      if (p.b.hidden) continue;
       const [x, y] = point(...p.loc), s = p.b.style;
       s.left = round(x * kx) + 'px';
       s.top = round(y * ky) + 'px';

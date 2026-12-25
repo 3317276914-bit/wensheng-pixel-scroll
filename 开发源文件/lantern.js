@@ -9,20 +9,20 @@
    - 天和地包在 clipContours 内；立件画在画轴之后，从近处看能压住画轴。
 ──────────────────────────────────────────────────────────────────────── */
 
-const LANTERN_GATE_D = laD(LA_GATE_Y);
+const LANTERN_GATE_D = LA_GATE_D;
 const LANTERN_ANCHOR_LIST = [
   ['lamp', '点亮街口宫灯，引燃满街灯火', LANTERN_ENTRY.x, LANTERN_ENTRY.y, LANTERN_ENTRY.d, 62],
-  ['arch', '街尾牌楼 · 檐灯连到牌坊', 480, 184, LANTERN_GATE_D, 56],
+  ['arch', '古城城楼 · 檐灯连到城楼', 480, 140, LANTERN_GATE_D, 56],
   ['tassel', '谷穗宫灯 · 灯旁垂穗', LANTERN_TASSEL_LAMP.x, LANTERN_TASSEL_LAMP.y, LANTERN_TASSEL_LAMP.d, 48],
-  ['bees', '五谷丰登字灯 · 绕灯金蜂', 420, 84, LANTERN_ROPE_D, 38],
+  ['bees', '五谷丰登字灯 · 绕灯金蜂', 409, 190, LANTERN_ROPE_D, 38],
   ['spin', '灯摊走马灯 · 团窠圆灯', LANTERN_SPIN.x, LANTERN_SPIN.y, LANTERN_SPIN.d, 48]
 ];
 
 const LANTERN_ANCHOR_META = {
   lamp: { x: LANTERN_ENTRY.x, y: LANTERN_ENTRY.y, d: LANTERN_ENTRY.d, w: 60, h: 82 },
-  arch: { x: 480, y: 184, d: LANTERN_GATE_D, w: 268, h: 118 },
+  arch: { x: 480, y: 148, d: LANTERN_GATE_D, w: 296, h: 174 },
   tassel: { x: LANTERN_TASSEL_LAMP.x, y: LANTERN_TASSEL_LAMP.y + 4, d: LANTERN_TASSEL_LAMP.d, w: 48, h: 82 },
-  bees: { x: 480, y: 88, d: LANTERN_ROPE_D, w: 232, h: 62 },
+  bees: { x: 480, y: 190, d: LANTERN_ROPE_D, w: 264, h: 58 },
   spin: { x: LANTERN_SPIN.x, y: LANTERN_SPIN.y, d: LANTERN_SPIN.d, w: 46, h: 68 }
 };
 
@@ -35,7 +35,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     motifs: LANTERN_MOTIFS, verse: LANTERN_VERSE, photo: LANTERN_PHOTO,
     alt: '灯笼锦（仿制），图源经济观察网', bg: LANTERN_BG, num: '卷四', title: '灯火丰年',
     docTitle: '纹生 · 卷四 灯火丰年', caption: '灯笼锦（仿制）　·　图源经济观察网',
-    skip: '轻触画卷，入街观灯', hint: '点街口宫灯、牌坊、谷穗灯、字灯或走马灯',
+    skip: '轻触画卷，入街观灯', hint: '点街口宫灯、城楼、谷穗灯、字灯或走马灯',
     sound: '长街灯会与五音', soundOn: '已开启长街灯会与五音', place: '长街', lead: 'lamp',
     exportTitle: '卷四  ·  灯火丰年', exportSub: '取意《灯笼锦》（仿制）', file: '纹生·灯火丰年.png'
   };
@@ -88,8 +88,8 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
 
   // 字心禁入保护区：保护「五谷丰登」四字灯全部纸面与字模，任何粒子/星芒/光晕不得进入
   function inWordBox(x, y) {
-    if (y < 58 || y > 120) return false;
-    for (const [, wx] of LANTERN_WORDS) if (abs(x - wx) < 23) return true;
+    if (y < 162 || y > 222) return false;
+    for (const [, wx] of LANTERN_WORDS) if (abs(x - wx) < 22) return true;
     return false;
   }
 
@@ -122,8 +122,8 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     wordLit[idx] = true; wordLitAt[idx] = age + delay;
     wordOrder.push(LANTERN_WORDS[idx][0]);
     const [, wx] = LANTERN_WORDS[idx];
-    // 星光爆点放在灯身外侧净空（灯顶金口上方/两侧），不落在字面上
-    emitBurst(wx, 54, LANTERN_ROPE_D, 10, ['#fff4c0', '#ffd86c', '#ff9c3c']);
+    // 星光爆点放在灯身外侧净空（城楼下檐挂钩处），不落在字面上
+    emitBurst(wx, 156, LANTERN_ROPE_D, 10, ['#fff4c0', '#ffd86c', '#ff9c3c']);
   }
 
   // 街口宫灯定宫，三段依次为商、角、徵。重复点按只再响一声，不重复记进度。
@@ -140,7 +140,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     if (activated[i]) return;
     activated[i] = true;
     if (i === 0) {
-      emitBurst(480, 150, LANTERN_GATE_D, 20, ['#ffe89c', '#ffb84c', '#ff6a3c']);
+      emitBurst(480, 126, LANTERN_GATE_D, 20, ['#ffe89c', '#ffb84c', '#ff6a3c']);
       for (const l of art.lamps) if (l.layer === 'gate') { l.om += (l.x < 480 ? -1 : 1) * 2.2; l.kick = 1; }
     } else if (i === 1) {
       for (let k = 0; k < 38; k++) {
@@ -163,8 +163,8 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
       audio?.playInteraction('festival', 0);
       if (!quiet) {
         const sites = [
-          [308, 58, '#ff5c42', '#ffd464'], [842, 92, '#ffd464', '#fff3b0'], [672, 60, '#7cc4ff', '#ffe08a'],
-          [128, 128, '#ff7ea8', '#ffe89a'], [748, 112, '#ffb44c', '#fff3b0']
+          [162, 108, '#ff5c42', '#ffd464'], [822, 82, '#ffd464', '#fff3b0'], [668, 56, '#7cc4ff', '#ffe08a'],
+          [326, 48, '#ff7ea8', '#ffe89a'], [754, 114, '#ffb44c', '#fff3b0']
         ];
         sites.forEach(([fx, fy, col, col2], idx) => {
           bursts.push({ x: fx, y: fy, at: age + idx * 0.26, col, col2, seed: 101 + idx * 37 + round(age) });
@@ -210,7 +210,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
   function activate(id, wx, wy) {
     if (id === 'lamp') igniteMain();
     else if (id === 'arch') {
-      if (activated[0]) emitBurst(480, 150, LANTERN_GATE_D, 16);
+      if (activated[0]) emitBurst(480, 126, LANTERN_GATE_D, 16);
       completeStage(0);
     } else if (id === 'tassel') {
       completeStage(1);
@@ -220,7 +220,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     } else if (id === 'bees') {
       completeStage(2);
       beeBoost = 1.4;
-      for (const [, wxx] of LANTERN_WORDS) emitBurst(wxx, 54, LANTERN_ROPE_D, 8, ['#fff0a8', '#ffd048']);
+      for (const [, wxx] of LANTERN_WORDS) emitBurst(wxx, 156, LANTERN_ROPE_D, 8, ['#fff0a8', '#ffd048']);
     } else if (id === 'spin') {
       if (quiet) spinAngle += PI / 3;
       else spinKick = min(2.2, spinKick + 1.25);
@@ -260,12 +260,12 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
         if (abs(x - wx) < 22 && y > cy - 25 && y < cy + 25) return 'bees';
       }
       // 金蜂巡飞区点一下也触发字灯与金蜂
-      if (abs(x - 420) < 12 && abs(y - 84) < 18) return 'bees';
+      if (abs(x - 409) < 16 && abs(y - 190) < 20) return 'bees';
     }
-    // 5) 街尾牌楼
+    // 5) 中央城楼与城门洞
     {
       const [x, y] = at(LANTERN_GATE_D);
-      if (x > 350 && x < 610 && y > 126 && y < LA_GATE_Y) return 'arch';
+      if (x > 316 && x < 644 && y > 68 && y < LA_GATE_Y) return 'arch';
     }
     return '';
   }
@@ -410,13 +410,13 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
       p.vx *= drag; p.vy = p.vy * drag + 20 * mStep;
     }
 
-    // 孔明灯画在横绳和字灯后面，航道避开左上导出标题。
+    // 孔明灯画在城楼和街屋后面，航道避开左上导出标题。
     if (completed && !quiet && skyLanterns.length < 9 && age - completedAt > 0.8) {
       const lastBorn = skyLanterns.length ? skyLanterns[skyLanterns.length - 1].born : -99;
       if (age - lastBorn > 1.5) {
-        const lanes = [262, 826, 654, 376, 868, 318, 590, 720, 480];
+        const lanes = [176, 826, 668, 312, 872, 240, 628, 742, 480];
         const lx = lanes[laneIdx % lanes.length] + sin(laneIdx * 7) * 4;
-        skyLanterns.push({ x: lx, y: 172, vy: -8.5 - (laneIdx % 3), born: age, seed: laneIdx * 13 + 1 });
+        skyLanterns.push({ x: lx, y: 186, vy: -8.5 - (laneIdx % 3), born: age, seed: laneIdx * 13 + 1 });
         laneIdx++;
       }
     }
@@ -432,9 +432,9 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
       if (fwAmbientAcc >= 2.1) {
         fwAmbientAcc = 0;
         const pairs = [
-          [[160, 126, [26, 34], '#ff5c42', '#ffd464'], [842, 88, [28, 36], '#ffd464', '#fff3b0']],
-          [[322, 56, [20, 27], '#7cc4ff', '#ffe89a'], [884, 122, [20, 27], '#ff7ea8', '#ffd464']],
-          [[668, 58, [24, 32], '#ffb44c', '#fff3b0'], [760, 108, [22, 30], '#ff5c42', '#ffd464']]
+          [[152, 114, [24, 32], '#ff5c42', '#ffd464'], [832, 84, [26, 34], '#ffd464', '#fff3b0']],
+          [[324, 48, [18, 25], '#7cc4ff', '#ffe89a'], [884, 120, [18, 25], '#ff7ea8', '#ffd464']],
+          [[664, 54, [22, 30], '#ffb44c', '#fff3b0'], [758, 108, [20, 28], '#ff5c42', '#ffd464']]
         ];
         const pair = pairs[fwAmbientIdx % pairs.length];
         fwAmbientIdx++;
@@ -641,24 +641,26 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     drawBees(c, study);
   }
 
-  // 金蜂只在四字灯之间的空隙和横绳上方飞，不穿灯，不压字。
+  // 金蜂只在城楼下檐四字灯之间的空隙和下檐上方飞，不穿灯，不压字。
   function beePositionsNow(allOut) {
     const out = [];
-    const gaps = [[420, 84], [480, 86], [540, 84]];
+    const gaps = [[409, 190], [480, 190], [551, 190]];
     for (let i = 0; i < 2; i++) {
       const [cx, cy] = gaps[i];
       const ph = phase() * 2.1 + i * 2.7;
-      out.push([cx + cos(ph) * 5, cy + sin(ph * 1.4) * 9, i]);
+      out.push([cx + cos(ph) * 5, cy + sin(ph * 1.4) * 8, i]);
     }
     for (let i = 2; i < 6; i++) {
       const [cx, cy] = gaps[(i - 2) % 3];
       const ph = phase() * (2.4 + i * 0.11) * (i % 2 ? 1 : -1) + i * 1.9;
-      out.push([cx + cos(ph) * 5, cy + sin(ph) * 11 + (i > 4 ? -4 : 4), i]);
+      out.push([cx + cos(ph) * 5, cy + sin(ph) * 10 + (i > 4 ? -4 : 4), i]);
     }
     if (allOut) {
-      for (let i = 0; i < 6; i++) {
-        const cx = 380 + i * 40, ph = phase() * 1.9 + i * 1.7;
-        out.push([cx + cos(ph) * 11, 22 + sin(ph * 1.6) * 5, 10 + i]);
+      // 额外金蜂绕着「五谷丰登」四字灯两侧空隙与下檐外缘飞舞，不压屋瓦也不遮字面
+      const flanks = [[336, 188], [409, 174], [480, 174], [551, 174], [624, 188], [480, 206]];
+      for (let i = 0; i < flanks.length; i++) {
+        const [cx, cy] = flanks[i], ph = phase() * 2.0 + i * 1.7;
+        out.push([cx + cos(ph) * 6, cy + sin(ph * 1.5) * 6, 10 + i]);
       }
     }
     return out;
@@ -727,9 +729,9 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
       if (focusHue === 3 || hoverKey === 'spin') drawBracket(c, LANTERN_SPIN.x, LANTERN_SPIN.y, 46, 68, '#7ce0ff', 2);
     }
     const litToy = study ? 1 : clamp(0.45 + heroLit * 0.45 + spinKick * 0.2);
-    lsLotusLamp(c, 769, 397, 0.58, litToy);
-    lsRabbitLamp(c, 790, 393, 0.66, litToy, -1, true);
-    lsLotusLamp(c, 814, 398, 0.62, litToy);
+    lsLotusLamp(c, 770, 403, 0.58, litToy);
+    lsRabbitLamp(c, 788, 399, 0.66, litToy, -1, true);
+    lsLotusLamp(c, 804, 405, 0.60, litToy);
   }
 
   function drawTasselLamp(c, study) {
@@ -1029,9 +1031,11 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
         pixelGlow(c, cx, cy - 2, 26, 26, '#ff7a3c48', 4, 1.4, 1);
         drawBracket(c, cx, cy - 4, 58, 72, '#ffb454', 2);
       });
-      for (const host of ['l2', 'post0']) {
-        const l = hostLamps[host][hostLamps[host].length - 1], k = cardById[host];
-        onCard(k.d, k.foot, c => drawBracket(c, l.x, l.y, 26, 32, '#ff9860', 2));
+      for (const host of ['l3', 'post0']) {
+        const list = hostLamps[host];
+        if (!list?.length) continue;
+        const l = list[list.length - 1], k = cardById[host];
+        if (k) onCard(k.d, k.foot, c => drawBracket(c, l.x, l.y, 26, 32, '#ff9860', 2));
       }
     } else if (focusHue === 1) {
       // 穗黄：谷穗宫灯金黄谷穗流苏、丰收粮堆与绕灯金蜂
@@ -1042,7 +1046,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
         }
         drawBracket(c, cx, cy + 6, 52, 68, '#ffe074', 2);
       });
-      onCard(LANTERN_ROPE_D, LA_POLE_Y, c => {
+      onCard(LANTERN_ROPE_D, LA_GATE_Y, c => {
         // 实时框住正在字灯缝隙间盘绕的前 2 只金蜂（括号随蜂而动，绝不框空气）
         const bpts = beePositionsNow(true).filter(p => p[2] < 2);
         for (const [bx, by] of bpts) {
@@ -1051,15 +1055,21 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
         }
       });
     } else if (focusHue === 2) {
-      // 连格紫：蓝紫屋瓦、远城双塔与长街夜色压暗处（无贯穿连线，精准定位对应景物）
-      onCard(-1, 190, c => {
-        for (const tx of [206, 818]) {
-          pixelGlow(c, tx, 174, 22, 24, '#5c44a048', 4, 1.3, 1);
-          drawBracket(c, tx, 172, 36, 48, '#c8b0ff', 2);
+      // 连格紫：蓝紫屋瓦、城楼大顶与远城双塔（无贯穿连线，精准定位对应景物）
+      onCard(-1, 220, c => {
+        for (const tx of [86, 876]) {
+          pixelGlow(c, tx, 240, 22, 24, '#5c44a048', 4, 1.3, 1);
+          drawBracket(c, tx, 240, 36, 52, '#c8b0ff', 2);
         }
       }, false);
-      for (const host of ['l3', 'r3']) {
-        const k = cardById[host], rx = k.base.x + (k.base.w >> 1), ry = k.base.y + 34;
+      onCard(LANTERN_GATE_D, LA_GATE_Y, c => {
+        pixelGlow(c, 480, 90, 82, 18, '#523c8a44', 4, 1.3, 1);
+        drawBracket(c, 480, 90, 184, 34, '#c8b0ff', 2);
+      });
+      for (const host of ['l4', 'r4']) {
+        const k = cardById[host];
+        if (!k?.base) continue;
+        const rx = k.base.x + (k.base.w >> 1), ry = k.base.y + 30;
         onCard(k.d, k.foot, c => {
           pixelGlow(c, rx, ry, 34, 14, '#48367840', 3, 1.3, 1);
           drawBracket(c, rx, ry, 72, 34, '#c8b0ff', 2);
@@ -1082,7 +1092,7 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
   function drawHoverAndGuides(onCard, hoverKey, guides, study) {
     const drawRingOn = key => {
       if (key === 'bees') {
-        onCard(LANTERN_ROPE_D, LA_POLE_Y, c => {
+        onCard(LANTERN_ROPE_D, LA_GATE_Y, c => {
           LANTERN_WORDS.forEach(([ch, wx], i) => {
             const cy = round(LANTERN_ROPE(wx)) + LANTERN_WORD_CORD - wordMetrics.topYOff;
             drawBracket(c, wx, cy, 38, 46, '#ffe08a', 2);
@@ -1217,11 +1227,11 @@ function createLantern(audio, onChange = () => {}, quiet = false) {
     const wc = wx => round(LANTERN_ROPE(wx)) + LANTERN_WORD_CORD - wordMetrics.topYOff;
     const flights = [
       [0, LANTERN_ENTRY.x, LANTERN_ENTRY.y, LANTERN_ENTRY.d, 0.14, 0.56, 95, 'palace'],
-      [0, 390, wc(390), LANTERN_ROPE_D, 0.22, 0.56, 80, 'word'],
+      [0, LANTERN_WORD_X[0], wc(LANTERN_WORD_X[0]), LANTERN_ROPE_D, 0.22, 0.56, 80, 'word'],
       [2, LANTERN_TASSEL_LAMP.x, LANTERN_TASSEL_LAMP.y, LANTERN_TASSEL_LAMP.d, 0.26, 0.56, 88, 'tassel'],
       [1, LANTERN_SPIN.x, LANTERN_SPIN.y, LANTERN_SPIN.d, 0.30, 0.52, 60, 'spin'],
-      [3, 420, 84, LANTERN_ROPE_D, 0.36, 0.50, 76, 'bee'],
-      [1, 510, wc(510), LANTERN_ROPE_D, 0.40, 0.48, 72, 'word']
+      [3, 409, 190, LANTERN_ROPE_D, 0.36, 0.50, 76, 'bee'],
+      [1, LANTERN_WORD_X[2], wc(LANTERN_WORD_X[2]), LANTERN_ROPE_D, 0.40, 0.48, 72, 'word']
     ];
     for (const [mi, tx, ty, td, delay, dur, height, kind] of flights) {
       const t = clamp((opening - delay) / dur);
