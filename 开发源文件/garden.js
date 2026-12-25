@@ -141,103 +141,85 @@ function gardenBird(flap, nod, open, variant) {
   return c.canvas;
 }
 
-// Reusable offscreen sprite buffers so live-animated characters NEVER run poly()/line()
-// under a sheared/rotated/scaled canvas transform (eliminating intermittent GPU scanline dropouts).
-const ladyBuf = sheet(84, 84);
+// Draw fine moving details on the native grid before the scroll's perspective transform.
 const deerBuf = sheet(56, 48);
 const deerHeadBuf = sheet(28, 28);
 
-function gardenLady(c,x,y,phase,fan) {
-  // Slender Tang-dynasty Gongbi lady in high-waisted Ruqun (齐胸襦裙), wide gauze sleeves (广袖)
-  // and flowing silk stole (披帛), rendered into an integer offscreen buffer then blitted cleanly.
-  const g=ladyBuf;
-  g.clearRect(0,0,84,84);
-  g.save();g.translate(8,4);
-  const ink='#2a1e33',plum='#571d32',crimson='#9b2d3f',coral='#d65056',peach='#f3937d';
-  const jadeDark='#245c67',jadeMid='#4f9090',jadeLit='#92c5ba',gauze='#e2f2e6';
-  const gold='#f5bc69',silk='#ffd69a',ivory='#fff5dd';
-  const breeze=sin(phase*2.4)*1.8;
+function createGardenLady(){
+  const l=GARDEN_LADY, gown=gardenSprite('lady');
+  const g=sheet(105,126);
+  const blush='#ed7f7b', gold='#f4af5c', pearl='#ffedbe', ink='#3c1e32';
 
-  // Soft elliptical ground shadow
-  oval(g,38,73,21,3,'#3821356e');
-
-  // Back flowing silk stole (披帛) sweeping gracefully in a gentle S-wave
-  for(let i=0;i<=38;i++){
-    const v=i/38;
-    const sx=35-i*.95;
-    const sy=34+v*18+sin(phase*2.6+v*5.2)*v*3.6-sin(v*PI)*4;
-    const th=max(1,round(2.4-v*1.3));
-    rect(g,sx,sy,2,th,'#a82f44');
-    if(i%2===0) dot(g,sx,sy,silk);
+  // Free end of the silk stole. Each fold lags the shoulder a little more.
+  function stole(phase,fan){
+    const knots=[[36,46,2.1],[31,50,2.5],[22,53,2.9],[17,58,3.6],
+      [15,63,2.7],[14,69,2.5],[11,73,3.1],[5,77,2.6],[1,79,.4]];
+    const points=knots.map(([x,y,w],i)=>{
+      const s=i/(knots.length-1);
+      return [x+s*(2.4*sin(phase*2.1-5*s)-1.5*fan),y+s*(3.6*cos(phase*2.1-5*s)+2*fan),w];
+    });
+    for(const [offset,width,col] of [[0,1,'#622041'],[-.05,.76,'#b7375a'],[.24,.49,'#e8566c'],[.52,.18,'#ff9e79']]){
+      for(let i=1;i<points.length;i++){
+        const [x,y,w]=points[i-1], [u,v,h]=points[i],n=Math.ceil(hypot(u-x,v-y)*1.5);
+        for(let k=0;k<n;k++){
+          const t=k/n, r=w+(h-w)*t;
+          const dy=offset*r*cos(i*.98+t);
+          oval(g,round(x+(u-x)*t),round(y+(v-y)*t+dy),max(0,round(width*r*.72)),max(0,round(width*r)),col);
+        }
+      }
+    }
   }
 
-  // High-waisted Tang pleated skirt (齐胸襦裙) with slender sweeping drapery
-  poly(g,[36,28,43,28,46,40,50,58,53,71,48,73,25,73,17,71,25,64,31,44],ink);
-  poly(g,[36,29,42,29,45,41,49,59,51,71,21,71,27,63,32,44],plum);
-  poly(g,[37,30,42,30,44,43,48,60,49,70,27,70,31,60,34,42],crimson);
-  poly(g,[39,31,42,31,44,46,47,61,47,69,34,69,36,57,38,40],coral);
-  poly(g,[41,33,43,47,45,62,46,69,41,69,40,53],peach);
-  // Crisp vertical skirt pleats & sunlit silk folds
-  path(g,[35,35,30,55,25,69],plum);
-  path(g,[38,34,35,54,32,69],'#782339');
-  path(g,[41,34,40,55,40,69],'#b83a48');
-  path(g,[43,36,44,56,45,69],silk);
-  // Embroidered gold hem & subtle woven motifs
-  path(g,[21,71,34,70,44,70,50,70],gold);
-  for(let i=0;i<6;i++) dot(g,26+i*4,68,ivory);
-  // Slender jade-and-gold waist pendant (宫绦/玉佩)
-  line(g,40,31,41,57,jadeLit);
-  dot(g,41,47,gold,2);dot(g,41,58,silk);
+  function silkFan(wave){
+    const fx=l.fanX+round(4*wave),fy=l.fanY+round(1.5*wave*wave);
+    const rx=7-round(abs(wave)*2);
+    // Thumb is the pivot. A narrow crescent on the far rim catches the sunset.
+    line(g,68,38,fx,fy+4,'#7b3932',2);
+    line(g,68,37,fx,fy+4,gold);
+    oval(g,fx,fy,rx,7,'#924940');
+    oval(g,fx,fy,rx-1,6,'#d2955a');
+    oval(g,fx,fy,rx-1,5,'#f5ca8e');
+    oval(g,fx,fy-1,rx-2,4,'#ffdeae');
+    path(g,[fx-1,fy+5,fx,fy+2,fx+2,fy,fx+2,fy-3],'#8a4743');
+    path(g,[fx,fy+2,fx-2,fy+1,fx-3,fy-1],'#a2573e');
+    for(const [dx,dy] of [[-3,0],[2,-2],[1,2]]){
+      const x=fx+round(dx*rx/7);
+      dot(g,x,fy+dy,'#af3444',2);
+      dot(g,x-1,fy+dy,blush);
+      dot(g,x,fy+dy-1,'#ec9377');
+      dot(g,x,fy+dy,pearl);
+    }
+    rect(g,fx-2,fy-7,5,1,'#edb26a');
+    dot(g,fx+rx-1,fy-3,pearl);
+    rect(g,66,37,4,1,'#f9bb90');dot(g,69,36,pearl);
+  }
 
-  // High-waisted crimson chest band & celadon-jade Tang blouse (青罗短衫)
-  poly(g,[35,22,40,20,45,22,45,30,35,30],ink);
-  poly(g,[36,23,40,21,44,23,44,29,36,29],jadeMid);
-  rect(g,36,27,8,3,crimson);rect(g,36,27,8,1,gold);
-  path(g,[39,21,43,25,44,22],gauze);
-
-  // Graceful wide draped sleeve (广袖) hanging softly below her raised forearm
-  poly(g,[35,24,41,24,46,28,50,26,52,30,47,37,41,40,35,38,33,32],ink);
-  poly(g,[35,25,40,25,46,29,50,27,51,30,46,36,41,38,36,36,34,31],jadeDark);
-  poly(g,[35,25,40,25,45,29,49,27,50,29,44,34,39,35,35,32],jadeMid);
-  path(g,[36,25,40,26,46,30,50,28],jadeLit);
-  path(g,[37,25,41,26,45,29],gauze);
-
-  // Front draped silk stole (披帛) looping over her arm & floating softly
-  path(g,[34,26,36,32,42,35,47,34,49+breeze*.6,45,46+breeze,53],'#c93848',2);
-  path(g,[35,26,37,32,43,35,48,34,49+breeze*.6,45],silk);
-
-  // Translucent round silk fan (团扇) with delicate plum-sprig painting
-  const fx=56+round(fan*2.5),fy=20+round(fan*5);
-  line(g,fx,fy+5,49,30,'#7d352d');line(g,fx,fy+5,49,30,gold);
-  oval(g,50,28,2,2,silk);
-  oval(g,fx,fy,6,6,'#a8673e');
-  oval(g,fx,fy,5,5,'#ffebc4');
-  oval(g,fx,fy-1,4,4,ivory);
-  path(g,[fx-3,fy+3,fx-1,fy+1,fx+1,fy-2],'#995e42');
-  dot(g,fx+1,fy-2,'#e86f78');dot(g,fx-1,fy,'#f49794');dot(g,fx+2,fy,'#ffbfa8');
-
-  // Slender neck & refined 3/4 profile head (clean oval cheek & crisp dark eye)
-  rect(g,39,17,3,5,'#eeb892');
-  oval(g,41,13,4,5,ink);
-  oval(g,42,13,3,4,'#f8cda6');
-  poly(g,[41,10,44,11,45,14,44,17,41,17],'#ffe9d2');
-  dot(g,43,13,'#241624'); // crisp gentle eye
-  dot(g,43,15,'#ea8a85'); // subtle blush
-  dot(g,44,16,'#c84e58'); // tiny rose lip
-
-  // Tall sculpted Tang chignon (高髻) with cool plum-indigo sheen & golden 步摇 hairpin
-  oval(g,38,12,4,5,ink);
-  oval(g,37,15,3,3,ink);
-  oval(g,39,6,4,5,ink);
-  oval(g,40,3,3,3,ink);
-  path(g,[38,4,40,2,42,4],'#57486c');
-  path(g,[36,10,38,8,41,8],'#4a3b5e');
-  // Golden hairpin (金步摇), dangling pearl & tiny crimson blossom
-  path(g,[34,8,39,6,44,7],gold);
-  dot(g,36,8,'#e54f56',2);dot(g,36,8,ivory);
-  line(g,34,9,33+breeze*.4,16,'#d89a5a');dot(g,33+breeze*.4,17,ivory);
-  g.restore();
-  c.drawImage(g.canvas,round(x)-48,round(y)-78);
+  return (c,phase,fan)=>{
+    g.clearRect(0,0,g.canvas.width,g.canvas.height);
+    g.save();g.translate(9,4);
+    glow(g,46,106,44,6,'#371731b3');
+    oval(g,51,107,25,1,'#3a1c36a6');
+    // Suspended gold chains behind the chignon, above the loose hair.
+    for(const [x,y] of [[38,25],[40,22]]){
+      const u=x+round(1.1*sin(phase*2.15)+fan);
+      line(g,x,14,u,y,ink,2);
+      line(g,x,14,u,y,'#c77748');
+      dot(g,u,y-3,gold);rect(g,u-1,y,2,2,'#dd4e51');dot(g,u,y,pearl);
+    }
+    g.drawImage(gown,0,0);
+    stole(phase,fan);
+    // Eyelashes, lip, flowers and the fine gold edging are only one pixel wide.
+    rect(g,55,21,2,1,ink);dot(g,57,20,'#804142');
+    dot(g,54,22,'#f8a18a');dot(g,56,23,'#db6762');
+    dot(g,48,21,gold);dot(g,48,22,pearl);
+    path(g,[40,13,44,10,49,6],gold);
+    for(const [x,y] of [[39,13],[45,8],[49,5]]){
+      rect(g,x-1,y,3,1,'#ff9c8d');rect(g,x,y-1,1,3,'#ffd3aa');dot(g,x,y,pearl);
+    }
+    silkFan(fan);
+    g.restore();
+    c.drawImage(g.canvas,l.x-9,l.y-4);
+  };
 }
 
 function gardenDeer(c,x,y,travel,time) {
@@ -323,6 +305,7 @@ function gardenDeer(c,x,y,travel,time) {
 function createGarden(audio, onPair, quiet) {
   const art=createGardenArt();
   const scroll=gardenScroll();
+  const lady=createGardenLady(), l=GARDEN_LADY;
   const featherSets=[0,1].map(i=>Array.from({length:4},(_,n)=>gardenBird(null,n&1,n>1,i)));
   const wings=[0,1].map(i=>Array.from({length:8},(_,n)=>gardenBird(n,false,false,i)));
   const r=createRng(206805);
@@ -336,7 +319,7 @@ function createGarden(audio, onPair, quiet) {
     ['branch','轻点空枝，引来另一只鸟',522,213,.46,78],
     ['song','听枝头鸟鸣',400,204,.46,61],
     ['bloom','摇落一阵花雨',285,140,.46,105],
-    ['fan','轻摇团扇',355,337,.46,51],
+    ['fan','轻摇团扇',l.x+l.fanX,l.y+l.fanY,.46,68],
     ['pond','轻点池水，看锦鲤',523,362,.04,68],
     ['hallLamp','点亮或熄灭水榭宫灯',689,261,-.15,62]
   ];
@@ -579,10 +562,13 @@ function createGarden(audio, onPair, quiet) {
     onCard(.46,374,c=>{
       const dt=t-lastBloom;
       const sway=!quiet&&dt<1.6?round(2.7*sin(dt*12)*Math.exp(-2.2*dt)):0;
-      c.save();
-      if(sway)c.transform(1,0,-sway/232,1,374*sway/232,0);
-      c.drawImage(a.tree.canvas,0,0);
-      c.restore();
+      if(sway){
+        // Only the crown gives in the gust. The two load-bearing limbs stay put.
+        c.drawImage(a.tree.canvas,0,198,960,342,0,198,960,342);
+        c.save();c.transform(1,0,-sway/106,1,198*sway/106,0);
+        c.drawImage(a.tree.canvas,0,0,960,198,0,0,960,198);
+        c.restore();
+      }else c.drawImage(a.tree.canvas,0,0);
       const age=t-launched-flight;
       const bend=!quiet&&paired&&age<1.8?round(8.3*sin(age*14)*Math.exp(-3.1*age)):0;
       c.save();
@@ -598,7 +584,7 @@ function createGarden(audio, onPair, quiet) {
         if(p>.6)gleam(c,528,209,1,'#fff0ba');
       }
       const hand=t-fan;
-      gardenLady(c,355,373,clock,hand<2.5?sin(hand*8)*(1-hand/2.5):0);
+      lady(c,clock,!quiet&&hand<2.5?sin(hand*8)*(1-hand/2.5):0);
       sprinkle(c,false);
     });
     if(!study&&rain.some(f=>f.pond))onCard(.04,408,c=>sprinkle(c,true));

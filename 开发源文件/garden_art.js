@@ -1,6 +1,8 @@
 'use strict';
 // 卷二 · 花树双禽。画卷在 960 × 540 的逻辑像素网格上展开。各画层使用独立的随机序列。
 const GARDEN_VERSE = '花枝轻了又重，两只鸟隔着春风相认。';
+// The lady, clickable fan and study pointer share the same sprite origin.
+const GARDEN_LADY = {x:304, y:266, fanX:69, fanY:28};
 const TANG_WINDOW = { x:54, y:36, w:492, h:336, sourceW:740, sourceH:506 };
 
 function gardenScroll() {
@@ -620,91 +622,36 @@ function createGardenArt() {
     });
   }
 
-  // Restored painterly pixel-art crabapple canopy (broken textured clusters, sunlit rose/pale florets,
-  // airy breathing gaps, and hanging golden sunset buds) paired with the smooth Catmull-Rom limbs above.
+  // Two low flowering boughs continue the fork of the new tree. The join
+  // sits behind the flowers, leaving clear sky around both bird silhouettes.
   {
     const r=createRng(126105);
-    const crowns=[
-      [166,216,34,22],[193,197,47,30],[211,239,26,22],[224,160,44,22],
-      [142,169,26,18],[176,159,31,24],[245,139,56,28],[305,159,42,21],
-      [280,105,38,19],[322,90,46,23],[358,112,47,22],[400,106,34,17],
-      [420,137,28,17],[468,121,31,15],[502,123,22,13],[344,190,28,14],
-      [294,198,27,20],[257,175,38,20],[168,243,19,13],[380,145,20,14]
-    ];
-    // Back shadow blossom depth peeking softly behind the boughs
-    for(const [x,y,w,h] of crowns) foliage(tree,r,x+2,y+9,w*.97,h*.89,rose,-.92,true);
-
-    // Calligraphic S-curved crabapple trunk & flowing boughs (smooth monotonic taper, zero kinks).
-    const limbs=[
-      // Main trunk & ascending eastern crown bough
-      [234,358,13,242,324,11.2,243,288,10,253,254,9,278,232,7.6,310,204,6,342,170,4.6,382,144,3.5,428,125,2.4,474,117,1.6,514,116,.9],
-      // Root buttresses gripping the warm earth smoothly
-      [235,350,10.5,219,362,6,202,371,2.6,190,374,1],
-      [237,352,10,256,363,5.5,280,367,2.4,304,365,1],
-      [242,354,6,254,366,3.2,273,371,1],
-      // Left sweeping bough & secondary forks
-      [244,294,8.6,222,262,6.8,210,226,5.2,208,192,3.8,192,168,2.6,162,162,1.6,120,165,.9],
-      [212,240,4.4,188,224,3.1,168,200,2.2,148,186,1.4,134,172,.9],
-      [210,224,3.4,186,218,2.5,164,222,1.7,150,240,.9],
-      // Upper central crown forks
-      [250,258,7.2,246,220,5.6,236,182,4.2,246,148,3,276,120,2.1,294,91,.9],
-      [256,238,4.6,272,202,3.3,280,174,2.2,300,155,.9],
-      [298,214,4.8,306,180,3.8,308,148,2.8,324,116,2.1,334,90,1.4,350,74,.9],
-      [346,166,3.2,366,130,2.4,394,108,1.7,432,92,.9],
-      [372,150,2.5,404,156,1.8,434,150,1.3,456,138,.9],
-      [410,130,2.2,446,130,1.6,474,142,1.2,498,142,.9],
-      // Bird-0 perch limb (sweeping arc cleanly supporting perch at [400, 219])
-      [272,238,7.2,312,236,5.4,352,226,3.9,384,222,2.8,408,220,2.1,428,218,1.5,440,213,.9],
-      [330,231,3.5,346,213,2.5,358,197,1.7,376,187,.9],
-      // Lower-right bough flowing smoothly into the flexible twig pivot at [454, 245]
-      [280,240,6.4,326,251,4.8,376,254,3.7,420,250,3.0,456,245,2.5],
-      [404,252,2.2,424,256,1.6,442,265,.9],
-      // Low left graceful sprig
-      [234,284,3.8,206,274,2.5,182,277,1.7,166,289,.9]
-    ];
-    drawWood(tree,r,limbs);
-
-    // Rich textured pixel-art blossom clusters with slender interior twigs & sunward translucency
-    for(const [x,y,w,h] of crowns){
-      const cnt=round(w*.24);
-      for(let j=0;j<cnt;j++){
-        const a=r.R(0,tau), l=sqrt(r.rand());
-        const u=x+cos(a)*w*l, v=y+sin(a)*h*l;
-        if(j%3===1) path(tree,[x,y+5,u-7,v+4,u+4,v-2],'#412239');
-        foliage(tree,r,u,v,r.I(6,16),r.I(4,10),v<y-4||x>382?pale:rose,clamp((y-v)/21,-1,1),true);
-      }
+    drawWood(tree,r,[
+      [298,212,4.1,335,211,3.7,362,216,3.2,383,221,2.7,406,221,2.1,426,218,1.4,440,213,.9],
+      [395,221,1.3,413,226,1.1,427,225,.75],
+      [277,241,5.1,309,242,4.6,342,246,4.1,376,252,3.6,420,250,3,456,245,2.5],
+      [402,251,2.1,424,256,1.6,442,265,.84]
+    ]);
+    const crabapple=gardenSprite('crabapple');
+    // Share the west bank's clip at the feet, especially at maximum parallax.
+    // Both layers have the same depth and baseline. Only the canopy overhangs.
+    const foot=226;
+    west.drawImage(crabapple,0,foot,crabapple.width,crabapple.height-foot,
+      116,54+foot,crabapple.width,crabapple.height-foot);
+    tree.drawImage(crabapple,0,0,crabapple.width,foot,116,54,crabapple.width,foot);
+    const bank=createRng(5892);
+    for(let i=0;i<28;i++){
+      const x=bank.I(139,306),y=round(364+.067*(x-182))+bank.I(-2,3);
+      if(x<250)meadow(west,bank,x,y,bank.I(2,6),1);
+      else rect(west,x,y,bank.I(1,5),1,bank.pick(['#f99879','#ffce99','#714140','#964a4b']));
     }
-
-    // Accent blossom clusters on branch knuckles (leaving bird perches crisp and unobstructed)
     for(const [x,y,w,h] of [
-      [288,234,17,9],[185,281,18,8],[164,290,12,6],[297,217,8,6],
-      [357,220,10,6],[373,228,8,5],[427,250,9,5],[330,253,11,7],
-      [439,212,5,4],[445,267,7,5],[425,168,9,5],[482,143,9,5],[507,146,5,4]
-    ]){
-      foliage(tree,r,x,y,w,h,x>330?pale:rose,.35,true);
-    }
-    // Airy scattered petals softening outer canopy silhouette
-    for(let i=0;i<72;i++){
-      const [x,y,w,h]=r.pick(crowns);
-      dot(tree,x+r.R(-1.3,1.3)*w,y+r.R(-1.3,1.6)*h,r.pick(['#ffdeb5','#f68a87','#fff4c1']),r.I(1,2));
-    }
-    // Soft grass tufts anchoring the roots into the warm earth
-    for(let i=0;i<35;i++) meadow(tree,r,r.I(183,283),r.I(365,375),r.I(6,16),1,i%4===0);
-    // Sunlit crown-edge sprigs & warm golden tips
-    const bud=createRng(38140);
-    for(const [x,y,w,h] of [[121,166,8,5],[350,75,8,5],[338,82,11,5],[416,97,10,5],[433,92,6,4],[376,187,4,3],[499,142,8,4]]){
-      foliage(tree,bud,x,y,w,h,x<200?rose:pale,.55,true);
-      for(let j=0;j<4;j++){
-        const u=x+bud.I(-w,w),v=y+bud.I(-h,h);
-        line(tree,u,v,u+3,v-3,'#87354d');
-        dot(tree,u+3,v-3,'#ffb689',2);
-      }
-    }
-
-    // Subtle warm golden sunset wash clipped strictly to the tree silhouette
-    tree.save();tree.globalCompositeOperation='source-atop';
-    glow(tree,511,130,123,83,'#ffc46952');
-    glow(tree,274,298,68,59,'#ed7e4938');
+      [374,220,7,4],[439,213,5,4],[426,225,4,2],
+      [345,246,9,5],[427,250,9,5],[445,267,7,5]
+    ]) foliage(tree,r,x,y,w,h,pale,.47,true);
+    tree.save();
+    tree.globalCompositeOperation='source-atop';
+    glow(tree,508,145,117,83,'#ffc16b48');
     tree.restore();
 
     // Separate flexible end of the branch. Pivots around [454, 245] and supports perch [522, 219].

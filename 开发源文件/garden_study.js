@@ -163,7 +163,8 @@ function createGardenStudy(drawer, overlay, image) {
     if(!svg)return;
     if(mode==='scene'){
       svg.style.opacity=smooth(1-fold*5);
-      [[400,204,.46,55,-86],[691,232,-.15,56,-91],[368,329,.46,-93,62]].forEach(([x,y,d,dx,dy],i)=>{
+      const l=GARDEN_LADY;
+      [[400,204,.46,55,-86],[691,232,-.15,56,-91],[l.x+l.fanX,l.y+l.fanY,.46,83,69]].forEach(([x,y,d,dx,dy],i)=>{
         const g=svg.children[i];
         if(!g)return;
         const [line,bg,txt]=g.children;
