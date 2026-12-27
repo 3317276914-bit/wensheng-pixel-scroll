@@ -106,7 +106,7 @@ function createMuseumEngine(canvas) {
   }
   // sRGB to little-endian ImageData. A zero is reserved for the cutout.
   function swap(c){return ((c&255)<<16)|(c&65280)|((c>>>16)&255)}
-  function seal(){
+  function seal(foot){
     for(let i=0;i<count;i++){
       const obj=ids[i];
       if(obj && (ids[i+1]!==obj||ids[i-1]!==obj||ids[i+W]!==obj||ids[i-W]!==obj)){
@@ -115,6 +115,19 @@ function createMuseumEngine(canvas) {
       }
     }
     for(let i=0;i<count;i++)raw[i]=ground[i] ? swap(ground[i])|0xff000000 : 0;
+    // 底座下缘的软阴影只进显示缓冲，不扩展拾取范围。
+    if(foot){
+      const [l,c,r]=foot;
+      for(let x=round(l[0]);x<=r[0];x++){
+        const d=x<c[0]?l:r;
+        const y0=round(c[1]+(d[1]-c[1])*(x-c[0])/(d[0]-c[0]));
+        const edge=clamp(min(x-l[0],r[0]-x)/12);
+        for(let j=0;j<22&&y0+j<H;j++){
+          const k=(y0+j)*W+x;
+          if(!raw[k])raw[k]=0x140807|round(126*edge*(1-j/22)**2*clamp((H-y0-j)/6))<<24;
+        }
+      }
+    }
   }
   function begin(){screenBits.set(raw);objId.set(ids)}
   function pixel(x,y,c,a=1,id=0){
@@ -131,17 +144,20 @@ function createMuseumEngine(canvas) {
     const k=x+y*W;
     if(!raw[k])screenBits[k]=swap(c)|round(255*clamp(alpha))<<24;
   }
-  function present(hover){
+  function outline(hover){
     if(hover && edges.has(hover)){
       for(const i of edges.get(hover)){
         const intensity=hover===15?.26:.82;
         screenBits[i]=mix(screenBits[i],0x9ee6ff,intensity)|0xff000000;
       }
     }
+  }
+  function present(hover){
+    outline(hover);
     output.paint();
   }
   return {W,H,choose,region,reset,put,read,row,box,stroke,chain,polygon,disk,arc,wash,ground,
-    tone,mix,weather,positions,seal,begin,present,pixel,outside,objId,backend:output.backend};
+    tone,mix,weather,positions,seal,begin,outline,present,pixel,outside,objId,backend:output.backend};
 }
 
 // Orthographic 2:1 drawing in timber coordinates. The rear join of the two walls
@@ -154,16 +170,18 @@ function createTerrace(paint,state){
   const elevation=new Float32Array(size),side=new Uint8Array(size);
   const shadows=[],lamps=[],sockets=[];
   const lighting=createGalleryLighting(paint,origin,elevation,side);
-  let emission=0,exterior=0;
+  let emission=0,exterior=0,finishType=0;
   const view=(u,v,h)=>[origin[0]+u-v,origin[1]+(u+v)*.5-h];
   function begin(){
     lighting.reset(state.mood);
     paint.reset();elevation.fill(-1000);side.fill(0);
     shadows.length=lamps.length=sockets.length=0;
-    emission=exterior=0;
+    emission=exterior=finishType=0;
   }
   function expose(k=0){exterior=k;region(k)}
   function emit(value=0){emission=value}
+  // 随可见面写入材质，后来挡住它的物体不会继承底下的光泽。
+  function material(value=0){finishType=value}
   function pick(id=0,u,v,h){
     if(u===undefined)choose(id);else choose(id,...view(u,v,h).map(round));
   }
@@ -174,6 +192,7 @@ function createTerrace(paint,state){
     if(h+.024<elevation[i])return;
     put(x,y,c);elevation[i]=h;side[i]=orientation;
     lighting.emission[i]=emission;
+    lighting.material[i]=finishType;
   }
   // Invert a pair of projected direction vectors to find the exact local textile
   // coordinates of every covered pixel. Nothing depends on the order of exhibits.
@@ -275,12 +294,12 @@ function createTerrace(paint,state){
     const [x,y]=view(u,v,z).map(round);
     sockets.push({kind,x,y,size});
   }
-  function finish(){
+  function finish(foot){
     lighting.bake(state.mood,lamps,shadows);
-    paint.seal();
+    paint.seal(foot);
   }
   return {begin,view,expose,pick,sample,face,up,right,left,cube,bar,spot,ball,lathe,
-    shade,shine,emit,marker,sockets,finish,elevation,lighting};
+    shade,shine,emit,material,marker,sockets,finish,elevation,lighting};
 }
 // Native-size pixels stay intact when the display scale isn't an integer.
 // The same lit frame is used by the offline 2D fallback and the GL compositor.

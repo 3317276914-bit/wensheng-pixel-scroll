@@ -10,16 +10,29 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
   const textile=(id,u,v)=>{
     const {data:src,w,h}=silk(id),ix=clamp(floor(u*w),0,w-1),iy=clamp(floor(v*h),0,h-1);
     const j=(ix+iy*w)*4;
-    return src[j]<<16|src[j+1]<<8|src[j+2];
+    const c=src[j]<<16|src[j+1]<<8|src[j+2];
+    // 暗色锦样缩成几十个像素以后，提取周围两针的明暗差，
+    // 只增强展面织纹，锦谱仍然使用原来的图版。
+    if(id<3)return c;
+    const luma=i=>(src[i]*2+src[i+1]*5+src[i+2])*.125;
+    const mean=(luma(j-4*min(2,ix))+luma(j+4*min(2,w-1-ix))+
+      luma(j-w*4*min(2,iy))+luma(j+w*4*min(2,h-1-iy)))*.25;
+    const l=luma(j),difference=clamp((l-mean)*.0047,-.13,.21);
+    const gleam=clamp((l-49)/67)*(id===3?.2:id===4?.16:.059);
+    return tone(c,difference+gleam);
   };
   function border(id,a,b,w,h){
     const x=a*w,y=b*h,k=min(x,w-x,y,h-y);
     if(k<1.4)return 0x47202d;
     if(k<2.5)return 0xecac55;
-    if(k<4.6)return 0x973026;
+    if(k<4.6){
+      const along=min(x,w-x)<min(y,h-y)?y:x;
+      const diamond=abs(along%9-4.5)+abs(k-3.55);
+      return diamond<1.35?0xffd486:diamond<2.3?0xbb6431:0x842731;
+    }
     if(k<5.9)return 0xffda83;
     if(k<7)return 0x542139;
-    if(k<9)return id===1?0xffe1ac:0xb66940;
+    if(k<9)return k>8.15?0x693134:id===1?0xffe1ac:0xd59254;
     return textile(id,(x-9)/(w-18),(y-9)/(h-18));
   }
   function center(){
@@ -69,12 +82,15 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
     const top=[u-w/2,v-d/2,44+angle];
     right(u+w*.5,v-d/2,43,d,angle+1,(a,b)=>b>1-a?null:0x6b3030);
     for(const a of [0,w-2])cube(top[0]+a,top[1],43,2,2,angle+1,brass);
+    space.material(3);
     face(top,[w,0,0],[0,d,-angle],(a,b)=>{
       const c=border(1,a,b,w,d);
       const f=a*.86+b*.4;
-      const glass=f>.39&&f<.45?.097:f>.46&&f<.47?.13:f>.98?.055:.008;
-      return mix(c,0xfff9dc,glass);
+      const stripe=clamp(1-abs(f-.414)/.126)*.155;
+      const glass=stripe+(f>.46&&f<.472?.121:f>.9?clamp((f-.9)*.31):.014);
+      return mix(c,0xe1faff,glass*(.39+.61*(1-b)));
     },1);
+    space.material();
     bar(top,[top[0]+w,top[1],top[2]],0xffdda1);
     bar([u-w*.5,v+d*.5,44],[u+w*.5,v+d*.5,44],0xffc768);
     for(const a of [-1,1])for(const b of [-1,1]){
@@ -91,7 +107,9 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
     const {surface:F,timber:T,xyz}=frame(axis);
     pick(stopIds[id-1],...xyz(6,q+w/2,z+h/2));
     T(2.8,q-1,z-1,2,w+2,h+1,ink);
+    space.material(2);
     F(5.2,q,z,w,h,(a,b)=>border(id,axis==='west'?1-a:a,1-b,w,h));
+    space.material();
     for(const y of [z,z+h]){
       T(4,q-4,y-1.5,3,w+8,3.4,walnut);
       T(6,q-4,y+.6,1,w+8,.9,oak);
@@ -112,7 +130,9 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
     furniture(x,y,z,w,d,13,walnut);
     cube(x-1,y-1,z+13,w+2,d+2,2,brass);
     right(x+w,y,z+15,d,12,(a,b)=>b<=1-a?0x813332:null);
+    space.material(2);
     face([x,y,z+27],[w,0,0],[0,d,-12],(a,b)=>border(id,a,b,80,54),1);
+    space.material();
     for(const u of [x,x+w]){
       bar([u,y-2,z+28],[u,y+d+2,z+15],0x723a31,3);
       bar([u,y-2,z+29],[u,y+d+2,z+16],0xe9944b);
@@ -137,7 +157,9 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
       cube(x-3,y+12,z+t,64,3,3,walnut);
       bar([x-3,y+15,z+t+2.2],[x+61,y+15,z+t+2.2],0xdd9455);
     }
+    space.material(2);
     left(x+5,y+15.2,z+10,48,38,(u,v)=>border(6,u,1-v,90,62));
+    space.material();
     for(let u=x+5;u<x+53;u+=2){
       bar([u,y+15,z+10],[u,y+15,z+6-u%3],u%4?0xd3914b:0xe5b264);
     }
@@ -157,7 +179,17 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
     const [x,y]=catSite;
     pick(OBJ.CAT,x,y,23);
     shade(x-14,y-14,9,28,28,14,.69);
-    lathe(x,y,9,[0,19,2,22.5,4,22.5,5,22,6,21,7,20,8,18],[0x57212a,0x3c695e,0xf4bd61,0x387265,0x579d86,0x9ec798,0x7bac87]);
+    const seat=(a,b)=>{
+      const r=hypot(a,2*b)/25.46;
+      const seam=cos(.31*a+.17*b)*sin(r*14);
+      return tone(0x63a58c,.22*r**3-.07*clamp((.91-r)*2)+.033*seam);
+    };
+    lathe(x,y,9,[0,18,1.6,21.6,3.1,22.6,4.7,22.8,5.4,22.55,6.7,21.95,8,20.3,8.6,18],
+      [0x482631,0x225151,0x39746b,0xe1a34f,0x539582,0x83ba8e,0x9ccd9f,seat],
+      (f,h,c)=>{
+        const folds=cos(f*28+.63*sin(f*14)+h*.31);
+        return h>4.7&&h<5.6?c:tone(c,max(0,h-4)*(.022*folds-.048*max(0,folds-.41)));
+      });
     pick();
   }
 
@@ -207,14 +239,22 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
     },1);
     cube(x-2,y+55,z+28,72,4,4,walnut);
     bar([x+4,y+59,z+31.8],[x+64,y+59,z+31.8],0xe2aa68);
-    for(let i=0;i<11;i++){
-      const q=x+7+i*5;
-      bar([q,y+59.6,z+27],[q+2,y+59.6,z+25],0xcf9f56);
-    }
-    left(x+5,y+59.5,z+20,59,11,(f,g)=>{
-      const stitch=abs(f*59%11-5.5)+abs(g-.57)*12;
-      return f<.05||f>.95||g<.14?0xd89042:stitch<1.6?0xca5e3e:stitch<2.8?0xffd184:0x2c5861;
+    // 锦面绕过卷布轴，金线在尚未收边的末端逐渐露出，脚踏前仍有空隙。
+    space.material(2);
+    left(x+5,y+59.5,z+17,59,14,(f,g)=>{
+      const s=f*59,t=(1-g)*14,limit=11.8+1.3*sin(f*5.7)-1.45*cos(f*9.7);
+      if(t>limit)return null;
+      const stitch=abs(s%14.75-7.37)+abs(t-5.4);
+      const yarn=f<.045||f>.955||t<1.5||limit-t<1.4?0xde9346:
+        stitch<1.86?0xc04132:abs(stitch-3.5)<.81?0xffce74:0x245768;
+      return tone(yarn,.071*sin(s*2.2)+.101*cos(s*.44)-.09*t/14);
     });
+    space.material();
+    for(let i=1;i<59;i+=2){
+      const f=i/59,b=z+19.7-1.3*sin(f*5.7)+1.45*cos(f*9.7);
+      bar([x+5+i,y+59.8,b],[x+5+i+sin(f*9),y+60.5,b-2.4-(i*7%5)*.65],
+        [0xe5a24f,0xfbd188,0x568075,0xb9462a][i%7%4]);
+    }
     for(let i=0;i<8;i++)cube(x+13+i*5,y+41,z+5,3,17+i%2*2,2,walnut);
     cube(x+1,y+31,z+29,67,3,3,oak);
     marker('shuttle',x+33,y+40,z+32);
@@ -235,7 +275,9 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
     }
     cube(x-2.5,y-33,71,5,66,3,walnut);
     bar([x+2.5,y-33,73],[x+2.5,y+33,73],0xf2ae5d);
+    space.material(2);
     right(x+1.8,y-25,21,50,31,(s,t)=>border(4,1-s,1-t,80,56));
+    space.material();
     cube(x-1.5,y-30,51,4,60,2,brass);
     for(const offset of [-13,13]){
       bar([x,y+offset,71],[x,y+offset,66],0x8d5132);
@@ -251,32 +293,56 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
     lantern(x,y,z+3.4,6,state.trackLightsOn);
     for(const [u,v,h,end] of [[12,165,71,117],[157,9,74,114]]){
       pick(OBJ.PILLAR_LANTERN,u,v,h+8);
-      bar([u,v,h],[u,v,end],0x7c4228,2);
+      bar([u,v,end-2],[u,v,end],0x7c4228,2);
       bar([u,v,end],[u>100?u:2,u>100?2:v,end],0x8c5132,2);
-      lantern(u,v,h,6.4,state.pillarLanternOn,false,true);
+      // 吊点固定，绳、灯笼和流苏逐帧画在实景前方，灯火落在墙上的光池只烘焙一次。
+      marker('pendant',u,v,h,end-h);
+      if(state.pillarLanternOn)shine(u,v,h+8,121,1.04,'silk',6.4);
     }
     pick();
   }
   const a=createAtelier(engine,space,kit);
   // 在同一件布上连续排纹，织物经过椅面后垂落，末端是松散的穗。
   function throwOver(x,y,z,w,d,drop,ground,weft){
-    function fabric(u,t){
+    function fabric(u,t,fall){
       const edge=min(t,1-t)*d;
-      if(edge<1||abs(edge-2)<.52)return weft;
-      const lozenge=abs((u+2)%8-4)+abs((t*d+2)%8-4);
-      return tone(lozenge<1.45?weft:ground,.086*sin(t*d*1.1)+.034*cos(u*2));
+      const fold=cos(t*17+sin(u*.15)*.86)+.41*cos(t*32+.16*u);
+      const pattern=abs((u+1)%9-4.5)+abs((t*d+2)%8-4);
+      const border=edge<.92||abs(edge-2.3)<.54||abs(u-w-drop+2)<.63;
+      const thread=border?weft:pattern<1.68?0xf2a34f:ground;
+      return tone(thread,(.125+.072*fall)*fold+.046*cos(u*2)-.17*fall);
     }
-    up(x,y,z,w,d,(u,t)=>fabric(u*w,t));
-    right(x+w,y,z-drop,d,drop,(t,s)=>tone(fabric(w+(1-s)*drop,t),s<.14?.15:-.23));
-    for(let i=1;i<d;i+=2)bar([x+w,y+i,z-drop],[x+w+.5,y+i,z-drop-2-i%3],weft);
+    const length=t=>drop+.96*sin(t*16+.4)+1.4*sin(t*4.5);
+    face([x,y+1,z],[w,-3.6,0],[0,d,0],(u,t)=>fabric(u*w,t,0),1);
+    face([x+w,y-2.6,z],[0,d,0],[2.4,1.3,-drop-3],(t,s)=>{
+      const h=s*(drop+3);
+      if(h>length(t))return null;
+      return fabric(w+h+drop-length(t),t,clamp(s*3.4));
+    },2);
+    for(let i=.6;i<d;i+=1.78){
+      const h=length(i/d),s=h/(drop+3);
+      const u=x+w+s*2.4,v=y+i-2.6+s*1.3;
+      bar([u,v,z-h+.36],[u+.32,v+.58*cos(i),z-h-2.31-.92*sin(i)],i%3<1.2?0xd1803b:weft);
+    }
+  }
+  function hangingFern(u,v,z,hook){
+    const ring=[u,v,hook];
+    bar([1,v,hook],ring,0x91603a,2);
+    ball(...ring,1.5,1.5,0xffce70);
+    for(const d of [-5,5])bar(ring,[u,v+d,z+3],0xae7b42);
+    lathe(u,v,z,[0,3,2,4,6,5.3,7.5,5.6,8,5.5],
+      [0x956034,0xe5a466,0xffcf81,0x82532c,0x442934]);
+    a.fern(u,v,z+8,.85,1);
+    a.ivy(u+3,v+4,z+9,18,0);
   }
   function windowSeat(){
     a.books('north',3,37,9,101,21,1);
     a.albums(98,6,30.5,2);
     a.ceramic(88,11,30.5,2.6);
     a.plant(54,11,30.5,.67,0,3,0x5f9087);
-    a.plant(149,12,9,1.17,1,-1,0xd27a4e);
-    a.floorVase(19,23,9,1.24,0x386370,1);
+    a.plant(155,11,9,1.09,1,-1,0xd27a4e);
+    a.banana(22,14,9,1.13,0x568880);
+    a.floorVase(22,33,9,.97,0x386370,1);
     a.mat(12,41,9,72,86,0x40706b,0xe4bd82,true);
     shade(11,53,9,28,66,9,.76);
     // Three cushions, a padded back, two arms and a woven ochre throw.
@@ -285,24 +351,22 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
     a.pad(10,53,17,7,66,19,0xe4bb8d);
     for(let i=0;i<3;i++)a.pad(16,57+19*i,17,23,19.1,7,0xf3d9ab);
     for(const y of [52,114])a.pad(11,y,17,28,5.7,12,0xd2aa81);
-    throwOver(17,88,24.3,22.3,17,10,0xcf683b,0xffda83);
-    a.pillow(17,65,24,16,0x426c75,1);
-    a.pillow(18,78,24,11,0xde9b4f);
-    a.pillow(18,98,24,15,0x9c4b3c,1);
+    throwOver(17,87,24.44,22.5,20.7,10,0xc14a2a,0xffd079);
+    a.pillow(17,60,24,17.5,0x2e6368,1,-2.9);
+    a.pillow(21,77,24,13.1,0xd88532,0,3.4);
+    a.pillow(18,94,24,17,0x983932,2,-2.65);
     shade(52,71,9,23,32,7,.6);
     furniture(52,70,9,23,34,12,walnut);
     cube(51,69,20.6,25,36,1.6,oak);
     a.tea(54,72,22.2);a.bound(56,90,22.2,11,9,0x345865,true);
     a.tableLamp(20,133,9,38,8);
 
-    // Suspended planter at the far end of the glazing.
-    for(const v of [133,144])bar([10,138,116],[10,v,91],0xb78650);
-    a.plant(10,138,86,.73,0,-1,0xffd294);a.trailing(14,139,92,25);
+    hangingFern(10,138,86,116);
   }
   function library(){
     a.books('west',8,257,18,30,39,2);
     a.plant(14,276,57.5,.67,1,1,0x887880);
-    a.trailing(22,283,58,21,0);a.albums(9,260,57.5,2,10);
+    a.ivy(24,284,64,25,0,-1);a.albums(9,260,57.5,2,10);
     pick(OBJ.CODEX_CASE,39,218,39);
     furniture(19,182,18,29,72,18,walnut);
     cube(18,181,35.6,31,74,2,oak);
@@ -329,13 +393,15 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
     for(let i=0;i<6;i++){
       const q=196+8.4*i,h=[47,55,52,58,48,54][i],col=hues[i];
       cube(q,6,118,7.9,3,4,brass);
+      space.material(2);
       left(q,8,119-h,7.9,h,(a,b)=>{
         const thread=abs(a-.5),y=b*h;
         if(thread>.44||y<1||abs(y-7)<.8)return 0xebbf70;
         if(abs(y-4)+thread*6<1.7||abs(y-15)+thread*7<1.4)return 0xf3c479;
         return tone(col,.1*cos(a*9)-.06*cos(a*18));
       });
-      for(let j=1;j<8;j+=2)bar([q+j,8,119-h],[q+j,8,116-h-j%3],0xdb9660);
+      space.material();
+      for(let j=1;j<8;j+=2)marker('fringe',q+j,8,119-h,4+j%3);
     }
     pick();
     a.basket(264,50,34,9);
@@ -353,6 +419,7 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
     a.tableLamp(236,32,50.6,9,4.8,state.dyeLightOn);
     pick();
     a.plant(389,20,34,1.4,1,3,0x588179);
+    a.pennywort(390,20,49,.73,1);
     a.basket(374,64,34,9);
     a.plant(188,88,34,1.02,1,2,0xd4905c);
     a.plant(271,6,65,.63,0,-1,0x4b7878);
@@ -360,6 +427,19 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
   }
   function teaCorner(){
     a.mat(160,289,9,84,73,0x355959,0xe9b667,true);
+    // 绒线从球身顺着毯面绕出一个开口的圈，绕过前爪，留在矮凳后面。
+    const twine=[ [232,305],[232,309],[230,312],[226,312],[225,310],[227,309],
+      [229,311],[229,315],[226,319],[221,321],[218,324],[219,327] ];
+    for(let i=1;i<twine.length;i++){
+      bar([...twine[i-1],9.45],[...twine[i],9.45],0xf18a51);
+    }
+    shade(228,299,9,9,9,4,.57);
+    ball(232,303,14.8,6.3,6.2,(a,b)=>{
+      const side=b+a*.56>1.05;
+      const row=side?b-.67*a+.08*a*a:a+.64*b+.042*b*b;
+      const yarn=(floor(row)+18)%3===1?0xffc687:0xe65333;
+      return tone(yarn,.16-.036*(a+b)-.19*(a*a+b*b)/39);
+    });
     furniture(181,347,9,49,14,7,walnut);
     a.pad(181,347,16,49,14,5,0xdfbc91);
     up(198,346.8,21.2,15,14.5,(s,t)=>min(s,1-s)<.13?0xf3b875:0x984336);
@@ -387,20 +467,30 @@ function createExhibits(engine,space,river,OBJ,silk,state,kit){
     cube(7,309,9,23,45,14,walnut);cube(6,308,22,25,47,3,oak);
     up(9,311,25.2,19,41,0x482d32);
     for(let v=311;v<=350;v+=8.3)cube(29.5,v,10,1.2,2,12,ink);
-    expose(3);
-    a.sprig(16,317,25,.61,1,3);a.sprig(23,328,25,.58,0,0);
-    a.sprig(20,347,25,.56,1,1);
-    if(state.mood===4){
-      cube(6,308,25,25,2,1.4,0xd6e7f5);cube(6,309,25,2,44,1.5,0xe8f4ff);
-      cube(6,352,25,24,2,1.5,0xc7d8ed);
-    }
-    expose();
-    a.plant(37,346,9,.76,0,2,0x4c685e);
+    a.openAir(state.mood,()=>{
+      a.mossBed(9,311,25.3,19,41,state.mood===4);
+      if(state.mood===4){
+        cube(6,308,25,25,2,1.4,0xd6e7f5);cube(6,309,25,2,44,1.5,0xe8f4ff);
+        cube(6,352,25,24,2,1.5,0xc7d8ed);
+      }
+    });
     a.books('north',338,304,9,75,18,1);
     a.albums(313,340,27.4,3,14);
     a.tableLamp(347,345,27.4,9,7.4);
     a.floorVase(370,345,27.4,1.01,0x3c6a74,0);
-    a.plant(395,259,9,1.23,1,-1,0xc68558);
+    // 木槽架在东侧栏杆内侧，前缘藤蔓顺着临江的木板落下。
+    const u=404,v=115,h=23;
+    shade(u-3,v,9,11,39,10,.56);
+    cube(u,v,9,10,37,11,walnut);
+    cube(u-1,v-1,20,12,39,3,oak);
+    up(u+.7,v+.7,h+.1,8.7,35.6,0x463238);
+    a.openAir(state.mood,()=>{
+      a.fern(409,121,h,1.16,1);
+      a.pennywort(410,130,h,.83);
+      a.sprig(409,145,h,.69,0,3);
+      a.ivy(416,126,h+4,21,1,-1);
+      if(state.mood===4)cube(u-.7,v,23,1.6,36,1.3,0xe7efff);
+    });
   }
   function annex(){
     windowSeat();library();dyeStudio();teaCorner();veranda();

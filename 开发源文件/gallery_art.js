@@ -133,23 +133,23 @@ function paintGallerySky(canvas,mood) {
   const h=canvas.height=clamp(round(box.height*w/max(1,box.width)),260,1600);
   const c=canvas.getContext('2d'),r=createRng(2294);
   const [top,middle,haze,bottom]=[
-    ['#211c33','#423046','#a46053','#211932'],
-    ['#0e142a','#192137','#3d546d','#10192c'],
-    ['#142535','#313f52','#5a7a7b','#19263b'],
-    ['#243949','#496466','#c9996d','#263748'],
-    ['#1a263e','#485475','#a297b9','#263451']
+    ['#101528','#2f2335','#b06150','#101125'],
+    ['#070f24','#16203c','#385783','#080d22'],
+    ['#0e2030','#213b46','#507f7b','#0f1e31'],
+    ['#1d3649','#365453','#c89b69','#18283b'],
+    ['#131f3d','#394469','#9e92bd','#192542']
   ][mood];
   const sky=c.createLinearGradient(0,0,0,h);
   sky.addColorStop(0,top);sky.addColorStop(.67,middle);sky.addColorStop(1,bottom);
   c.fillStyle=sky;c.fillRect(0,0,w,h);
-  c.save();c.translate(w*.485,h*.5);c.scale(1,h/w);
+  c.save();c.translate(w*.452,h*.426);c.scale(1,h/w);
   const v=c.createRadialGradient(0,0,0,0,0,w*.68);
-  v.addColorStop(0,haze+'8d');v.addColorStop(.63,haze+'37');v.addColorStop(1,top+'00');
+  v.addColorStop(0,haze+'ab');v.addColorStop(.56,haze+'4e');v.addColorStop(1,top+'00');
   c.fillStyle=v;c.fillRect(-w,-w,w*2,w*2);c.restore();
-  for(let i=0;i<w*h/2300;i++){
+  for(let i=0;i<w*h/3330;i++){
     const x=r.I(2,w-3),y=r.I(2,h-3);
     dot(c,x,y,mood===4?'#cce4ff56':r.pick(['#c8997857','#fed59875','#f5cc8c43','#d6b0a354']));
-    if(i%13===2)gleam(c,x,y,1,mood===4?'#ebfaff92':'#efd19f80');
+    if(i%23===2)dot(c,x+1,y,mood===4?'#ebfaff4e':'#efd19f52');
   }
 }
 

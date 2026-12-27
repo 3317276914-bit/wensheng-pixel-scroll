@@ -41,6 +41,8 @@
   const lerp = (a, b, u) => a + (b - a) * u;
 
   let W = 960, H = 540, X = 480, Y = 0, kx = 1, ky = 1;
+  // 卷四的画景用 704 × 396 像素。视差、折线和点击仍然使用 960 × 540 的逻辑坐标。
+  let backing = 1;
   let then = performance.now(), t = 0;
   let yaw = 0, tilt = 0, aimX = 0, aimY = 0, hold = null;
   const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -52,6 +54,7 @@
   let artZoom = 1, artZoomTarget = 1, artPanX = 0, artPanTargetX = 0, artPanY = 0, artPanTargetY = 0;
   let inWorkshop = !['#v1', '#v2', '#v3', '#v4', '#v5', '#v6'].includes(location.hash);
   let volume = 1, garden = null, stream = null, lantern = null, snow = null, rain = null, exporting = false;
+
   const isSpring = () => volume === 2;
   const isStream = () => volume === 3;
   const isLantern = () => volume === 4;
@@ -153,10 +156,12 @@
   let pan = 0, pitch = 0, slant = 0, stretch = 1;
   function shift(d) {
     // Slightly gentler vertical parallax (6.5) preserves depth without pulling mountain/lake horizons apart
+    if (isLantern()) return [-16 * d * pan, 3.8 * d * pitch];
     return [-round(28 * d * pan), round(6.5 * d * pitch)];
   }
   function point(x, y, d) {
     const [dx, dy] = shift(d);
+    if (isLantern()) return [X + stageShiftX + (x - 480) * stretch + dx, Y + y + dy + slant * (x - 480)];
     return [X + stageShiftX + round((x - 480) * stretch) + dx, Y + round(y + dy + slant * (x - 480))];
   }
   function screenToCard(cx, cy, d) {
@@ -213,8 +218,8 @@
     const lay = introLay * (1 - studyStand);
     const curBackY = lerp(66, isPlate()?plate().cfg.backY:backY, lay);
     const curFrontY = lerp(474, isPlate()?plate().cfg.frontY:frontY, lay);
-    const fullTopW = lerp(300, 306, lay);
-    const fullBotW = lerp(300, 414, lay);
+    const fullTopW = lerp(300, isLantern() ? LA_BACK_HALF : 306, lay);
+    const fullBotW = lerp(300, isLantern() ? LA_HALF : 414, lay);
     const curTopW = lerp(28, fullTopW, unroll);
     const curBotW = lerp(28, fullBotW, unroll);
     return { unroll, lay, studyStand, curBackY, curFrontY, fullTopW, fullBotW, curTopW, curBotW };
@@ -228,6 +233,7 @@
   }
 
   function frame(finale, g) {
+    if (isLantern()) return lantern.drawScroll(ctx, point, g, opening, rod.canvas);
     const {flatFrame, silk, brocade2D} = isPlate() ? plate().scroll : isSpring() ? garden.scroll : hanScroll;
     const cx = X + stageShiftX;
     // 溪景铺开前保留投影在卷面的织锦，避免图版和画景之间出现空白底绢。
@@ -254,7 +260,7 @@
         const srcRatio = clamp(w / max(1, fullW), 0.04, 1);
         const [dx, dy] = shift((v * 2 - 1) * g.lay);
         const sy = round(y + dy);
-        ctx.setTransform(stretch, slant * g.lay, 0, 1, cx + dx, Y + sy);
+        ctx.setTransform(backing * stretch, backing * slant * g.lay, 0, backing, backing * (cx + dx), backing * (Y + sy));
         if (brocadeMix < 0.999) {
           const srcW = max(2, round(800 * srcRatio));
           const srcX = round((800 - srcW) * 0.5);
@@ -269,7 +275,7 @@
         }
       }
       ctx.globalAlpha = 1;
-      ctx.resetTransform();
+      ctx.setTransform(backing, 0, 0, backing, 0, 0);
     }
 
     if (!isPlate() && introTime > 0.60 && introTime < 2.45 && g.lay < 0.35 && studyFold < 0.05) {
@@ -730,7 +736,7 @@
     if (isPlate()) {
       waterMask.save();
       if (opening < 1) plate().reveal(waterMask, point, opening);
-      plate().mask(waterMask, onCardCtx);
+      plate().mask(waterMask, onCardCtx, point);
       waterMask.restore();
       waterMask.restore();
       waterMaskDirty = false;
@@ -787,8 +793,12 @@
   function draw() {
     const g = introGeom();
     const introOpen = clamp((introTime - SPROUT_START) / (INTRO_END - SPROUT_START));
-    const studyHide = 1 - smooth(studyFold / 0.46);
+    // 卷四按同一组角度回折。最远的纸片收平以后才立起原锦面。
+    const studyHide = isLantern() ? 1 - clamp(studyFold / .416) : 1 - smooth(studyFold / 0.46);
     opening = introOpen * studyHide;
+    // 较高的横屏给下方云纹与操作提示多留一点距离，收卷时仍按图版中心定位。
+    const marketLift = isLantern() ? min(24,max(0,H-540)*.39) : 0;
+    if (isLantern()) Y = H/2 - 270 - marketLift * g.lay;
     syncSceneControls();
 
     const activeParallax = smooth((g.lay - 0.65) / 0.35) * (1 - smooth(studyFold / 0.35));
@@ -804,15 +814,20 @@
 
     audio.setParallax(pan, spring || creek);
 
-    ctx.resetTransform();
+    // 两边余量取整，卷四的正面景片落在整格上，横竖屏切换不改变中心构图。
+    const dx=(view.width-W*backing)/2, dy=(view.height-H*backing)/2;
+    ctx.setTransform(backing, 0, 0, backing, dx, dy);
     rect(ctx, 0, 0, W, H, creek ? P.cfg.bg : spring ? '#0e192f' : '#0b1126');
-    if (creek) {
-      // 卷四的外圈天空和卷里的远天是同一张图，转角时一起倾斜，画框边上才不会露出接缝。
+    if (isLantern()) {
+      // 画外天幕用屏幕坐标，独立于视差、开合、收卷和研习缩放。
+      P.drawSky(ctx,X-480,H/2-270-marketLift,undefined,quiet?0:P.age+(introTime-INTRO_END));
+    } else if (creek) {
+      // 远天跟随最远一层，画外留足拖动余量。
       const [sdx, sdy] = P.skyDepth === undefined ? [0, 0] : shift(P.skyDepth);
-      if (P.skyDepth !== undefined) ctx.setTransform(stretch, slant, 0, 1, X + sdx, Y + sdy);
-      else ctx.setTransform(1, 0, 0, 1, X, Y);
+      if (P.skyDepth !== undefined) ctx.transform(stretch, slant, 0, 1, X + sdx, Y + sdy);
+      else ctx.translate(X, Y);
       ctx.drawImage(P.sky.canvas, -720, -160);
-      ctx.resetTransform();
+      ctx.setTransform(backing, 0, 0, backing, 0, 0);
     } else if (spring) {
       ctx.drawImage(garden.sky.canvas, X - 720, Y - 160);
       if (portrait) ctx.drawImage(portrait.canvas, 0, 0);
@@ -828,6 +843,7 @@
       ctx.scale(displayZoom, displayZoom);
       ctx.translate(-X + artPanX, -(Y + 270) + artPanY);
     }
+    // 先画完整装裱，开合全程保留。卷四的各组景片随后从各自折线翻起。
     frame(finale, g);
     if (zActive) ctx.restore();
 
@@ -835,14 +851,15 @@
       ctx.save();
       if (opening < 1) P.reveal(ctx, point, opening);
       P.render({
-        ctx, onCard, clipContours, hover, study: isStudyActive(),
+        ctx, onCard, onCardCtx, point, opening, clipContours, hover, study: isStudyActive(),
+        airTime: isLantern() && !quiet ? P.age + (introTime - INTRO_END) : undefined,
         guides: !exporting && sceneEnabled(),
         audioEnergy: lastTelemetry.energy
       });
       ctx.restore();
       if (!quiet && opening < 1) P.lift(ctx, point, (u,v)=>onBrocadeScreen(u,v,g), opening);
     } else if (spring && opening > .002) {
-      garden.render({ctx,onCard,clipContours,hover,guides:!exporting && sceneEnabled(),
+      garden.render({ctx,onCard,onCardCtx,clipContours,hover,guides:!exporting && sceneEnabled(),
         study:lightStudy.active,arrival:clamp(1+(introTime-INTRO_END)/.62)});
     } else if (opening > 0.002) {
       ctx.save();
@@ -900,7 +917,7 @@
       ctx.scale(displayZoom, displayZoom);
       ctx.translate(-X + artPanX, -(Y + 270) + artPanY);
     }
-    edges(g);
+    if (!isLantern()) edges(g);
     if (zActive) ctx.restore();
 
     if (creek && P.renderFront && opening > 0.002) {
@@ -915,7 +932,7 @@
         boughs(c);
         company(c);
       });
-      sproutDust();
+      if (!isLantern()) sproutDust();
     }
 
     if (!spring && !creek) stars(finale, g);
@@ -941,6 +958,7 @@
       });
       hd2d.render(view, waterMask.canvas, {
         time: t,
+        pixelPlate: isLantern(),
         audioEnergy: lastTelemetry.energy,
         finale,
         brocadeMix,
@@ -1089,12 +1107,13 @@
         e.hidden = i > 2;
         e.classList.toggle('lit', !!on[i]);
       });
-      view.setAttribute('aria-label', '灯火丰年，雨后长街两侧木楼挂满宫灯，街尾有牌坊和塔影，头顶横绳上挂着“五谷丰登”四盏字灯。' +
-        (lantern.completed ? '五谷丰登，千灯满城。' : '轻点街口宫灯，引燃满街灯火。'));
-      $('status').textContent = lantern.completed ? '五谷丰登，千灯满城'
-        : done ? (on[0] && done === 1 ? '檐灯连到牌坊，街尾先亮  ·  1 / 3'
-          : on[0] && on[1] && done === 2 ? '谷穗垂金，两岸檐灯相接  ·  2 / 3' : `已点亮 ${done} / 3 段灯火`)
-        : st.heroCount ? '火星沿檐而行，宫灯一盏盏亮起' : '轻点街口宫灯，引燃满街灯火';
+      const curtain=st.performanceDone?'红青双狮在高桩上衔联，远山上空烟花绽放。':st.stageReady?'红青双狮在戏台前登桩。':st.curtainProgress>0?'红幕正向两侧拉开。':'戏台红幕合拢。';
+      view.setAttribute('aria-label', '灯火丰年，银杏下是果铺，对面是绸庄。两座高楼夹着廊桥，桥下挂着“五谷丰登”四盏字灯。'+curtain+
+        (lantern.completed ? '五谷丰登，千灯满城。' : '轻点左前方树下的宫灯，点亮长街。'));
+      $('status').textContent = lantern.completed ? (st.performanceDone?'五谷丰登，千灯满城':st.stageReady?'双狮登桩，满堂喝彩':'灯火齐明，红幕徐开')
+        : done ? (on[0] && done === 1 ? '灯火沿街，照亮桥楼  ·  1 / 3'
+          : on[0] && on[1] && done === 2 ? '银杏垂金，两侧檐灯相接  ·  2 / 3' : `已点亮 ${done} / 3 段灯火`)
+        : st.heroCount ? '灯火沿街而行，宫灯一盏盏亮起' : '轻点左前方树下的宫灯，点亮长街';
       $('again').hidden = done === 0 && !st.heroCount && !st.mainLit;
       return;
     }
@@ -1154,6 +1173,7 @@
 
   function syncSceneControls() {
     const enabled = sceneEnabled();
+
     const studying = isStudyActive() || studyFold > 0;
     const intro = introTime < SPROUT_START + 0.25;
     if(isPlate()) $('skip-hint').classList.toggle('plate-caption',introTime>=.48 && introTime<2.64);
@@ -1346,13 +1366,12 @@
   }
   function prepareLantern() {
     if (lantern) return;
+
     lantern = createLantern(audio, done => {
       if (done) workshop?.markCollected(4);
       progress();
     }, quiet);
-    lantern.scroll.flatFrame = bakeFrame(lantern.scroll.silk, LANTERN_BACK, LANTERN_FRONT);
     lantern.scroll.onImageReady = () => {
-      lantern.scroll.flatFrame = bakeFrame(lantern.scroll.silk, LANTERN_BACK, LANTERN_FRONT);
       if (isLantern() && !inWorkshop) draw();
     };
   }
@@ -1658,7 +1677,7 @@
         aimX = clamp(hold.a - dx / (kx * 13), -15, 15);
         aimY = clamp(hold.b + dy / (ky * 17), -5, 5);
       }
-    } else if (!quiet && !hold && introTime >= INTRO_END && e.pointerType === 'mouse' && !e.target.closest('button') && !e.target.closest('#vis-drawer')) {
+    } else if (!quiet && !hold && introTime >= INTRO_END && e.pointerType === 'mouse' && !e.target.closest('button,#vis-drawer')) {
       aimX = 4 * (e.clientX / innerWidth - 0.5);
       aimY = 2 * (e.clientY / innerHeight - 0.5);
     }
@@ -1734,7 +1753,10 @@
   }
 
   function resize(immediate = false) {
-    const vw = max(1, view.clientWidth), vh = max(1, view.clientHeight);
+    // 保存卷四时采用完整的正面构图，屏幕上多出的留白不进入成图。
+    const captureMarket = exporting && isLantern();
+    const vw = captureMarket ? 960 : max(1, view.clientWidth);
+    const vh = captureMarket ? 540 : max(1, view.clientHeight);
     const scale = min(vw / 960, vh / 540);
     W = max(960, round(vw / scale / 2) * 2);
     H = round(vh / scale / 2) * 2;
@@ -1742,8 +1764,10 @@
     Y = H / 2 - 270;
     kx = vw / W;
     ky = vh / H;
-    view.width = W;
-    view.height = H;
+    // 场景原格仍是 704 × 396。为双狮面谱、人物和联字保留一倍细分，长竖屏限制纹理面积。
+    backing = isLantern() ? LA_GRID * (W*H <= 1250000 ? 2 : 1) : 1;
+    view.width = 2*round(W*backing/2);
+    view.height = 2*round(H*backing/2);
     ctx.imageSmoothingEnabled = false;
     if (immediate) {
       buildPortraitSky();
@@ -1772,7 +1796,7 @@
     // Symmetric study-fold animation (3D landscape folds flat -> 2D artifact stands upright!)
     const studyTarget = (lightStudy.active && lightStudy.mode === 'artifact')
       || (infoVis.active && infoVis.studyMode === 'artifact') ? 1 : 0;
-    const foldStep = (quiet && isPlate()) ? 1 : dt / 1.1;
+    const foldStep = (quiet && isPlate()) ? 1 : dt / (isLantern() && studyFold < .35 ? 1.85 : 1.1);
     if (studyFold < studyTarget) studyFold = min(studyTarget, studyFold + foldStep);
     else if (studyFold > studyTarget) studyFold = max(studyTarget, studyFold - foldStep);
 
@@ -1822,17 +1846,18 @@
     stageShiftX = 0;
     hover = '';
     yaw = tilt = 0;
-    draw();
+    const reframe = isLantern() && (W!==960 || H!==540);
+    if (reframe) resize(true); else draw();
     const captureSrc = hd2d ? glCanvas : view;
     const c = sheet(1920, 1080);
-    c.drawImage(captureSrc, X - 480, H / 2 - 270, 960, 540, 0, 0, 1920, 1080);
+    c.drawImage(captureSrc, (X - 480) * backing, Y * backing, 960 * backing, 540 * backing, 0, 0, 1920, 1080);
     c.shadowColor = '#070b1c';
     c.shadowBlur = 10;
     c.fillStyle = '#ffdfad';
     c.font = '46px "STKaiti","KaiTi","Songti SC","SimSun",serif';
-    c.fillText(creek ? cfg.exportTitle : spring ? '卷二  ·  花树双禽' : '卷一  ·  星汉长明', 115, 118);
+    c.fillText(creek ? cfg.exportTitle : spring ? '卷二  ·  花树双禽' : '卷一  ·  星汉长明', 115, isLantern() ? 64 : 118);
     c.font = '26px "Songti SC","SimSun","STKaiti",serif';
-    c.fillText(creek ? cfg.exportSub : spring ? '唐黄地花树对鸟纹锦' : '“五星出东方利中国”锦', 108, 169);
+    c.fillText(creek ? cfg.exportSub : spring ? '唐黄地花树对鸟纹锦' : '“五星出东方利中国”锦', 108, isLantern() ? 104 : 169);
     c.textAlign = 'center';
     c.font = '28px "STKaiti","KaiTi","Songti SC","SimSun",serif';
     c.fillText(creek ? cfg.verse : spring ? GARDEN_VERSE : '湖心收星火，万里照归途。', 960, 1013);
@@ -1847,7 +1872,7 @@
     exporting = false;
     yaw = a;
     tilt = b;
-    draw();
+    if (reframe) resize(true); else draw();
 
     const triggerDownload = (href, revoke) => {
       const link = document.createElement('a');

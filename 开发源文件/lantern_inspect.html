@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>灯火丰年 · 分层预览</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;--ink:#f8e3ba;--soft:#aeb4c7;--line:#30364a;--gold:#ecb76e}
+body{margin:0;background:#090e1e;color:var(--ink);font:14px/1.55 "Microsoft YaHei",sans-serif}
+header,footer,.row,.controls,.flex,.actions{display:flex;align-items:center;gap:12px}
+header{height:74px;padding:0 26px;border-bottom:1px solid var(--line);background:linear-gradient(96deg,#191729,#0d1326)}
+h1{font:600 23px "Songti SC","SimSun",serif;letter-spacing:.15em;margin:0 12px 0 0}
+.logo{height:36px;width:33px;display:grid;place-items:center;outline:1px solid #9b543c;outline-offset:2px;background:#812821;color:#ffdf9f}
+.logo svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2}
+.tag{letter-spacing:.16em;color:var(--gold);font:15px SimSun,serif;border-left:1px solid #705441;padding-left:17px}
+small,.muted{color:var(--soft);font-size:12px}#counts{margin-left:auto;letter-spacing:1px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 310px;height:calc(100dvh - 74px)}
+section{display:flex;flex-direction:column;min-width:0;min-height:0;justify-content:center;padding:18px 22px 8px;gap:12px;background:radial-gradient(at 50% 44%,#141d37,#080d1b 77%)}
+aside{display:flex;flex-direction:column;background:#101629;border-left:1px solid var(--line);min-height:0;min-width:0}
+.controls{justify-content:space-between;flex-wrap:wrap}.flex{gap:8px}
+button,input,select{font:inherit;color:inherit}button,select,#search{border:1px solid #39415c;background:#161f37;border-radius:5px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+#search{width:100%;cursor:text}select{width:100%;padding:6px 9px;font-size:13px}
+button:hover,button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid var(--gold);color:#ffd897}
+button[aria-pressed=true],.primary{color:#ffe7b6;background:#592a22;border-color:#aa6841}
+.controls button{font-size:13px}#angle{width:clamp(80px,14vw,190px);accent-color:#efbb78;cursor:pointer}
+#fold,#curtain{width:clamp(80px,10vw,165px);accent-color:#efbb78;cursor:pointer}
+#foldLabel,#curtainLabel{font:13px monospace;min-width:32px;text-align:center}
+.motion{gap:6px;flex-wrap:wrap}.motion button{padding-inline:8px}
+#open{min-width:74px}
+#actBar{display:flex;gap:10px;align-items:center;justify-content:center;font-size:13px}
+#actPlay{min-width:84px}#actTime{flex:1;min-width:0;max-width:690px;accent-color:var(--gold);cursor:pointer}
+#actRead{font:12px monospace;color:var(--gold);font-variant-numeric:tabular-nums}
+#silkSeek{display:flex;align-items:center;gap:8px;color:var(--soft);font-size:12px}
+#silkSeek[hidden]{display:none}
+#silkPhase{flex:1;min-width:0;accent-color:var(--gold);cursor:pointer}
+#silkTime{color:var(--ink);font:12px monospace;min-width:49px;text-align:right}
+#replay{min-width:78px}
+@media(max-width:1280px){.motion{order:3;width:100%}#fold,#curtain{flex:1}}
+@media(max-width:790px){.motion{display:grid;grid-template-columns:auto auto minmax(48px,1fr) auto}.motion #flight{grid-row:span 2}#fold,#curtain{width:100%;margin:0}}
+#degree{font:13px monospace;min-width:34px;text-align:center}
+#wrap{flex:1;display:grid;place-items:center;min-height:0;container-type:size}
+canvas{width:min(100cqw,177.7778cqh);height:auto;max-height:100%;aspect-ratio:16/9;box-shadow:0 12px 30px #0003;outline:1px solid #2d3447;cursor:grab;touch-action:none;background-color:#1d273a;background-image:conic-gradient(#161e2e 25%,transparent 25% 50%,#161e2e 50% 75%,transparent 75%);background-size:24px 24px}
+canvas{image-rendering:pixelated}canvas:active{cursor:grabbing}footer{min-height:42px;justify-content:space-between}footer small{line-height:1.7}
+#tools,#selected{padding:15px 15px 12px;border-bottom:1px solid var(--line);display:grid;gap:10px}
+#selected{border:0;border-top:1px solid var(--line);background:#141a2b;padding-bottom:17px}
+#name{font:600 17px SimSun,serif;letter-spacing:.04em}#list{flex:1;overflow-y:auto;scrollbar-color:#394462 #0e1525;scrollbar-width:thin;padding-bottom:6px}
+#list h2{position:sticky;top:0;z-index:1;font:500 12px/30px "Microsoft YaHei",sans-serif;color:#cfa66b;letter-spacing:.12em;padding:0 17px;margin:0;border-top:1px solid #292e41;background:#0c1223}
+.row{gap:0;cursor:pointer;border-left:3px solid transparent;color:#d1d7e4;height:34px}
+.row:hover{background:#1b253f}.row.active{background:#38262c;border-left-color:var(--gold);color:#ffdfa6}
+.row.hide span{opacity:.45}.row button{padding:0;border:none;background:none;border-radius:0;font-size:13px;height:100%;display:flex;align-items:center}
+.row .txt{flex:1;gap:9px}.row .eye{justify-content:center;width:39px;color:#c3cce2}
+.eye svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5}.row.hide .eye{color:#72798f}
+#list .num{font:11px monospace;opacity:.57}.row .dot{margin-left:auto;padding-right:15px;color:#edb965;font-size:9px}
+.actions button{flex:1;font-size:13px}.actions{gap:8px}#pick{color:#ffddac;max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#top{display:flex;align-items:center;justify-content:space-between}#top strong{letter-spacing:.06em}
+#restore{border:0;background:none;color:var(--gold);padding:0;font-size:13px}#titlemobile{display:none}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr) 254px}section{padding:12px}header{padding:0 16px}#counts{font-size:11px}}
+@media(max-width:700px){header{height:54px;gap:10px}h1{font-size:18px;margin:0}.tag{font-size:13px}#counts{display:none}.logo{width:24px;height:27px}.logo svg{width:22px}main{height:calc(100dvh - 54px);display:flex;flex-direction:column}section{flex:none;padding:8px 10px 3px;gap:6px}#wrap{height:min(48vw,34dvh);flex:auto}footer{min-height:30px}footer small{display:none}.controls{gap:5px}.controls button{font-size:12px;padding:5px 8px}aside{flex:1;border-top:1px solid var(--line);border-left:0}#tools{grid-template-columns:1fr 1fr;padding:8px 10px;gap:6px}#top{grid-column:span 2}#selected{padding:10px;gap:6px}#selected .muted{display:none}#name{font-size:15px}#search{font-size:13px;padding:6px 9px}#angle{width:24vw}}
+</style>
+<header><div class="logo"><svg viewBox="0 0 32 32"><path d="M3 4H11V8L16 3 21 8V4H29M3 28H11V24L16 29 21 24V28H29M3 16L16 3 29 16 16 29ZM11 16L16 11 21 16 16 21Z"/></svg></div>
+<h1>卷四　灯火丰年</h1><span class="tag">分层预览</span><small id="counts">正在展开画卷…</small></header>
+<main><section>
+<div class="controls"><div class="flex"><button id="all" aria-pressed="true">合成</button><button id="solo" aria-pressed="false">仅看选中层</button></div>
+<div class="flex motion"><button id="flight" aria-pressed="false">播放锦缎与云灯</button><button id="replay">重播翻起</button><input id="fold" type="range" min="0" max="1000" value="1000" aria-label="纸景翻起进度"><output id="foldLabel">100%</output><button id="open">重播开幕</button><input id="curtain" type="range" min="0" max="1000" value="1000" aria-label="戏台开幕进度"><output id="curtainLabel">100%</output></div>
+<div class="flex"><small>转角</small><input id="angle" type="range" min="-15" max="15" step=".25" value="0" aria-label="转动画卷"><output id="degree">0°</output><button id="front">回正</button></div></div>
+<div id="wrap"><canvas width="1408" height="792" aria-label="灯火丰年。单击选择景物，左右拖动查看前后关系"></canvas></div>
+<div id="actBar"><button id="actPlay" class="primary">重演双狮</button><input type="range" id="actTime" step="0.01" min="0" aria-label="双狮登桩与看客进度（秒）"><output id="actRead"></output></div>
+<footer><span id="pick"></span><small>点画面选取景物　·　左右拖动看视差　·　点眼睛切换显隐</small></footer>
+</section>
+<aside><div id="tools"><div id="top"><strong>图层 <small id="total"></small></strong><button id="restore">全部显示</button></div>
+<input type="search" id="search" placeholder="查找银杏、锦卷、字灯…" aria-label="搜索图层"><select id="zone" aria-label="区域"><option value="">全部区域</option><option value="lights">仅看灯具列表</option></select></div>
+<div id="list"></div>
+<div id="selected"><div id="name"></div><small id="meta" class="muted"></small><label id="silkSeek" hidden>流锦时间<input id="silkPhase" type="range" min="0" value="0" step="0.01" aria-label="锦缎显影时间（秒）"><output id="silkTime">0.00 s</output></label><div class="actions"><button id="save">导出此层</button><button id="compose" class="primary">导出当前画面</button></div></div>
+</aside></main>
+<script>
+/* LANTERN_MODULES */
+</script>
+<script>
+(async()=>{
+ const $=id=>document.getElementById(id), canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+ const room=createLantern(null,()=>{},true),rod=rollArt().canvas;
+ await Promise.all([room.art.ready,room.company.bank.ready]);
+ room.activate('lamp');room.tick(4);room.tick(3);
+ const objects=[...room.art.skies,...room.scrollParts,...room.company.arrange(room.art.stack)];
+ const byName=new Map(objects.map((o,i)=>[o.name,{...o,n:String(i+1).padStart(3,'0')}]));
+ if(byName.size!==objects.length)throw Error('分层名称冲突');
+ const g={lay:1,curTopW:LA_BACK_HALF,curBotW:LA_HALF,curBackY:LANTERN_BACK,curFrontY:LANTERN_FRONT};
+ const hidden=new Set(), stack=[...byName.values()].reverse();
+ let selection='screen',solo=false,pan=0,down,opening=1,playing=false,frameId=0;
+ let airTime=0,airFrame=0,curtain=1,curtainFrame=0,silkTime=0;
+ const scale=LA_GRID*2,duration=room.company.show.duration;
+ let showTime=duration,playingShow=false,encore=2.33;
+ $('actTime').max=duration;
+ silkTime=showTime-LA_STAGE.duration;
+ const cycle=room.art.brocade.period;
+ $('silkPhase').max=cycle;
+ function syncSilk(){
+   if($('silkSeek').hidden)return;
+   const t=((silkTime%cycle+cycle)%cycle).toFixed(2);
+   $('silkPhase').value=t;$('silkTime').textContent=t+' s';
+ }
+ const visible=k=>solo?k===selection:!hidden.has(k);
+ const paint=(c,filter=visible,turn=pan)=>{
+   const stretch=1-.015*turn*turn,slant=.024*turn;
+   const point=(x,y,d)=>[480+(x-480)*stretch-16*d*turn,y+slant*(x-480)];
+   const idle=showTime===duration?encore:0;
+   room.drawSky(c,0,0,filter,airTime,idle);room.drawScroll(c,point,g,opening,rod,filter);
+   const tt=showTime;
+   room.render({ctx:c,point,opening,visible:filter,airTime,curtain,silkTime,performanceTime:tt,idleTime:idle,audienceTime:tt||airTime});
+ };
+ function render(target,filter,turn){
+   target.setTransform(scale,0,0,scale,0,0);target.clearRect(0,0,960,540);
+   target.imageSmoothingEnabled=false;
+   paint(target,filter,turn);
+ }
+ function update(){
+   render(ctx);const s=byName.get(selection);
+   $('name').textContent=s.n+'　'+s.title;
+   $('meta').textContent=s.zone+'　·　'+(s.patron?s.action:s.lion?(s.lion.endsWith('Dust')?'落桩瞬间显现，试拖到 9.12 秒':'按演出进度独立显示'):s.flyingSilk?'开幕显影，光过留痕':s.air?'单程 '+s.seconds+' 秒':s.curtain?'随戏台进度收拢':s.deck?'连接锦屏与台唇':LA_CLOUDS[s.name]?'随风飘动':s.light?'独立灯具':s.ground?'随卷面铺设':s.hang?'跟随悬绳挂点':s.rail?'两端分别定位':s.zone==='天幕'?'固定在天幕':s.zone==='装裱'?'随卷轴展开':'独立景片');
+   $('pick').textContent=(solo?'单层　':'已选　')+s.title+(hidden.has(selection)&&!solo?'　已隐藏':'');
+   $('silkSeek').hidden=!s.flyingSilk;syncSilk();
+   $('degree').textContent=(Math.round(pan*150)/10)+'°';
+   $('angle').value=pan*15;
+   $('total').textContent=(objects.length-hidden.size)+' / '+objects.length;
+   $('all').setAttribute('aria-pressed',!solo);$('solo').setAttribute('aria-pressed',solo);
+ }
+ const eye=on=>'<svg viewBox="0 0 24 24"><path d="M2 12 Q12 -2 22 12 Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/>'+(on?'':'<path d="M3 3L21 21"/>')+'</svg>';
+ function select(id,reveal=false){
+   if(reveal){$('search').value='';$('zone').value='';}
+   selection=id;
+   const pos=$('list').scrollTop;
+   rows();$('list').scrollTop=pos;
+   if(reveal){
+     const active=$('list').querySelector('.active');
+     if(active)$('list').scrollTop+=active.getBoundingClientRect().top-$('list').getBoundingClientRect().top-$('list').clientHeight*.45;
+   }
+   update();
+ }
+ function rows(){
+   const zone=$('zone').value,q=$('search').value.trim().toLowerCase(),list=$('list');
+   list.replaceChildren();
+   const groups=new Map();
+   for(const o of stack){
+     if(zone&&(zone==='lights'?!o.light&&!o.air:zone!==o.zone))continue;
+     if(!(o.zone+o.title+o.name+o.n).toLowerCase().includes(q))continue;
+     if(!groups.has(o.zone))groups.set(o.zone,[]);
+     groups.get(o.zone).push(o);
+   }
+   if(!groups.size)list.innerHTML='<p style="padding:0 16px">未找到对应图层</p>';
+   for(const [title,items] of groups){
+     const h=document.createElement('h2');h.textContent=title+'　'+items.length;list.append(h);
+     for(const o of items){
+       const row=document.createElement('div'),toggle=document.createElement('button'),label=document.createElement('button');
+       row.className='row'+(o.name===selection?' active':'');
+       const sync=()=>{
+         const show=!hidden.has(o.name);
+         row.classList.toggle('hide',!show);toggle.innerHTML=eye(show);
+         toggle.title=(show?'隐藏':'显示')+o.title;toggle.setAttribute('aria-label',toggle.title);
+       };
+       toggle.className='eye';sync();
+       toggle.onclick=()=>{solo=false;if(hidden.has(o.name))hidden.delete(o.name);else hidden.add(o.name);sync();update();};
+       label.className='txt';label.innerHTML='<span class="num">'+o.n+'</span><span>'+o.title+'</span>'+(o.light||o.air?'<i class="dot">◆</i>':'');
+       label.onclick=()=>select(o.name);
+       row.append(toggle,label);list.append(row);
+     }
+   }
+ }
+ function change(v){pan=clamp(v,-1,1);update();}
+ function scrub(fraction){
+   opening=clamp(fraction);
+   $('fold').value=Math.round(opening*1000);
+   $('foldLabel').textContent=Math.round(opening*100)+'%';
+   $('replay').textContent=playing?'暂停':opening>0&&opening<1?'继续翻起':'重播翻起';
+   render(ctx);
+ }
+ function pause(){cancelAnimationFrame(frameId);playing=false;}
+ function replay(){
+   if(playing){pause();scrub(opening);return;}
+   if(opening===1)opening=0;
+   playing=true;
+   const start=performance.now()-opening*1650;
+   const next=now=>{
+     const f=(now-start)/1650;
+     if(f>=1)playing=false;
+     scrub(f);
+     if(playing)frameId=requestAnimationFrame(next);
+   };
+   next(performance.now());
+ }
+ $('replay').onclick=replay;
+ function setShow(t){
+   showTime=clamp(t,0,duration);
+   curtain=clamp(showTime/LA_STAGE.duration);
+   silkTime=showTime-LA_STAGE.duration;syncSilk();
+   $('curtain').value=round(curtain*1000);
+   $('curtainLabel').textContent=round(curtain*100)+'%';
+   $('actTime').value=showTime;
+   $('actRead').textContent=showTime.toFixed(2)+' / '+duration.toFixed(2);
+   $('open').textContent=curtainFrame&&!playingShow?'暂停开幕':curtain===1?'重播开幕':curtain===0?'开幕':'继续开幕';
+   $('actPlay').textContent=curtainFrame&&playingShow?'暂停双狮':showTime===duration?'重演双狮':showTime===0?'播放双狮':'继续双狮';
+   render(ctx);
+ }
+ function stopCurtain(){cancelAnimationFrame(curtainFrame);curtainFrame=0;}
+ function seek(t){stopCurtain();if(t>=duration)encore=2.33;setShow(t);}
+ $('curtain').oninput=e=>seek(Number(e.target.value)/1000*LA_STAGE.duration);
+ $('actTime').oninput=e=>seek(Number(e.target.value));
+ function play(show){
+   const paused=curtainFrame&&playingShow===show;
+   stopCurtain();
+   if(paused){setShow(showTime);return;}
+   playingShow=show;
+   const end=show?duration:LA_STAGE.duration;
+   const from=showTime>=end?0:showTime;
+   const start=performance.now()-from*1000+(from===0?450:0);
+   const frame=now=>{
+     const t=Math.min(end,(now-start)/1000);
+     curtainFrame=t<end?requestAnimationFrame(frame):0;
+     if(t>=end&&show)encore=0;
+     setShow(t);
+   };
+   frame(performance.now());
+ }
+ $('open').onclick=()=>play(false);
+ $('actPlay').onclick=()=>play(true);
+ // 分层编辑默认停在同一取景，方便逐张叠合。播放与纸景的进度互不影响。
+ $('flight').onclick=()=>{
+   if(airFrame){
+     cancelAnimationFrame(airFrame);airFrame=0;
+   }else{
+     let last=performance.now();
+     const advance=now=>{
+       const dt=clamp((now-last)/1000,0,.1);last=now;
+       airTime+=dt;
+       if(!curtainFrame&&curtain===1){if(showTime===duration)encore+=dt;silkTime+=dt;syncSilk();}
+       if(!playing&&!curtainFrame)render(ctx);
+       airFrame=requestAnimationFrame(advance);
+     };
+     airFrame=requestAnimationFrame(advance);
+   }
+   $('flight').textContent=airFrame?'暂停锦缎与云灯':'播放锦缎与云灯';
+   $('flight').setAttribute('aria-pressed',!!airFrame);
+ };
+ $('silkPhase').oninput=e=>{
+   if(airFrame)$('flight').click();
+   if(curtainFrame)seek(showTime);
+   const t=Number(e.target.value);
+   silkTime=t;
+   $('silkTime').textContent=t.toFixed(2)+' s';
+   render(ctx);
+ };
+ $('fold').oninput=e=>{pause();scrub(Number(e.target.value)/1000);};
+ const pickCtx=document.createElement('canvas');pickCtx.width=pickCtx.height=1;
+ const pixel=pickCtx.getContext('2d',{willReadFrequently:true});
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);down=[e.clientX,e.clientY,pan];};
+ canvas.onpointermove=e=>{if(down&&Math.abs(e.clientX-down[0])>=3)change(down[2]+(e.clientX-down[0])*3/canvas.clientWidth);};
+ canvas.onpointercancel=()=>down=null;
+ canvas.onpointerup=e=>{
+   if(!down)return;
+   const [sx,sy]=down;down=null;
+   if(Math.hypot(sx-e.clientX,sy-e.clientY)>4)return;
+   const rect=canvas.getBoundingClientRect(),x=960*(e.clientX-rect.left)/rect.width,y=540*(e.clientY-rect.top)/rect.height;
+   for(const o of stack){
+     if(!visible(o.name))continue;
+     pixel.resetTransform();pixel.clearRect(0,0,1,1);
+     pixel.setTransform(scale,0,0,scale,-floor(scale*x),-floor(scale*y));
+     paint(pixel,k=>k===o.name);
+     if(pixel.getImageData(0,0,1,1).data[3]>96){select(o.name,true);return;}
+   }
+ };
+ $('counts').textContent=objects.length+' 个图层　·　'+room.company.patrons.length+' 位看客　·　'+room.company.layers.length+' 层双狮演出　·　'+room.art.flight.items.length+' 盏霄灯　·　'+room.art.brocade.items.length+' 层流锦';
+ for(const area of new Set(stack.map(o=>o.zone)))$('zone').add(new Option(area,area));
+ $('zone').onchange=$('search').oninput=()=>{rows();$('list').scrollTop=0;};
+ $('angle').oninput=e=>change(e.target.value/15);$('front').onclick=()=>change(0);
+ $('solo').onclick=()=>{solo=!solo;update();};$('all').onclick=()=>{solo=false;update();};
+ $('restore').onclick=()=>{hidden.clear();solo=false;$('search').value='';$('zone').value='';rows();update();};
+ const out=document.createElement('canvas');out.width=1920;out.height=1080;
+ const c=out.getContext('2d',{willReadFrequently:true});
+ const native=sheet(LA_PIXEL_WIDTH*2,LA_PIXEL_HEIGHT*2);
+ function exportPng(name,turn=pan){
+   render(native,name?k=>k===name:visible,turn);
+   c.clearRect(0,0,out.width,out.height);
+   c.imageSmoothingEnabled=false;
+   c.drawImage(native.canvas,0,0,out.width,out.height);
+   return out.toDataURL('image/png');
+ }
+ function save(name){
+   const link=document.createElement('a');link.href=exportPng(name);
+   link.download=(name?byName.get(name).n+'-'+byName.get(name).title:'灯火丰年·当前画面')+'.png';
+   link.click();
+ }
+ $('save').onclick=()=>save(selection);$('compose').onclick=()=>save(null);
+ if(location.hash==='#show'){
+   $('zone').value='双狮登桩';select('lion-red');
+ }else if(location.hash==='#silk'){
+   $('zone').value='云中流锦';select('silkPeony');
+ }else select('screen',true);
+ window.lanternPreview={items:[...byName.values()].map(({lit,dusk,paper,...s})=>s),exportPng,select,seek};
+ setShow(location.hash==='#closed'?0:duration);
+ if(['#night','#stage','#silk','#show'].includes(location.hash)&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+   $('flight').click();
+   if(location.hash==='#show')play(true);
+   else if(location.hash==='#stage'||location.hash==='#silk')play(false);
+ }
+ if(location.hash==='#fold'&&!matchMedia('(prefers-reduced-motion:reduce)').matches)replay();
+})().catch(err=>{document.getElementById('counts').textContent='无法打开图层 · '+err.message;console.error(err);});
+</script></html>

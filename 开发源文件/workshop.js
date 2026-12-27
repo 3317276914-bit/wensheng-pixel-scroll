@@ -35,7 +35,7 @@ function createWorkshop(opts) {
     {
       num: '卷四', id: 4, title: '灯火丰年', artifact: '灯笼锦（仿制）', era: '宋代蜀锦纹样 · 仿制',
       ready: true, colors: LANTERN_HUES.map(h=>h.hex),
-      action: '点亮街口一盏宫灯，等火星沿屋檐点亮满街。收起长街，在锦上找一找宫灯两侧的垂穗。',
+      action: '轻点左前方树下的宫灯，看长街与桥下的四盏字灯相继亮起。收起长街，在锦上找一找宫灯两侧的垂穗。',
       quote: LANTERN_VERSE
     },
     {
@@ -118,6 +118,7 @@ function createWorkshop(opts) {
     ped4LanternOn: true,
     trackLightsOn: true,
     catHappyUntil: 0,
+    catAimX: 0,catAimY: 0,
   };
 
   const pavilion=createPavilion(gb,OBJ,silk,mState);
@@ -226,8 +227,7 @@ function createWorkshop(opts) {
     const r=canvasEl.getBoundingClientRect();
     return [floor((e.clientX-r.left)*CANVAS_W/r.width),floor((e.clientY-r.top)*CANVAS_H/r.height)];
   }
-  function hitAt(e) {
-    const [x,y]=screenToNative(e);
+  function hitAt(e,[x,y]=screenToNative(e)) {
     if (x<0||x>=CANVAS_W||y<0||y>=CANVAS_H) return 0;
     const direct=gb.objId[y*CANVAS_W+x];
     if (direct || e.pointerType==='mouse') return direct;
@@ -660,7 +660,12 @@ function createWorkshop(opts) {
       }
     }
     if(e.pointerType==='touch')return;
-    const hit=hitAt(e);
+    const pos=screenToNative(e),hit=hitAt(e,pos);
+    if(hit===OBJ.CAT){
+      const [cx,cy]=pavilion.positions[OBJ.CAT];
+      mState.catAimX=clamp((pos[0]-cx+10)/19,-1,1);
+      mState.catAimY=clamp((pos[1]-cy+6)/14,-1,1);
+    }
     if(hit!==hoverObjId) {
       hoverObjId=hit;
       canvasEl.style.cursor=hit?'pointer':zoom>1?'grab':'default';

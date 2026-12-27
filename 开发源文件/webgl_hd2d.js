@@ -40,6 +40,7 @@ function createHD2DRenderer(glCanvas) {
 
   uniform sampler2D u_scene;
   uniform sampler2D u_waterMask;
+  uniform bool u_pixelPlate;
   uniform vec2 u_res;          // logical pixel resolution (e.g. 960 x 540 or W x H)
   uniform float u_time;
   uniform float u_audioEnergy; // 0..1 live Web Audio RMS
@@ -124,7 +125,7 @@ function createHD2DRenderer(glCanvas) {
     vec2 snapUV = (px + 0.5) * tx;
     vec2 aspect = vec2(u_res.x / u_res.y, 1.0);
 
-    float water = sampleWater(snapUV);
+    float water = u_pixelPlate ? 0.0 : sampleWater(snapUV);
     vec2 sampleUV = snapUV;
     float rippleCrest = 0.0;
 
@@ -187,6 +188,11 @@ function createHD2DRenderer(glCanvas) {
       }
     }
 
+    // 卷四的 44 盏灯各自画好网点光晕。保留展卷的织物高光，避开重复泛光和高光压缩。
+    if (u_pixelPlate) {
+      outColor = vec4(col, 1.0);
+      return;
+    }
     if (u_lanternAmt > 0.02) {
       vec3 N = sobelNormal(sampleUV, tx, 3.4);
 
@@ -286,7 +292,7 @@ function createHD2DRenderer(glCanvas) {
 
   const U = {};
   [
-    'u_scene', 'u_waterMask', 'u_res', 'u_time', 'u_audioEnergy', 'u_finale',
+    'u_scene', 'u_waterMask', 'u_pixelPlate', 'u_res', 'u_time', 'u_audioEnergy', 'u_finale',
     'u_brocadeMix', 'u_brocadeRect', 'u_unroll', 'u_lanternPos', 'u_lanternAmt',
     'u_firePos', 'u_fireAmt', 'u_ripples', 'u_rippleCount', 'u_panTilt'
   ].forEach(name => { U[name] = gl.getUniformLocation(prog, name); });
@@ -318,6 +324,7 @@ function createHD2DRenderer(glCanvas) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, waterMaskCanvas);
 
     gl.uniform2f(U.u_res, w, h);
+    gl.uniform1i(U.u_pixelPlate, params.pixelPlate ? 1 : 0);
     gl.uniform1f(U.u_time, params.time);
     gl.uniform1f(U.u_audioEnergy, params.audioEnergy);
     gl.uniform1f(U.u_finale, params.finale);

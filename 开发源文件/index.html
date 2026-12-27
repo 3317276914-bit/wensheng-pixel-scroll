@@ -649,6 +649,9 @@ main.plate-vol .stream-call canvas{filter:brightness(1.15)}
 main.plate-vol .stream-call:focus-visible{outline-color:#ffe39a}
 /* 卷四的夜市配色：酒红与暗紫，只覆盖颜色，版式沿用图版卷。 */
 main[data-volume="4"] .tool:not([aria-pressed=true]){background:linear-gradient(180deg,#2e1a30b8,#1c1226c8)}
+@media (orientation:landscape) and (max-height:480px){
+  main[data-volume="4"] header{top:max(6px,env(safe-area-inset-top,0px) + 4px)}
+}
 main[data-volume="4"] .lh-note{background:#24101cef;border-color:#d8a85a66}
 main[data-volume="4"] .lh-bar{background:#22101cf2;border-color:#d8a85a96}
 main[data-volume="4"] .lh-seg,main[data-volume="4"] .lh-sw{background:#1a0c16ef}
@@ -661,6 +664,12 @@ main[data-volume="4"] .v-card{background-color:#2a1420}
 main[data-volume="4"] .v-card.fact,main[data-volume="4"] .v-card.art{background:#2e1622}
 main[data-volume="4"] .stream-call{background:#2a1020ef}
 main[data-volume="4"] .stream-call:hover,main[data-volume="4"] .stream-call:focus-visible{background:#6a2424}
+@media(max-width:920px),(max-height:530px){
+  main[data-volume="4"] #again{padding-inline:3px}
+}
+@media(max-width:430px){
+  main[data-volume="4"] .intro span{display:none}
+}
 /* 卷五的暮雪寒梅配色：寒黛与红梅，只覆盖颜色，版式沿用图版卷。 */
 main[data-volume="5"] .tool:not([aria-pressed=true]){background:linear-gradient(180deg,#16253cb8,#0e1828c8)}
 main[data-volume="5"] .lh-note{background:#0f1d30ef;border-color:#c8b07c66}
@@ -786,7 +795,16 @@ main[data-volume="6"] .stream-call:hover,main[data-volume="6"] .stream-call:focu
 <script src="lantern_photo.js"></script>
 <script src="lantern_palette.js"></script>
 <script src="lantern_sprites.js"></script>
+<script src="lantern_market.js"></script>
+<script src="lantern_pixel.js"></script>
+<script src="lantern_night.js"></script>
+<script src="lantern_stage.js"></script>
+<script src="lantern_silk.js"></script>
+<script src="lantern_fireworks.js"></script>
 <script src="lantern_art.js"></script>
+<script src="lantern_fold.js"></script>
+<script src="lantern_delivery.js"></script>
+<script src="lantern_company.js"></script>
 <script src="lantern.js"></script>
 <script src="lantern_study.js"></script>
 <script src="snow_photo.js"></script>

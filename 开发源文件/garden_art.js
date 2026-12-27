@@ -69,6 +69,7 @@ function createGardenArt() {
   const ink='#292039';
   const sky=sheet(1440,860), hills=card(), city=card(), lake=card(), court=card();
   const east=card(), west=card(), tree=card(), twig=card(), front=card(), willow=card();
+  const hall=card(),bridge=card(),terrace=card(),hedge=card(),verge=card(),grove=card();
   // Broken runs, a dark mass and a sunward edge, so a crown remains legible at 1x.
   function foliage(g,r,x,y,w,h,pal,light=0,petals=false) {
     const blobs=[];
@@ -173,37 +174,12 @@ function createGardenArt() {
     for(let i=0;i<115;i++)rect(hills,r.I(236,735),r.I(216,258),r.I(6,86),1,i%3?'#ffd89928':'#f6b69224');
     glow(hills,533,222,118,84,'#ffe59b94');
   }
-  function distantTower(c,x,y,n,scale,col,lit){
-    line(c,x,y,x,y-10*scale,col);
-    for(let j=0;j<3;j++)dot(c,x-1,y-2-j*3*scale,lit,2);
-    for(let i=0;i<n;i++){
-      const h=round((7.5+i*.72)*scale),b=round((6+i*1.56)*scale);
-      rect(c,x-b*.56,y,b*1.12,h+1,col);
-      rect(c,x-b*.55,y+2,round(b*.32),h-1,lit);
-      for(let a=-1;a<=1;a++)rect(c,x+a*round(b*.35),y+2,1,h-4,'#4a384977');
-      poly(c,[x-b,y-3,x-b*.65,y-2,x-b*.32,y-6,x,y-(i?6:10),x+b*.3,y-6,x+b*.7,y-2,x+b,y-3,x+b-1,y,x-b+1,y+1],col);
-      path(c,[x-b-1,y-4,x-b+1,y-2,x,y-1,x+b-1,y-2,x+b+1,y-4],col);
-      line(c,x-b,y,x,y+1,lit);
-      y+=h;
-    }
-  }
-  {
-    const r=createRng(4020);
-    distantTower(city,591,203,5,1.07,'#774659','#ffd38c');
-    distantTower(city,305,201,6,.8,'#6a4b61','#e98163');
-    for(let i=0;i<43;i++){
-      const x=r.I(205,744),y=r.I(246,266),w=r.I(6,17);
-      rect(city,x-w*.8,y,w*1.6,276-y,r.pick(['#995b58','#be7860','#e0946a']));
-      for(let j=x-w+4;j<x+w-2;j+=4)rect(city,j,y+2,2,5,'#744052');
-      poly(city,[x-w-1,y-2,x-w+2,y-2,x-w*.48,y-6,x+w*.5,y-6,x+w-1,y-2,x+w,y-3,x+w,y,x-w,y],'#664757');
-    }
-    for(let x=180;x<=781;x+=6){
-      const h=r.I(7,15)+abs(x-490)*.03;
-      foliage(city,r,x,273-h,11,h,['#503d53','#775259','#965b58','#b47161','#dfa475']);
-    }
-    rect(city,179,267,603,30,'#925952');
-    glow(city,530,247,159,46,'#ffbf8485');
-  }
+  // 原山景绘制完毕后，整层上移 6 像素，避免重新采样渐变。
+  const raisedHills=card();
+  raisedHills.drawImage(hills.canvas,0,-6);
+
+  // 城景与水中倒影共用同一幅像素画，置于远山与近处院墙之间。
+  city.drawImage(gardenSprite('distantCity'),298,188);
 
   // Courtyard beyond the water. Roof rafters and tiles are individual rows of pixels.
   function roof(c,x,y,w,h,top=false) {
@@ -298,39 +274,39 @@ function createGardenArt() {
     const r=createRng(22391);
     for(let x=625;x<796;x+=11) {
       const h=r.I(16,44);
-      foliage(east,r,x,248-h/3,19,h,green,-.6);
+      foliage(hall,r,x,248-h/3,19,h,green,-.6);
     }
-    rect(east,638,231,116,75,'#432235');
-    rect(east,648,241,90,51,ramp(east,241,51,['#8f3a35','#f68845','#ffcb77','#c96443']));
+    rect(hall,638,231,116,75,'#432235');
+    rect(hall,648,241,90,51,ramp(hall,241,51,['#8f3a35','#f68845','#ffcb77','#c96443']));
     for(let x=649;x<740;x+=9){
-      rect(east,x,239,2,52,'#723035');
-      for(let y=247;y<268;y+=8) path(east,[x,y,x+5,y-5,x+9,y,x+5,y+5,x,y],'#8a3430');
+      rect(hall,x,239,2,52,'#723035');
+      for(let y=247;y<268;y+=8) path(hall,[x,y,x+5,y-5,x+9,y,x+5,y+5,x,y],'#8a3430');
     }
-    rect(east,644,272,95,3,'#7c302b');rect(east,644,279,95,3,'#872c2b');
-    rect(east,642,237,95,9,'#542230');
-    rect(east,639,236,111,4,'#962e2e');
-    for (const x of [636,665,714,744])post(east,x,234,63);
-    for(const x of [647,733]) lantern(east,x,261);
-    rect(east,626,293,130,4,'#de8752');rect(east,621,297,141,7,'#522837');
+    rect(hall,644,272,95,3,'#7c302b');rect(hall,644,279,95,3,'#872c2b');
+    rect(hall,642,237,95,9,'#542230');
+    rect(hall,639,236,111,4,'#962e2e');
+    for (const x of [636,665,714,744])post(hall,x,234,63);
+    for(const x of [647,733]) lantern(hall,x,261);
+    rect(hall,626,293,130,4,'#de8752');rect(hall,621,297,141,7,'#522837');
     for(let x=632;x<751;x+=12){
       if(x>676&&x<707)continue;
-      rect(east,x,282,3,12,'#69212f');rect(east,x,281,3,2,'#fac071');
-      rect(east,x,285,12,2,'#b7352d');rect(east,x,287,12,1,'#611e2f');
+      rect(hall,x,282,3,12,'#69212f');rect(hall,x,281,3,2,'#fac071');
+      rect(hall,x,285,12,2,'#b7352d');rect(hall,x,287,12,1,'#611e2f');
     }
     for(let i=0;i<7;i++){
-      rect(east,675-i*2,294+i*3,35+4*i,3,'#73454a');
-      rect(east,675-i*2,294+i*3,35+4*i,1,'#eba25b');
+      rect(hall,675-i*2,294+i*3,35+4*i,3,'#73454a');
+      rect(hall,675-i*2,294+i*3,35+4*i,1,'#eba25b');
     }
-    roof(east,691,232,82,29,true);
+    roof(hall,691,232,82,29,true);
     for(let i=0;i<6;i++){
       const x=670+i*8;
-      rect(east,x,218,6,1,'#5b6363');
+      rect(hall,x,218,6,1,'#5b6363');
     }
-    rect(east,678,235,26,10,'#4f2028');rect(east,679,236,24,7,'#213640');
-    for(const x of [684,691,698]) diamond(east,x,239,2,'#c5934f');
+    rect(hall,678,235,26,10,'#4f2028');rect(hall,679,236,24,7,'#213640');
+    for(const x of [684,691,698]) diamond(hall,x,239,2,'#c5934f');
     for(let i=0;i<18;i++) {
       const x=r.I(740,797),y=r.I(275,313);
-      foliage(east,r,x,y,13,r.I(13,25),i%3?green:rose,-.4);
+      foliage(hall,r,x,y,13,r.I(13,25),i%3?green:rose,-.4);
     }
     // The willow is rooted on the near verge, in front of the deer's path.
     oval(willow,765,343,24,3,'#48213359');
@@ -360,18 +336,18 @@ function createGardenArt() {
     for(let x=415;x<=652;x++){
       const u=(x-541)/112,a=round(281+31*u*u);
       const b=abs(u)<.68?round(331-37*sqrt(1-(u/.68)**2)):331;
-      rect(east,x,a,1,max(1,b-a),'#71444a');
-      rect(east,x,a,1,max(1,b-a-5),'#ad7360');
-      rect(east,x,a-1,1,3,'#ffd68d');
-      rect(east,x,a+2,1,2,'#9f5647');
-      if(abs(u)<.68)rect(east,x,b-6,1,2,'#f6b579');
-      if(x%10===0)rect(east,x,a+5,1,4,'#835346');
+      rect(bridge,x,a,1,max(1,b-a),'#71444a');
+      rect(bridge,x,a,1,max(1,b-a-5),'#ad7360');
+      rect(bridge,x,a-1,1,3,'#ffd68d');
+      rect(bridge,x,a+2,1,2,'#9f5647');
+      if(abs(u)<.68)rect(bridge,x,b-6,1,2,'#f6b579');
+      if(x%10===0)rect(bridge,x,a+5,1,4,'#835346');
       if(abs(u)<.94){
-        rect(east,x,a-10,1,2,'#8d2a35');dot(east,x,a-11,'#ff9f56');
-        rect(east,x,a-6,1,1,'#b93531');
+        rect(bridge,x,a-10,1,2,'#8d2a35');dot(bridge,x,a-11,'#ff9f56');
+        rect(bridge,x,a-6,1,1,'#b93531');
         if((x-541)%14===0) {
-          rect(east,x-1,a-14,3,14,'#882938');rect(east,x-1,a-14,1,13,'#ffa658');
-          diamond(east,x,a-15,2,'#ffbc5c');
+          rect(bridge,x-1,a-14,3,14,'#882938');rect(bridge,x-1,a-14,1,13,'#ffa658');
+          diamond(bridge,x,a-15,2,'#ffbc5c');
         }
       }
     }
@@ -432,24 +408,24 @@ function createGardenArt() {
     }
     for(let x=122;x<452;x+=13){
       const y=294+sin(x*.08)*6+turf.I(-3,3);
-      foliage(west,turf,x,y,turf.I(11,21),turf.I(8,15),x>360?grass:green,-.45);
+      foliage(hedge,turf,x,y,turf.I(11,21),turf.I(8,15),x>360?grass:green,-.45);
     }
     for(let i=0;i<60;i++){
       const x=r.I(131,455),y=round(314+sin(x*.06)*11+r.R(-13,9));
-      foliage(west,r,x,y,r.I(7,19),r.I(6,13),i%6?green:rose);
+      foliage(hedge,r,x,y,r.I(7,19),r.I(6,13),i%6?green:rose);
     }
     for(let i=0;i<39;i++){
       const x=r.I(586,798),y=round(318+sin(x*.05)*2+r.R(-4,3));
       if(x>=665&&x<=712)continue;
-      foliage(east,r,x,y,r.I(6,18),r.I(4,11),i%5?green:azalea);
+      foliage(grove,r,x,y,r.I(6,18),r.I(4,11),i%5?green:azalea);
     }
     for(let i=0;i<28;i++){
       const x=r.I(104,316),y=r.I(343,369);
-      foliage(west,r,x,y,18,10,i%3?green:azalea,-.2);
+      foliage(verge,r,x,y,18,10,i%3?green:azalea,-.2);
     }
     for(let i=0;i<30;i++){
       const x=turf.I(114,407),y=340+sin(x*.08)*5+turf.I(-4,3);
-      foliage(west,turf,x,y,turf.I(7,14),turf.I(4,9),i%7?green:azalea,-.6);
+      foliage(verge,turf,x,y,turf.I(7,14),turf.I(4,9),i%7?green:azalea,-.6);
     }
     for(let x=85;x<=150;x+=7){
       const y=366+turf.I(-6,7);
@@ -499,6 +475,12 @@ function createGardenArt() {
       const x=r.I(680,838),y=r.I(355,394);
       foliage(east,r,x,y,14,9,i%3?green:rose,-.1,true);
     }
+    // 保留原来水口和右岸的随机序列。海棠树下旧前景退到新花坛外沿。
+    front.save();
+    front.beginPath();
+    front.moveTo(334,355);front.lineTo(319,383);front.lineTo(308,394);
+    front.lineTo(304,420);front.lineTo(960,420);front.lineTo(960,0);front.lineTo(334,0);
+    front.closePath();front.clip();
     for(let i=0;i<125;i++){
       const x=r.I(70,886), f=abs(x-540);
       const h=round(3+f*.044*(1+.3*sin(x*.088)));
@@ -512,13 +494,26 @@ function createGardenArt() {
     for(const [x,y] of [[172,389],[217,397],[343,400],[745,393],[803,383]]){
       foliage(front,r,x,y,27,14,azalea,-.3,true);
     }
+    front.restore();
+    // 新花丛的接触阴影留在地面。卷边与小径上的落瓣沿用原有位置。
+    glow(west,202,398,122,13,'#24162d9e');
+    glow(west,284,397,61,10,'#26162a9c');
+  }
+  // The upper garden overlaps the lower bank by nine rows under the walking path.
+  terrace.drawImage(east.canvas,0,0,960,337,0,0,960,337);
+  east.clearRect(0,0,960,328);
+  hedge.save();hedge.globalCompositeOperation='source-atop';
+  glow(hedge,335,315,122,61,'#20153099');hedge.restore();
+  for(const [x,y,w] of [[450,325,27],[634,327,20]]){
+    oval(bridge,x,y,w,5,'#31152855');
+    oval(bridge,x,y-1,w-5,3,'#381c3390');
   }
   // Reflections are sampled in narrow strips from the architecture. Each bank has a
   // different waterline, with the undersurface of the bridge open to the far shore.
   {
     const r=createRng(66369),source=card();
     source.drawImage(sky.canvas,-240,-160);
-    for (const c of [hills,city,court,east,west])source.drawImage(c.canvas,0,0);
+    for (const c of [raisedHills,city,court,terrace,hall,bridge,east,grove,west,hedge,verge])source.drawImage(c.canvas,0,0);
     rect(lake,0,278,960,132,ramp(lake,279,131,['#ad776c','#955466','#714e66','#48526c','#214b5a','#163348']));
     for(let y=282;y<410;y++){
       const d=y-282;
@@ -532,8 +527,8 @@ function createGardenArt() {
     }
     lake.globalAlpha=1;
     lake.save();lake.globalCompositeOperation='source-atop';
-    glow(lake,541,339,122,101,'#ffa3659c');
-    glow(lake,546,359,34,84,'#ffb55249');
+    glow(lake,552,339,86,101,'#ffa3659c');
+    glow(lake,556,359,30,84,'#ffb55249');
     lake.restore();
     for(let i=0;i<2000;i++){
       const x=r.I(338,730),y=r.I(292,408);
@@ -629,16 +624,11 @@ function createGardenArt() {
     drawWood(tree,r,[
       [298,212,4.1,335,211,3.7,362,216,3.2,383,221,2.7,406,221,2.1,426,218,1.4,440,213,.9],
       [395,221,1.3,413,226,1.1,427,225,.75],
-      [277,241,5.1,309,242,4.6,342,246,4.1,376,252,3.6,420,250,3,456,245,2.5],
-      [402,251,2.1,424,256,1.6,442,265,.84]
+      [277,241,5.1,309,242,4.6,342,246,4.1,376,252,3.6,396,250,3,422,245,2.5],
+      [382,251,2.1,399,256,1.6,416,265,.84]
     ]);
     const crabapple=gardenSprite('crabapple');
-    // Share the west bank's clip at the feet, especially at maximum parallax.
-    // Both layers have the same depth and baseline. Only the canopy overhangs.
-    const foot=226;
-    west.drawImage(crabapple,0,foot,crabapple.width,crabapple.height-foot,
-      116,54+foot,crabapple.width,crabapple.height-foot);
-    tree.drawImage(crabapple,0,0,crabapple.width,foot,116,54,crabapple.width,foot);
+    tree.drawImage(crabapple,116,54);
     const bank=createRng(5892);
     for(let i=0;i<28;i++){
       const x=bank.I(139,306),y=round(364+.067*(x-182))+bank.I(-2,3);
@@ -647,22 +637,26 @@ function createGardenArt() {
     }
     for(const [x,y,w,h] of [
       [374,220,7,4],[439,213,5,4],[426,225,4,2],
-      [345,246,9,5],[427,250,9,5],[445,267,7,5]
+      [345,246,9,5],[403,250,9,5],[418,266,7,5]
     ]) foliage(tree,r,x,y,w,h,pale,.47,true);
     tree.save();
     tree.globalCompositeOperation='source-atop';
     glow(tree,508,145,117,83,'#ffc16b48');
     tree.restore();
 
-    // Separate flexible end of the branch. Pivots around [454, 245] and supports perch [522, 219].
+    // Pivot (420,245), landing (484,219).
     drawWood(twig,r,[
-      [454,245,2.5,482,238,2.2,506,226,1.9,524,221,1.7,545,218,1.3,566,214,.9],
-      [488,236,1.7,514,235,1.4,534,240,1.1,550,237,.85],
-      [544,218,1.2,554,207,1,569,201,.85]
+      [420,245,2.5,444,239,2.2,466,226,1.9,484,221,1.6,501,221,1.2,515,217,.8],
+      [445,238,1.6,460,237,1.2,477,243,.8],
+      [498,221,1.1,509,211,.8,519,210,.6]
     ]);
-    for(const [x,y,w,h] of [[493,235,9,5],[535,242,8,4],[552,237,5,4],[558,210,7,6],[569,201,6,5],[578,203,3,2]]){
+    for(const [x,y,w,h] of [[451,238,6,4],[476,242,6,4],[513,219,5,3],[518,210,5,4],[524,207,3,2]]){
       foliage(twig,r,x,y,w,h,pale,.62,true);
     }
   }
-  return {sky,hills,city,court,lake,east,west,tree,twig,front,willow};
+  const plants=GARDEN_WEST_PLANTS.concat(GARDEN_INLET_BANKS).map(([id,name,x,y,d,foot])=>{
+    const sprite=gardenSprite(id);
+    return {id,name,d,foot,paint:c=>c.drawImage(sprite,x,y)};
+  });
+  return {sky,hills:raisedHills,city,court,lake,east,west,tree,twig,front,willow,hall,bridge,terrace,grove,hedge,verge,plants};
 }

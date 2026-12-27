@@ -26,7 +26,7 @@ function createLanternStudy(drawer,overlay,image,onColorChange){
       <div class="g-credits">
         <p>图版据经济观察网 <a target="_blank" rel="noopener noreferrer" href="http://www.eeo.com.cn/2025/0819/745617.shtml">《发现纹样之美：丝路南行中的蜀锦浮光》</a>（2025 年 8 月 19 日），原图注为“宋·灯笼锦（仿制）”。报道称灯笼锦又名“庆丰收”“天下乐”，流苏一般是谷穗的变形，“蜂”“灯”谐音“丰”“登”。</p>
         <p>另参中国丝绸博物馆 <a target="_blank" rel="noopener noreferrer" href="https://www.chinasilkmuseum.com/bwgf/info_309.aspx?itemid=30778">清代灯笼锦藏品说明</a>：此类锦曾是宋代蜀锦高档产品，明清沿用。</p>
-        <p>图版是仿制织物的照片。长街、木楼、行人、金蜂与卷边均为本作绘制。</p>
+        <p>图版是仿制织物的照片。月下灯市与桥下戏台是由灯笼锦引出的想象。街景依照提供的效果图分层制作，灯字、金蜂和卷边另以像素绘制。</p>
       </div>
     </section>
     <section class="v-panel" data-panel="xi">
@@ -61,7 +61,7 @@ function createLanternStudy(drawer,overlay,image,onColorChange){
       </div>
       <div class="v-split">
         <div class="v-card fact"><h3>锦上所见</h3><p>红色方框里挂着一盏宫灯，两旁各垂一串白花、黄结和铃形的穗子。圆形团窠里是一盏蓝色圆灯。紫色十字带把方框和团窠连成网格。</p></div>
-        <div class="v-card art"><h3>画中想象</h3><p>我们把方框宫灯挂上长街两侧的屋檐，把垂穗画成金黄的谷穗。点亮街口那盏，火星沿檐走过牌坊，最后点亮“五谷丰登”四盏字灯。</p></div>
+        <div class="v-card art"><h3>画中想象</h3><p>果铺门前立着方框宫灯，银杏枝头垂下长穗。轻点树下的宫灯，灯火沿街传到桥楼，映亮树梢，最后点亮桥下的“五谷丰登”。</p></div>
       </div>
       <p class="v-note">锦上八角格里的黄色小纹是否就是蜂纹，报道没有说明。画中绕灯的金蜂，是依据报道文字所作的想象。</p>
       <p class="g-collected">卷四《灯火丰年》已入锦谱</p>

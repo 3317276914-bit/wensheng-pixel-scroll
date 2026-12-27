@@ -7,9 +7,15 @@ function createGalleryLighting(paint,origin,elevation,side){
   // A shade stays translucent even when switched off (-1). Its geometry
   // must not change other lights' shadows when its own bulb is toggled.
   const emission=new Int8Array(size),receivers=new Int32Array(size);
+  // 0 漫反射，1 桐油木地板，2 蜀锦，3 展柜玻璃
+  const material=new Uint8Array(size);
   const channel=()=>new Float32Array(size);
   const U=channel(),V=channel(),r=channel(),g=channel(),b=channel();
   const contact=channel(),beams=channel(),glints=channel();
+  // 只缓存会收到水面二次反光的近窗像素，不在逐帧阶段重新计算全馆照明。
+  const rippleArea=[],sunPatches=[];
+  const glimmer=new Float32Array(512);
+  let reflected=0;
   let occlusion;
   const normals=[[.5,.5,.707],[0,0,1],[1,0,0],[0,1,0],[.5,.5,.707]];
   let count=0;
@@ -21,7 +27,8 @@ function createGalleryLighting(paint,origin,elevation,side){
 
   // A cell spans two timber units. The padded volume encloses the entire 416×368
   // slab, including its skirt, the raised loom platform, and both clerestories.
-  const X=224,Y=200,Z=88,XY=X*Y;
+  // 织坊檐顶的朝上采样会插值到第 22 层，反弹光网格在檐上再留一层。
+  const X=224,Y=200,Z=92,XY=X*Y;
   const volume=new Uint8Array(XY*Z);
   const cell=x=>floor(x*.5)+8;
   const address=(u,v,z)=>cell(u)+cell(v)*X+cell(z)*XY;
@@ -37,8 +44,9 @@ function createGalleryLighting(paint,origin,elevation,side){
       previous={volume:volume.slice(),side:side.slice(),height:elevation.slice(),
         lights:geometry[1-season].lights,changes:[]};
     }
-    volume.fill(0);emission.fill(0);contact.fill(0);glints.fill(0);
+    volume.fill(0);emission.fill(0);material.fill(0);contact.fill(0);glints.fill(0);
     normals.length=5;bays.length=0;bay=null;curtain=false;count=0;
+    rippleArea.length=sunPatches.length=0;
   }
   function block(u,v,z,w,d,h,opacity){
     const x0=round(u*.5)+8,y0=round(v*.5)+8,z0=round(z*.5)+8;
@@ -195,10 +203,11 @@ function createGalleryLighting(paint,origin,elevation,side){
     const inv=1/length,planar=sqrt(dx*dx+dy*dy);
     const sx=planar>.01?-dy/planar:1,sy=planar>.01?dx/planar:0;
     const tx=-sy*dz*inv,ty=sx*dz*inv,tz=planar*inv;
-    const samples=white?3:12,dt=1.78*inv,stop=end*inv;
+    const samples=white?6:12,dt=1.68*inv,stop=end*inv;
     let sum=0;
     for(let j=0;j<samples;j++){
-      const u=disc[2*j]*rad,v=disc[2*j+1]*rad;
+      const index=white?2*j:j;
+      const u=disc[2*index]*rad,v=disc[2*index+1]*rad;
       const a=dx+sx*u+tx*v,b=dy+sy*u+ty*v,c=dz+tz*v;
       let trans=1;
       for(let t=2.15*inv;t<stop;t+=dt){
@@ -256,8 +265,9 @@ function createGalleryLighting(paint,origin,elevation,side){
       const norm=normals[side[k]],dist=max(1,sqrt(d2));
       const cosine=(norm[0]*dx+norm[1]*dy+norm[2]*dz)/dist;
       const diffuse=side[k]===4?.64:max(0,.25+.75*cosine);
-      const lobes=shade?.62+.55*clamp(dz/dist+.04):1;
-      const value=diffuse*lobes*(1-t)*(1-t)/(1+(white?1.5:3.1)*t);
+      // 灯罩下口透光，绢面也向两侧发光。中距离的光池落在木板上，保留灯芯处的细节。
+      const lobes=shade?.69+.47*clamp(dz/dist+.04):1;
+      const value=diffuse*lobes*(1-t)*(1-t)/(1+(white?1.5:2.04)*t);
       if(value<.003)continue;
       direct[k]=value;n++;
       if(dist<stable&&previous.height[k]===h&&previous.side[k]===side[k]){
@@ -279,12 +289,12 @@ function createGalleryLighting(paint,origin,elevation,side){
       if(samples)samples[i]=shadeMask[k];
       pixels[i++]=k;
     }
-    const softness=white?2:clamp(round(radius*.68),3,5);
+    const softness=white?3:clamp(round(radius*1.12),5,9);
     filterShadow(x0,y0,x1,y1,shadeMask,scratch,1,softness);
     filterShadow(x0,y0,x1,y1,scratch,shadeMask,W,softness);
     for(let j=0;j<n;j++){
       const k=pixels[j];
-      value[j]=direct[k]*(.13+.87*shadeMask[k]);
+      value[j]=direct[k]*(white?.17+.83*shadeMask[k]:.24+.76*shadeMask[k]);
     }
     return {pixels,value,samples};
   }
@@ -294,7 +304,7 @@ function createGalleryLighting(paint,origin,elevation,side){
       if(!lampCache.has(key))lampCache.set(key,irradiance(lamp,previous?.lights.get(key)));
       const {pixels,value}=lampCache.get(key);
       const white=kind==='gallery',silk=kind==='silk';
-      const cg=white?.928:silk?.54:.676,cb=white?.835:silk?.222:.313;
+      const cg=white?.928:silk?.56:.687,cb=white?.835:silk?.202:.305;
       const power=amount*(white?preset.spot:preset.fire);
       for(let j=0;j<value.length;j++){
         const k=pixels[j],light=value[j]*power;
@@ -308,28 +318,28 @@ function createGalleryLighting(paint,origin,elevation,side){
   // sky is the broad, diffuse light admitted by both panes. sun is the
   // directional component. The overcast presets have no sharp sun shadow.
   const presets=[
-    {ambient:[.68,.634,.756],sky:[.46,.301,.238],sun:[1.58,1.02,.41],
-      west:true,drift:.26,drop:.36,haze:.345,fire:1.16,spot:1.11},
-    {ambient:[.314,.406,.733],sky:[.218,.327,.59],sun:[.28,.499,.89],
-      west:true,drift:-.11,drop:.46,haze:.256,fire:1.8,spot:1.58},
-    {ambient:[.494,.632,.782],sky:[.33,.506,.56],sun:null,
-      haze:0,fire:1.54,spot:1.3},
-    {ambient:[.76,.804,.855],sky:[.56,.66,.684],sun:[1.34,1.175,.611],
-      west:false,drift:-.355,drop:.596,haze:.31,fire:.84,spot:.96},
-    {ambient:[.447,.601,.933],sky:[.482,.681,1.02],sun:null,
-      haze:0,fire:1.67,spot:1.4}
+    {ambient:[.692,.622,.706],sky:[.41,.356,.389],sun:[2.12,1.34,.51],
+      west:true,drift:.17,drop:.314,haze:.45,fire:1.23,spot:1.13},
+    {ambient:[.369,.407,.69],sky:[.204,.295,.608],sun:[.309,.48,.977],
+      west:true,drift:-.11,drop:.46,haze:.22,fire:1.83,spot:1.46},
+    {ambient:[.556,.598,.721],sky:[.26,.49,.595],sun:null,
+      haze:0,fire:1.64,spot:1.29},
+    {ambient:[.75,.787,.846],sky:[.477,.657,.768],sun:[1.72,1.426,.877],
+      west:false,drift:-.355,drop:.55,haze:.383,fire:.84,spot:1.02},
+    {ambient:[.558,.56,.764],sky:[.431,.646,1.02],sun:null,
+      haze:0,fire:1.82,spot:1.35}
   ];
   // A lamp switch changes the bounce but leaves the incident daylight and the
   // shafts of light in the air untouched. Keep just the current preset.
-  let lastSky=null,sunlight;
+  let lastSky=null;
+  const sunlight=channel();
   function projectSun(preset){
     if(lastSky===preset)return;
     lastSky=preset;
     beams.fill(0);
     const {sun,west,drift,drop,haze}=preset;
     if(!sun)return;
-    if(!sunlight||sunlight.length<count)sunlight=new Float64Array(count);
-    else sunlight.fill(0);
+    sunlight.fill(0);
     const aperture=bays.find(p=>p.west===west);
     if(!aperture)return;
     const shaft=project(aperture,drift,drop);
@@ -341,28 +351,39 @@ function createGalleryLighting(paint,origin,elevation,side){
       const cosine=drop*up-nx-drift*ny;
       // Normal offset applies only to visibility, not to the window silhouette.
       const bias=2.3+max(0,up)*1.45/drop;
-      const offset=.48+n*.009;
+      const offset=.53+max(0,n-3)*.021;
       const direct=side[k]===4?.55:clamp(.18+cosine*.81);
       if(direct>0){
-        const f=(shaft.sample(n,q,z,bias)*3+shaft.sample(n,q-offset,z,bias)
-          +shaft.sample(n,q+offset,z,bias)+shaft.sample(n,q,z-offset*.58,bias)
-          +shaft.sample(n,q,z+offset*.58,bias))/7;
-        sunlight[i]=f*direct*max(0,1-.0016*n)*(.64+.36*ao);
+        // The facing window subtends a smaller angle deeper inside the hall.
+        // The apparent width of a mullion shadow grows with that distance.
+        let f=shaft.sample(n,q,z,bias)*2;
+        for(let p=0;p<24;p+=2)
+          f+=shaft.sample(n,q+disc[p]*offset,z+disc[p+1]*offset*.68,bias);
+        sunlight[k]=f/14*direct*max(0,1-.00148*n)*(.48+.52*ao);
       }
       // Orthographic eye rays advance by (+1,+1,+1). Integrate *visible*
       // sunlit air between the first surface and the top of the light field.
       const maxHeight=(shaft.top-z-drop*(n-4))/(1+drop);
       if(maxHeight<1||n<0||q<0)continue;
       let path=0;
-      for(let t=1.75;t<maxHeight;t+=3.5){
+      for(let t=1.25;t<maxHeight;t+=2.5){
         path+=shaft.sample(n+t,q+t,z+t,0)*max(0,1-(n+t)/302);
       }
-      beams[k]=haze*path*.089;
+      beams[k]=haze*path*.062;
     }
+    soften(sunlight,scratch);
+    for(let j=0;j<count;j++){
+      const k=receivers[j];
+      sunlight[k]=.21*sunlight[k]+.79*scratch[k];
+    }
+    soften(beams,scratch);
+    for(let j=0;j<count;j++)beams[receivers[j]]=scratch[receivers[j]];
   }
   function sky(preset){
     projectSun(preset);
     const {ambient,sky,sun}=preset;
+    reflected=preset===presets[1]?0xb9d6ff:preset===presets[2]?0xc5f3fc:
+      preset===presets[4]?0xdce6ff:0xffdf91;
     for(let i=0;i<count;i++){
       const k=receivers[i],u=U[k],v=V[k],z=elevation[k],normal=normals[side[k]];
       const up=normal[2],ao=1-min(.48,occlusion[k]*.69);
@@ -372,18 +393,24 @@ function createGalleryLighting(paint,origin,elevation,side){
         const win=bays[j],n=win.west?u:v;
         const q=(win.west?v:u)-win.q-win.w*.5;
         const h=z-win.z-win.h*.5;
-        const f=max(0,1-n/167);
+        const f=max(0,1-n/139);
         const coverage=clamp(1.14-abs(q)/(win.w*.81));
         glazing+=f*f*coverage*max(0,1-h*h/15900);
       }
       const viewSky=glazing*(.68+.32*up)*(.37+.63*ao);
+      if(viewSky>.17&&z<77&&!emission[k]&&material[k]<2&&u<89&&v<166){
+        const a=clamp((viewSky-.17)*1.41)*clamp(1-z/95)*ao;
+        const p=round(2.23*v-6.1*z+.54*u+8*sin(v*.12+u*.15))&511;
+        const q=round(1.78*u-4.85*z+1.41*v+5*cos(v*.22))&511;
+        rippleArea.push(k%W,k/W|0,p,q,a*(sun?.305:.143));
+      }
       r[k]=ambient[0]*ambientLevel+sky[0]*viewSky;
       g[k]=ambient[1]*ambientLevel+sky[1]*viewSky;
       b[k]=ambient[2]*ambientLevel+sky[2]*viewSky;
       if(sun){
-        const lit=sunlight[i];
+        const lit=sunlight[k];
         r[k]+=lit*sun[0];g[k]+=lit*sun[1];b[k]+=lit*sun[2];
-        glints[k]+=lit*.135;
+        glints[k]+=lit*.098;
       }
     }
   }
@@ -426,7 +453,7 @@ function createGalleryLighting(paint,origin,elevation,side){
         volume[i+2*XY]+volume[i+2*XY+2]+volume[i+2*XY+2*X]+volume[i+2*XY+2*X+2];
       pass[k]=.146*(1-.885*occupied/2040);
       if(weight[k]){
-        const scale=.285/max(15,weight[k]);
+        const scale=.35/max(15,weight[k]);
         srcR[k]*=scale;srcG[k]*=scale;srcB[k]*=scale;
       }
     }
@@ -477,6 +504,7 @@ function createGalleryLighting(paint,origin,elevation,side){
   const shoulder=x=>x<185?max(0,round(x)):round(255-70/(1+(x-185)/70));
   function resolve(preset){
     const {sun}=preset;
+    const [sr,sg,sb]=sun||[0,0,0];
     for(let j=0;j<count;j++){
       const k=receivers[j],h=elevation[k],s=side[k],normal=normals[s];
       const u=U[k]/8+1.5+normal[0]*.86,v=V[k]/8+1.5+normal[1]*.86,z=h/8+1.5+normal[2]*.86;
@@ -489,37 +517,81 @@ function createGalleryLighting(paint,origin,elevation,side){
       const col=ground[k],cr=col>>>16,cg=col>>8&255,cb=col&255;
       // Roll off overlapping pools of window and lamp light together so the
       // pale timber, book pages and silk keep their colour and texture.
-      const ir=r[k]+bounceR,ig=g[k]+bounceG,ib=b[k]+bounceB;
-      const roll=1/(1+max(0,.299*ir+.587*ig+.114*ib-1.29)*.428);
+      const ir=r[k]+bounceR*1.09,ig=g[k]+bounceG,ib=b[k]+bounceB;
+      const roll=1/(1+max(0,.299*ir+.587*ig+.114*ib-1.23)*.474);
       const lightR=ir*roll,lightG=ig*roll,lightB=ib*roll;
-      const shadow=clamp(1.36-lightG*1.26),shine=glints[k],beam=beams[k];
-      let R=shoulder(cr*lightR*rim+shine*178+18*shadow+4);
-      let G=shoulder(cg*lightG*rim+shine*101+14*shadow+3);
-      let B=shoulder(cb*lightB*rim+shine*28+23*shadow+3);
+      const shadow=clamp(1.36-lightG*1.26),beam=beams[k];
+      const daylight=sun?sunlight[k]:0;
+      const lamp=max(0,glints[k]-daylight*.098);
+      let spec=0;
+      // 木蜡顺着纹理漫开，织锦以短的经纬亮丝应光，玻璃保留冷色窄高光。
+      // 一律在压缩高光前混合，亮处仍能看清原有经纬。
+      if(material[k]===1&&s===1){
+        const grain=clamp((cr-121)/100);
+        spec=(.024*lightG+daylight*.128+lamp*.51)*grain*(1-ao*.7);
+      }else if(material[k]===2){
+        const thread=(k%W+(k/W|0)*3)%7;
+        const ripple=.5+.5*sin(U[k]*.21+V[k]*.18+h*.027);
+        spec=(.015+ripple*ripple*.043+(thread<2?.029:0))*
+          (.26+lightG*.67+daylight)*(.45+(cr+cg)/488);
+      }else if(material[k]===3){
+        spec=(.021+.068*clamp(1-abs(U[k]+V[k]*.53-291)/12))*lightG;
+      }
+      const cool=material[k]===3;
+      let R=shoulder(cr*lightR*rim+lamp*176+daylight*11*sr+spec*(cool?153:219)+18*shadow+4);
+      let G=shoulder(cg*lightG*rim+lamp*106+daylight*11*sg+spec*(cool?198:176)+14*shadow+3);
+      let B=shoulder(cb*lightB*rim+lamp*36+daylight*11*sb+spec*(cool?238:109)+23*shadow+3);
       if(emission[k]>0){
         R=max(R,cr*1.07);G=max(G,cg*1.06);B=max(B,cb*1.13);
       }
       const gap=max(h-elevation[k-1],h-elevation[k+1],h-elevation[k-W],h-elevation[k+W]);
       if(gap>3.5){
-        const edge=gap>75?.51:.218;
+        // 只在真正的断面留深色轮廓。绢和棉的边缘会吃到邻近的反弹光。
+        const edge=gap>75?.39:(material[k]===2?.072:.157)*(1-.48*clamp(lightG-.54));
         R+=(42-R)*edge;G+=(23-G)*edge;B+=(43-B)*edge;
       }
-      const glow=halo[k]*.94+contact[k]*.39;
-      const air=beam*.59;
+      const glow=halo[k]*1.05+contact[k]*.28;
+      const air=beam*.422/(1+beam*.22);
       R+=(255-R)*min(.98,glow+(sun?sun[0]*air:0));
       G+=(255-G)*min(.98,glow*.588+(sun?sun[1]*air:0));
       B+=(255-B)*min(.98,glow*.156+(sun?sun[2]*air:0));
       ground[k]=min(255,round(R))<<16|min(255,round(G))<<8|min(255,round(B));
+      // 云影只压低窗格投出的直射和光柱，不影响灯火、窗外或拾取层。
+      if(sun&&daylight+beam>.052&&!emission[k]){
+        const amount=min(.18,(daylight*.29+beam*.22)*roll);
+        sunPatches.push(k%W,k/W|0,amount,floor((preset.west?V[k]:U[k])*1.3)&511);
+      }
     }
   }
   function motes(t){
-    for(let i=0;i<770;i++){
-      const x=round(36+(i*413)%786+sin(t*.44+i*7.73)*6);
-      const y=round(52+(i*79)%375+cos(t*.49+i*3.4)*12);
+    if(sunPatches.length){
+      const moon=lastSky===presets[1];
+      for(let i=0;i<512;i++){
+        const f=i*tau/512;
+        const cloud=.5+.31*sin(t*.279-f)+.19*cos(t*.493-f*.97+2.75);
+        glimmer[i]=cloud*cloud*(moon?.39:1);
+      }
+      for(let i=0;i<sunPatches.length;i+=4){
+        const s=sunPatches[i+2]*glimmer[sunPatches[i+3]];
+        if(s>.003)pixel(sunPatches[i],sunPatches[i+1],moon?0x283458:0x755066,s);
+      }
+    }
+    for(let i=0;i<512;i++){
+      const f=i*tau/512;
+      glimmer[i]=.53*sin(f*8+t*1.3)+.29*sin(f*5-t*.84)+.18*cos(f*13+t*1.08);
+    }
+    for(let i=0;i<rippleArea.length;i+=5){
+      const peak=glimmer[rippleArea[i+2]]+.68*glimmer[rippleArea[i+3]];
+      if(peak>.49)pixel(rippleArea[i],rippleArea[i+1],reflected,(peak-.49)**2*rippleArea[i+4]);
+    }
+    for(let i=0;i<1030;i++){
+      const t0=t*(.54+i%5*.097);
+      const x=round(36+((i*413+t0*2.74)%786)+sin(t0*.55+i*7.73)*7);
+      const y=round(52+((i*79+t0*1.21)%375)+cos(t0*.49+i*3.4)*9);
       const k=x+y*W,energy=beams[k];
       if(energy<.03)continue;
-      const a=.37+.36*sin(t*1.3+i*2.3);
-      if(a>.28)pixel(x,y,0xfff5c1,a*min(1,energy*5));
+      const a=.37+.36*sin(t0*1.21+i*2.3);
+      pixel(x,y,lastSky===presets[1]?0xd5eeff:0xfff5cc,a*min(1,(energy-.03)*6));
     }
   }
   function bake(mood,lamps,shadows){
@@ -548,5 +620,5 @@ function createGalleryLighting(paint,origin,elevation,side){
     resolve(preset);
   }
   return {reset,slope,solid,turned,openBay,closeBay(){bay=null},linen(value){curtain=value},
-    emission,bake,motes};
+    emission,material,bake,motes};
 }
