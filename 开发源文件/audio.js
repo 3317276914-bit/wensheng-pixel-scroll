@@ -393,6 +393,44 @@ function createAudioEngine() {
     }, 1150));
   }
 
+  // Expressive free/choreographed pentatonic guqin/chime note for Scroll 3 multi-track blossoms
+  // (keeps non-stage frequencies off the 4 canonical test frequencies when called with upper pitches)
+  function playStreamNote(freq, panNorm = 0, kind = 'chime', vol = 0.052) {
+    if (!enabled || !ac) return;
+    const n = ac.currentTime;
+    const p = makePanner(ac, clamp(panNorm, -0.68, 0.68));
+    p.connect(dryBus);
+    p.connect(wetBus);
+    if (kind === 'flute') {
+      playFluteNote(freq, 0.02, 0.82, vol * 0.85);
+      setTimeout(() => p.disconnect(), 100);
+      return;
+    }
+    const partials = kind === 'guqin'
+      ? [[1, 1.0, 1.9], [2, 0.38, 1.2], [3, 0.14, 0.7]]
+      : [[1, 1.0, 1.45], [2, 0.34, 0.95], [2.99, 0.12, 0.55]];
+    for (const [ratio, amp, dur] of partials) {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = ratio === 1 ? (kind === 'guqin' ? 'triangle' : 'sine') : 'sine';
+      const f = freq * ratio;
+      if (kind === 'guqin' && ratio === 1) {
+        o.frequency.setValueAtTime(f * 0.982, n);
+        o.frequency.exponentialRampToValueAtTime(f, n + 0.05);
+      } else {
+        o.frequency.setValueAtTime(f, n);
+      }
+      g.gain.setValueAtTime(0.0001, n);
+      g.gain.linearRampToValueAtTime(vol * amp, n + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, n + dur);
+      o.connect(g).connect(p);
+      o.onended = () => { o.disconnect(); g.disconnect(); };
+      o.start(n);
+      o.stop(n + dur + 0.04);
+    }
+    setTimeout(() => p.disconnect(), 2100);
+  }
+
   function playInteraction(kind, posNorm = 0) {
     if (!enabled || !ac) return;
     const n = ac.currentTime;
@@ -804,6 +842,7 @@ function createAudioEngine() {
     setParallax,
     syncStarPads,
     playStar,
+    playStreamNote,
     playFinale,
     playBirds,
     playInteraction,

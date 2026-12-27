@@ -3,6 +3,7 @@
 const STREAM_VERSE = '一瓣牵水线，满溪落花锦。';
 const LUOHUA_WINDOW = { x:60, y:16.5, w:480, h:375, sourceW:576, sourceH:450 };
 const STREAM_BACK = 142, STREAM_FRONT = 449;
+const streamD = y => clamp(2 * (y - STREAM_BACK) / (STREAM_FRONT - STREAM_BACK) - 1, -1, 1);
 const STREAM_BORDER = [[-30,-60],[980,-60],[980,76],[798,76],[780,143],[878,429],[82,429],[180,143],[162,76],[-30,76]];
 const STREAM_MOTIFS = [
   {id:'bloom',tag:'五瓣花',name:'五瓣绛花',x:381,y:207,zoom:2.25,
@@ -28,26 +29,38 @@ const STREAM_HUES = [
   {name:'石绿',hex:'#70965c',note:'溪岸的苔色来自画卷想象，衬出从锦上走来的红花。'}
 ];
 const STREAM_LABELS = [
-  {m:0,x:608,y:116,d:.28,dx:-93,dy:-22,title:'枝头红花',sub:'五瓣围心'},
-  {m:2,x:543,y:240,d:.06,dx:99,dy:-18,title:'石边浪花',sub:'花间卷浪'},
-  {m:3,x:415,y:292,d:.04,dx:-100,dy:-54,title:'桥下水线',sub:'并行曲水'},
-  {m:4,x:306,y:346,d:.04,dx:99,dy:18,title:'回湾落花',sub:'隔行错列'}
+  {m:0,x:608,y:116,d:streamD(264),dx:-93,dy:-22,title:'枝头红花',sub:'五瓣围心'},
+  {m:2,x:543,y:240,d:streamD(232),dx:99,dy:-18,title:'石边浪花',sub:'花间卷浪'},
+  {m:3,x:415,y:292,d:streamD(288),dx:-100,dy:-54,title:'桥下水线',sub:'并行曲水'},
+  {m:4,x:306,y:346,d:streamD(346),dx:99,dy:18,title:'回湾落花',sub:'隔行错列'}
 ];
 
 const STREAM_PATH = [
   [646,183,26],[608,217,43],[532,249,50],[495,270,52],[450,300,55],
   [378,316,61],[308,343,69],[245,378,68],[158,413,56]
 ];
+// Four distinct organic water channels inside the creek (main, sunlit north shallow,
+// south basket-side bend, and S-weaving stone path) for multi-track blossom drift.
+const STREAM_TRACKS = [
+  STREAM_PATH,
+  [[628,184,22],[580,206,30],[504,228,36],[448,252,40],[386,278,44],[316,302,48],[244,344,50],[178,382,46],[126,416,40]],
+  [[658,194,24],[622,232,34],[566,264,40],[516,292,42],[462,320,46],[394,344,50],[328,366,52],[268,396,48],[204,424,42]],
+  [[638,188,24],[594,224,34],[520,256,42],[464,274,44],[422,306,48],[354,332,52],[288,354,54],[222,388,50],[146,418,44]]
+];
 function _streamCR(a,b,c,d,u) {
   return b + .5*u*((c-a)+u*((2*a-5*b+4*c-d)+u*(-a+3*b-3*c+d)));
 }
-function streamAt(u){
-  const t=clamp(u)*(STREAM_PATH.length-1), i=min(STREAM_PATH.length-2,floor(t)), f=t-i;
-  const a=STREAM_PATH[max(0,i-1)], b=STREAM_PATH[i], c=STREAM_PATH[i+1], d=STREAM_PATH[min(i+2,STREAM_PATH.length-1)];
+function streamTrackAt(trackIdx, u){
+  const pts = STREAM_TRACKS[trackIdx % STREAM_TRACKS.length] || STREAM_PATH;
+  const t=clamp(u)*(pts.length-1), i=min(pts.length-2,floor(t)), f=t-i;
+  const a=pts[max(0,i-1)], b=pts[i], c=pts[i+1], d=pts[min(i+2,pts.length-1)];
   const at=k=>_streamCR(a[k],b[k],c[k],d[k],f);
   return {x:at(0),y:at(1),w:at(2),u};
 }
+function streamAt(u){ return streamTrackAt(0, u); }
 const STREAM_SAMPLES=Array.from({length:481},(_,i)=>streamAt(i/480));
+const STREAM_NORTH_SAMPLES=Array.from({length:241},(_,i)=>streamTrackAt(1,i/240));
+const STREAM_SOUTH_SAMPLES=Array.from({length:241},(_,i)=>streamTrackAt(2,i/240));
 
 // 小尺寸像素花和翻卷的水沫共用于开卷、行水、收景。
 function streamFlower(c,x,y,r=5,lit=0,angle=0,squash=.87){
@@ -120,11 +133,21 @@ function streamScroll(){
 }
 
 
-// 一张水域轮廓同时管水色、触控和折射。陆地的投影和植物分层，以保留岸线的像素边缘。
+// 一张水域轮廓同时管水色、触控和折射。陆地的岩石、灌木、竹林、木桥与前景按纵深严格分层，
+// 拖动时自然拉开前中后空间层次，同时所有脚点与卷面贴合不留缝隙。
 function createStreamArt(){
-  const sky=sheet(1440,860), ground=card(),lake=card(),creekMask=card(),banks=card(),
-    stones=card(),bridge=card(),basket=card(),boughs=card(),front=card(),woods=card(),falls=card();
+  const sky=sheet(1440,860), ground=card(), lake=card(), creekMask=card(), woods=card(), falls=card();
+  // Granular depth-sorted bank, bamboo, stone & foreground strata (back -> front):
+  const bankFar=card(), bambooFar=card(), stonesFar=card(), bambooMid=card(), bankMid=card();
+  const stonesMid=card(), nearLeft=card(), nearRight=card(), stonesNear=card();
+  const basket=card(), boughs=card(), front=card();
+  // Bridge split into deck+piers (`bridgeDeck`, blitted smoothly along `streamD(y)` with zero stair-steps)
+  // plus parametric post anchor geometry (`bridgePosts`) so vertical railing posts & handrails connect seamlessly in 3D.
+  const bridgeDeck=card(), bridge=card();
+  const bridgePosts={front:[],back:[]};
   const r=createRng(728235), {I,R,pick,rand}=r;
+  // Route any rock/bush/tuft cleanly to its depth-matched layer based on ground contact y & side
+  const bankLayerFor=(x,y)=> y<232 ? bankFar : y<326 ? bankMid : x<465 ? nearLeft : nearRight;
   const moss=['#102d30','#1c4439','#326047','#588147','#86a64c','#c0ca61','#f1df89'];
   const shade=['#0b2128','#0e3035','#18483d','#296148','#4c824d','#789947','#a1b55b'];
   const light=['#1a3b32','#345d3c','#54833e','#84a544','#acc34e','#d6df71','#f9ed9c'];
@@ -294,36 +317,47 @@ function createStreamArt(){
       if(y>430||(x>587&&x<680&&i===0))continue;
       const sun=x<486&&x>150;
       const w=I(8,24);
-      rock(banks,x,y,w,w*R(.48,1.0),sun,true);
-      if(rand()>.23)tuft(banks,x,y-w*.52,I(7,20),sun?light:moss);
+      const tgt=bankLayerFor(x,y);
+      rock(tgt,x,y,w,w*R(.48,1.0),sun,true);
+      if(rand()>.23)tuft(tgt,x,y-w*.52,I(7,20),sun?light:moss);
     }
   }
   for(const [x,y,w,h] of [[215,240,49,34],[266,213,35,24],[228,265,16,14],[307,218,28,31],[394,207,22,22],[741,267,42,35],[707,311,39,29],[657,347,36,24],[552,399,35,20]]){
-    rock(banks,x,y,w,h,x<420);
+    rock(bankLayerFor(x,y),x,y,w,h,x<420);
   }
   for(let i=0;i<170;i++){
     const x=I(94,855),y=I(158,427);
     if(y>ledge(x)-14&&y<shelf(x)+23||x>325&&x<400&&y>191||x>530&&x<625&&y>276)continue;
     const warm=x<470&&x>180;
-    if(i%4===0)rock(banks,x,y,I(8,23),I(8,19),warm);
-    else bush(banks,x,y,I(7,26),I(6,15),warm?moss:shade,rand()*.66);
-    tuft(banks,x,y-3,I(7,23),warm?light:moss);
+    const tgt=bankLayerFor(x,y);
+    if(i%4===0)rock(tgt,x,y,I(8,23),I(8,19),warm);
+    else bush(tgt,x,y,I(7,26),I(6,15),warm?moss:shade,rand()*.66);
+    tuft(tgt,x,y-3,I(7,23),warm?light:moss);
   }
-  for(let j=0;j<18;j++)bamboo(banks,I(168,284),I(193,275),I(76,161),I(-38,35),'#154034','#73a34e',true);
-  for(let j=0;j<7;j++)bamboo(banks,I(691,775),I(203,282),I(85,158),I(-22,21),'#113334','#3a6046',true);
+  // Split left bamboo grove into back (`bambooFar`, y<232) and closer foreground stalks (`bambooMid`)
+  // so bamboo layers visibly separate in depth during drag.
+  for(let j=0;j<18;j++){
+    const bx=I(168,284), by=I(193,275);
+    bamboo(by<234?bambooFar:bambooMid,bx,by,I(76,161),I(-38,35),'#154034','#73a34e',true);
+  }
+  for(let j=0;j<7;j++){
+    const bx=I(691,775), by=I(203,282);
+    bamboo(by<238?bambooFar:bankMid,bx,by,I(85,158),I(-22,21),'#113334','#3a6046',true);
+  }
 
   // 风过竹梢，竹叶分成几束在明处转折，竹根落进苔丛。
   {
     const q=createRng(29279);
     for(const [x,y] of [[197,137],[215,92],[232,111],[248,140],[259,76],[279,93],[223,178],[214,124],[193,170],[261,160],[287,131],[252,186],[217,218]]){
+      const tgt=y<145?bambooFar:bambooMid;
       for(const dir of [-1,1]){
         const endX=x+dir*q.I(17,36),endY=y-q.I(7,18);
-        line(banks,x,y,endX,endY,'#355e37',2);
+        line(tgt,x,y,endX,endY,'#355e37',2);
         for(let n=0;n<10;n++){
           const a=q.R(-.5,1.26),len=q.I(11,24),t=q.R(.2,1.04);
           const ox=x+(endX-x)*t,oy=y+(endY-y)*t;
           const col=pickLeaf(q,n);
-          leaf(banks,ox,oy,dir*cos(a)*len,4+sin(a)*len,col[0],col[1]);
+          leaf(tgt,ox,oy,dir*cos(a)*len,4+sin(a)*len,col[0],col[1]);
         }
       }
     }
@@ -344,21 +378,25 @@ function createStreamArt(){
     for(let k=0;k<24;k++)oval(falls,x+R(-w,w)-5,y+h+R(-2,2),I(2,6),I(1,2),pick(['#d6ebbd','#82bc9f','#f0eabd']));
     if(y<155)rock(falls,x+9,y+h+2,14,5,0,true);
   }
+  // Stream boulders separated into 3 distinct depth strata (far, mid, near) so rocks pull apart in 3D.
   for(const [x,y,w,h] of [[556,233,21,15],[573,222,10,7],[517,218,11,7],[375,331,13,9],[347,348,9,7],[244,335,19,11],[228,345,9,6],[296,408,13,7],[314,400,8,5],[186,385,15,9]]){
-    rock(stones,x,y,w,h,x<420,true);
-    for(let n=0;n<7;n++)rect(stones,x+I(-w-7,w+2),y+I(3,7),I(1,5),1,n%2?'#f7f6cf':'#86b89c');
+    const tgt=y<260?stonesFar:y<365?stonesMid:stonesNear;
+    rock(tgt,x,y,w,h,x<420,true);
+    for(let n=0;n<7;n++)rect(tgt,x+I(-w-7,w+2),y+I(3,7),I(1,5),1,n%2?'#f7f6cf':'#86b89c');
   }
 
-  // 两座石基托住木桥。桥宽沿木板法线展开，花和水在桥面下通过。
-  rock(banks,361,222,37,21,1);rock(banks,550,368,43,24,0);
-  for(const [x,y] of [[331,193],[338,201],[567,375],[585,384],[606,392]]){
-    oval(banks,x,y,11,4,'#3b4c39');oval(banks,x-1,y-2,10,4,'#969060');
+  // 两座石基各自落在对应深度的岸层上，木桥按纵深拆成 6 段斜切切片，两端石墩严密贴合岸边。
+  rock(bankFar,361,222,37,21,1);
+  rock(nearRight,550,368,43,24,0);
+  for(const [x,y] of [[331,193],[338,201]]){
+    oval(bankFar,x,y,11,4,'#3b4c39');oval(bankFar,x-1,y-2,10,4,'#969060');
+  }
+  for(const [x,y] of [[567,375],[585,384],[606,392]]){
+    oval(nearRight,x,y,11,4,'#3b4c39');oval(nearRight,x-1,y-2,10,4,'#969060');
   }
   const deck=t=>[358+t*192,207+t*151-sin(t*PI)*14];
   function plankAt(t,d,dy=0){const [x,y]=deck(t);return [round(x+d),round(y-.65*d+dy)]}
-  const bar=(d,dy,ink,w)=>{
-    for(let k=0;k<32;k++)line(bridge,...plankAt(k/32,d,dy),...plankAt((k+1)/32,d,dy),ink,w);
-  };
+  const drawDeckBoth=fn=>{ fn(bridge); fn(bridgeDeck); };
   lake.save();lake.globalCompositeOperation='source-atop';
   poly(lake,[340,222,362,209,561,374,534,393],'#051f2a70');
   poly(lake,[344,224,368,211,550,374,535,386],'#1231385b');
@@ -366,26 +404,39 @@ function createStreamArt(){
   for(const t of [.17,.76]){
     for(const d of [-9,8]){
       const [x,y]=plankAt(t,d),h=round(16+sin(t*PI)*18);
-      rect(bridge,x-4,y,8,h,'#302226');rect(bridge,x-3,y,4,h-1,'#744531');
-      rect(bridge,x-3,y,1,h-3,'#af7242');
-      oval(bridge,x,y+h,8,2,'#163836');rect(bridge,x-5,y+h+1,9,1,'#abcea5');
+      drawDeckBoth(g=>{
+        rect(g,x-4,y,8,h,'#302226');rect(g,x-3,y,4,h-1,'#744531');
+        rect(g,x-3,y,1,h-3,'#af7242');
+        oval(g,x,y+h,8,2,'#163836');rect(g,x-5,y+h+1,9,1,'#abcea5');
+      });
     }
   }
+  const bar=(d,dy,ink,w)=>{
+    for(let k=0;k<32;k++){
+      const t0=k/32, t1=(k+1)/32;
+      drawDeckBoth(g=>line(g,...plankAt(t0,d,dy),...plankAt(t1,d,dy),ink,w));
+    }
+  };
   bar(-10,5,'#341f21',8);bar(-11,4,'#83442e',3);bar(10,4,'#3a2720',7);
   for(let j=0;j<37;j++){
     const a=j/37,b=(j+.945)/37,w=I(11,13);
     const tone=j<13||j>20&&j<26;
-    poly(bridge,[...plankAt(a,-w),...plankAt(a,w),...plankAt(b,w),...plankAt(b,-w)],tone?pick(['#af6d3d','#b7824b','#c08d51']):pick(['#794431','#945433','#9b613e']));
-    line(bridge,...plankAt(a,-w),...plankAt(a,w),'#492426');
-    line(bridge,...plankAt(a,-w,1),...plankAt(a,w,1),tone?'#edbd76':'#c1874d');
-    line(bridge,...plankAt(b,-w),...plankAt(b,-w,4),'#673725',2);
-    if(j%3===0)line(bridge,...plankAt(a+.016,-7),...plankAt(a+.016,3),'#774329');
-    dot(bridge,...plankAt(a+.01,8),'#4a2c21',2);
+    const plankCol=tone?pick(['#af6d3d','#b7824b','#c08d51']):pick(['#794431','#945433','#9b613e']);
+    drawDeckBoth(g=>{
+      poly(g,[...plankAt(a,-w),...plankAt(a,w),...plankAt(b,w),...plankAt(b,-w)],plankCol);
+      line(g,...plankAt(a,-w),...plankAt(a,w),'#492426');
+      line(g,...plankAt(a,-w,1),...plankAt(a,w,1),tone?'#edbd76':'#c1874d');
+      line(g,...plankAt(b,-w),...plankAt(b,-w,4),'#673725',2);
+      if(j%3===0)line(g,...plankAt(a+.016,-7),...plankAt(a+.016,3),'#774329');
+      dot(g,...plankAt(a+.01,8),'#4a2c21',2);
+    });
   }
   for(const side of [1,-1]){
+    const list=side===1?bridgePosts.back:bridgePosts.front;
     let prev=null;
     for(let j=0;j<=6;j++){
-      const [x,y]=plankAt(j/6,side*10), h=side===1?19:10;
+      const tj=j/6, [x,y]=plankAt(tj,side*10), h=side===1?19:10;
+      list.push({x,y,h,d:streamD(y)});
       rect(bridge,x-2,y-h,5,h+4,'#3a2121');rect(bridge,x-1,y-h,3,h+2,'#99553a');
       rect(bridge,x-2,y-h,1,h,'#ce8447');rect(bridge,x-3,y-h-2,7,3,'#6a3021');
       rect(bridge,x-3,y-h-2,6,1,'#ffc16c');rect(bridge,x-2,y-3,5,2,'#e7a750');
@@ -397,10 +448,12 @@ function createStreamArt(){
       prev=[x,y-h+4];
     }
   }
-  for(const [x,y] of [[397,229],[422,246],[500,303]])streamFlower(bridge,x,y,3);
+  for(const [x,y] of [[397,229],[422,246],[500,303]]){
+    drawDeckBoth(g=>streamFlower(g,x,y,3));
+  }
 
-  // 濯锦篮沿岸石安放，红绸的一角垂进水里。
-  rock(banks,631,316,43,25,1);
+  // 濯锦篮连同支撑石座落在同一深度层，拖动时不打滑。
+  rock(basket,631,316,43,25,1);
   const bx=628,by=298;
   oval(basket,bx,by+8,24,6,'#142122ac');
   oval(basket,bx,by,19,11,'#64361f');oval(basket,bx,by-1,18,10,'#c17f3e');
@@ -482,7 +535,7 @@ function createStreamArt(){
   for(const [x,y,w,h] of [[760,264,36,17],[729,264,25,14],[784,263,20,14],[697,271,22,12]]){
     rock(boughs,x,y,w,h,0);tuft(boughs,x-7,y-9,18);
   }
-  // 桥头碎花与湿岸前景。前缘给出口留一段干净的水。
+  // 桥头碎花与湿岸前景：将不同纵深的石头与灌木分配到对应深度层，避免所有近景黏在一起。
   for(let x=65;x<921;x+=I(12,25)){
     if(x>=144&&x<316)continue;
     const y=421+I(-5,8),h=I(7,23);
@@ -491,21 +544,24 @@ function createStreamArt(){
     tuft(front,x,y-5,I(11,29),moss);
   }
   for(const [x,y,w,h] of [[151,330,38,22],[180,299,36,17],[665,381,33,19],[687,350,18,11],[755,376,48,20],[825,395,44,22]]){
-    bush(front,x,y,w,h,moss);tuft(front,x-9,y,29,light);
+    const tgt=y<340?bankMid:(x<465?nearLeft:nearRight);
+    bush(tgt,x,y,w,h,moss);tuft(tgt,x-9,y,29,light);
   }
   for(let i=0;i<120;i++){
     const [x,y]=pick([[308,211],[488,185],[198,283],[660,340],[830,385],[735,276],[752,364],[481,401],[612,401],[185,320]]);
     const px=x+R(-37,37),py=y+R(-11,12);
-    if(i%7===0)streamFlower(banks,px,py,I(2,4));else rect(banks,px,py,I(1,3),I(1,2),pick(['#e95353','#f7ce73','#ee8b5b','#c64047']));
+    const tgt=bankLayerFor(px,py);
+    if(i%7===0)streamFlower(tgt,px,py,I(2,4));else rect(tgt,px,py,I(1,3),I(1,2),pick(['#e95353','#f7ce73','#ee8b5b','#c64047']));
   }
   // 用草叶、碎花和不同高度的枝丛压住前后岸的接缝。
   for(const [x,y,w,h] of [[219,265,29,14],[280,235,20,11],[318,180,24,13],[378,152,20,8],[429,167,27,9],[748,332,28,14],[788,303,21,18],[686,393,24,13],[719,399,32,19],[731,378,19,10],[695,303,16,12],[186,366,18,8]]){
     const pal=x<500?moss:shade;
-    bush(banks,x,y,w,h,pal,.5);
+    const tgt=bankLayerFor(x,y);
+    bush(tgt,x,y,w,h,pal,.5);
     for(let i=0;i<5;i++){
       const fx=x+R(-w*.82,w*.86),fy=y+R(-h,h*.55);
-      if(i%2===0)tuft(banks,fx,fy,I(10,16),pal,7);
-      dot(banks,fx,fy-4,i%2?'#f3c275':'#ec8252',2);
+      if(i%2===0)tuft(tgt,fx,fy,I(10,16),pal,7);
+      dot(tgt,fx,fy-4,i%2?'#f3c275':'#ec8252',2);
     }
   }
   // 林影倒映在水域内。细碎的水平切片与溪流主纹保持不同的明度。
@@ -515,5 +571,5 @@ function createStreamArt(){
     lake.drawImage(boughs.canvas,495,165-y,280,1,494+I(-5,5),183+y,280,1);
   }
   lake.restore();
-  return {sky,ground,woods,lake,creekMask,falls,stones,banks,bridge,basket,boughs,front,crowns};
+  return {sky,ground,woods,lake,creekMask,falls,bankFar,bambooFar,stonesFar,bambooMid,bankMid,stonesMid,nearLeft,nearRight,stonesNear,bridge,bridgeDeck,bridgePosts,basket,boughs,front,crowns};
 }

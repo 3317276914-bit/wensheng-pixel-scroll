@@ -170,7 +170,8 @@
     const wy = cy - Y - dy - slant * (wx - 480);
     return [wx, wy];
   }
-  const waterDepth = y => isPlate() && plate().groundDepth ? plate().groundDepth(y) : 0.04;
+  const waterDepth = y => isPlate() && plate().groundDepth ? plate().groundDepth(y)
+    : isSpring() && garden?.groundDepth ? garden.groundDepth(y) : 0.04;
   // 水面深度随纵向位置变化，先按默认深度取点，再用取到的 y 校正。
   function screenToWater(cx, cy) {
     let p = screenToCard(cx, cy, 0.04);
@@ -854,7 +855,8 @@
         ctx, onCard, onCardCtx, point, opening, clipContours, hover, study: isStudyActive(),
         airTime: isLantern() && !quiet ? P.age + (introTime - INTRO_END) : undefined,
         guides: !exporting && sceneEnabled(),
-        audioEnergy: lastTelemetry.energy
+        audioEnergy: lastTelemetry.energy,
+        opening
       });
       ctx.restore();
       if (!quiet && opening < 1) P.lift(ctx, point, (u,v)=>onBrocadeScreen(u,v,g), opening);
@@ -948,7 +950,7 @@
     // WebGL2 surface lights, multi-ripple lake refraction and pixel bloom.
     if (hd2d) {
       renderWaterMask();
-      const [pxLan, pyLan] = creek ? point(P.light.x, P.light.y, P.light.d) : spring ? point(687, 264, -0.15) : point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
+      const [pxLan, pyLan] = creek ? point(P.light.x, P.light.y, P.light.d) : spring ? point(687, 264, gardenD(298)) : point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
       const [pxFire, pyFire] = point(ANCHORS.fire.x, ANCHORS.fire.y, -0.21);
       const fireAmt = !spring && !creek && fire ? smooth((t - effects.fire) / 0.45) * smooth((opening - 0.3) / 0.5) : 0;
       const brocadeMix = 1 - smooth((g.lay - 0.12) / 0.78);
@@ -1118,6 +1120,7 @@
       return;
     }
     if (isStream()) {
+      syncPinVisibility();
       const done = stream.activated.filter(Boolean).length;
       document.querySelectorAll('#beads i').forEach((e, i) => {
         e.hidden = i > 2;
@@ -1161,6 +1164,7 @@
     introTime = INTRO_END;
     opening = 1;
     syncSceneControls();
+    syncPinVisibility();
   }
 
   const isStudyActive = () => lightStudy.active || infoVis.active;
@@ -1603,12 +1607,25 @@
     pins.push(p);
   }
 
+  function syncPinVisibility() {
+    const visCheck = isPlate() && plate().isAnchorVisible;
+    if (!visCheck) return;
+    for (const p of pins) {
+      const shown = !!visCheck(p.id);
+      if (p.b.hidden === shown) {
+        p.b.hidden = !shown;
+        p.b.disabled = !shown;
+      }
+    }
+  }
+
   function installPins() {
     targets.replaceChildren();
     pins = [];
     if (isPlate()) {
       for (const [key, title, x, y, d, size] of plate().anchors)
         pin(key, title, [x, y, d], size, false);
+      syncPinVisibility();
       return;
     }
     if (isSpring()) {
@@ -1629,7 +1646,9 @@
 
   function updatePins() {
     if (!sceneEnabled()) return;
+    syncPinVisibility();
     for (const p of pins) {
+      if (p.b.hidden) continue;
       const [x, y] = point(...p.loc), s = p.b.style;
       s.left = round(x * kx) + 'px';
       s.top = round(y * ky) + 'px';

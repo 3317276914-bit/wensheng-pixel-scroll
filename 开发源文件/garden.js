@@ -422,7 +422,7 @@ function createGarden(audio, onPair, quiet) {
     for(const p of art.plants)onCardCtx(c,p.d,p.foot,p.paint);
   }
   return {
-    scroll,anchors,activate,tick,reset,render,mask,
+    scroll,anchors,activate,tick,reset,render,mask,groundDepth:gardenD,
     get sky(){return art.sky},
     get paired(){return paired}, get flying(){return flying()},get light(){return light},
     get age(){return t},get rings(){return rings},

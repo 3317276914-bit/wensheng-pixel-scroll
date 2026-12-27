@@ -1,6 +1,8 @@
 'use strict';
 // 卷二 · 花树双禽。画卷在 960 × 540 的逻辑像素网格上展开。各画层使用独立的随机序列。
 const GARDEN_VERSE = '花枝轻了又重，两只鸟隔着春风相认。';
+const GARDEN_BACK = 257, GARDEN_FRONT = 429;
+const gardenD = y => clamp(2 * (y - GARDEN_BACK) / (GARDEN_FRONT - GARDEN_BACK) - 1, -1, 1);
 // The lady, clickable fan and study pointer share the same sprite origin.
 const GARDEN_LADY = {x:304, y:266, fanX:69, fanY:28};
 const TANG_WINDOW = { x:54, y:36, w:492, h:336, sourceW:740, sourceH:506 };
