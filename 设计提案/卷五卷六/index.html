@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>纹生 · 长至阳生与云崖织雨</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#050d1c;color:#ffe1a5;font-family:"Songti SC","STSong","SimSun",serif;display:grid;min-height:100dvh;place-items:center}
+main{position:relative;width:min(100vw,177.78dvh);aspect-ratio:16/9;overflow:hidden;container-type:inline-size;background:#08102b;user-select:none;-webkit-user-select:none}
+img{display:block;width:100%;height:100%;position:absolute;inset:0;pointer-events:none}#after{clip-path:inset(0 100% 0 0)}
+header,footer,.brand,nav,.modes{display:flex;align-items:center}
+header,footer{position:absolute;left:3.5%;right:3.5%;justify-content:space-between}
+header{top:4.5%;text-shadow:0 1px 6px #101024}
+.brand{gap:1.2cqw;letter-spacing:.18em}strong{font-size:2.65cqw;font-weight:500}.seal{background:#872f24;outline:1px solid #d59b65;padding:.28cqw;width:2.85cqw;height:3.25cqw}
+nav{gap:1cqw;margin-left:1cqw;padding-left:1.3cqw;border-left:1px solid #eec58377}
+button{font:inherit;color:inherit;border:none;cursor:pointer;padding:0;letter-spacing:.1em;background:transparent;text-shadow:0 1px 5px #040612;touch-action:manipulation}
+button:hover,button:focus-visible{color:#fff9e8}button:focus-visible,input:focus-visible{outline:2px solid #ffce72;outline-offset:4px}
+nav button{font-size:1.55cqw;opacity:.68;border-bottom:1px solid transparent;padding:.45cqw 0}
+nav small{font-size:1.08cqw;margin-right:.6cqw}
+nav button[aria-pressed=true]{opacity:1;color:#ffe4a9;border-color:#fcbd73}
+.pill{border:1px solid #eecb834c;background:#08142fbd;border-radius:2em;font-size:1.22cqw;padding:.63cqw 1.25cqw}
+footer{bottom:4%;font-size:1.27cqw;letter-spacing:.09em;height:9%}
+#label{width:45%;position:absolute;left:27.5%;text-align:center}.modes{gap:1.15cqw;font-size:1.28cqw}.modes button{opacity:.65}.modes [aria-pressed=true]{opacity:1;color:#fff0c7}
+#action{position:absolute;touch-action:none;cursor:grab;border-radius:50%}
+#action:active{cursor:grabbing}#action:hover{box-shadow:0 0 20px #ffd68830}
+#slider{width:16cqw;accent-color:#f3c173;cursor:ew-resize;height:1.5cqw;margin:0}
+#cut{display:none;position:absolute;top:12%;bottom:18%;pointer-events:none;width:1px;background:#ffe8ae;box-shadow:0 0 8px #f4be64}
+#cut:before{content:"";position:absolute;left:50%;top:50%;width:1cqw;height:1cqw;transform:translate(-50%,-50%) rotate(45deg);background:#ffe4a4;border:1px solid #794312}
+#hint{display:block;color:#f5e8d5;line-height:1.7;font-size:1.38cqw}
+#beads{display:flex;gap:1.4cqw;justify-content:center;align-items:center;height:2cqw}
+#beads i{width:.68cqw;height:.68cqw;border:1px solid #dbb370;transform:rotate(45deg)}
+#beads i.on{background:#ffdc83;box-shadow:0 0 10px #ff9b31}
+#beads:before,#beads:after{content:"";width:4cqw;height:1px;background:linear-gradient(90deg,transparent,#dbb370,transparent)}
+#dot{position:absolute;display:none;width:1.4cqw;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:#fffac9;box-shadow:0 0 12px 5px #ff9c25;pointer-events:none}
+dialog{background:#0b1729;color:#f3d9ab;padding:24px 32px;border:1px solid #af844b;border-radius:6px;max-width:min(88vw,540px);max-height:83dvh;line-height:1.8}
+dialog::backdrop{background:#020710bb}dialog h2{font-weight:500;margin:0;letter-spacing:.12em}dialog p{color:#f3eadc}dialog a{color:#efbc73}dialog button{border:1px solid #ba955e;padding:6px 19px;border-radius:99px;float:right}
+@media(max-aspect-ratio:1/1){main{overflow:visible}header{top:-32%;display:block}nav{gap:3cqw;margin:0}strong{font-size:5cqw}nav button{font-size:3.4cqw}nav small{font-size:2.4cqw}.seal{width:5cqw;height:5.8cqw}.brand{gap:2cqw}.pill{position:absolute;top:120%;font-size:2.75cqw;padding:1cqw 3cqw}footer{bottom:-24%;height:15%}#label{width:94%;left:3%;bottom:130%}#hint{font-size:3.8cqw}#beads{gap:3cqw;height:4cqw}#beads i{width:1.4cqw;height:1.4cqw}.modes{font-size:3.45cqw;gap:2.5cqw}#slider{width:32cqw;height:5cqw}}
+</style>
+<main>
+<img id="before" alt=""><img id="after" alt="">
+<div id="cut"></div><div id="dot"></div>
+<button id="action"></button>
+<header><div class="brand">
+<svg class="seal" viewBox="0 0 28 32" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h6v5l-6 6 11 11 11-11-6-6V4h6M3 28h6v-5l-6-6L14 6l11 11-6 6v5h6M14 12l4 4-4 4-4-4z"/></svg>
+<strong>纹生</strong><nav><button id="v5"><small>卷五</small>长至阳生</button><button id="v6"><small>卷六</small>云崖织雨</button></nav></div>
+<button class="pill" id="about">效果图 · 创作取意</button></header>
+<footer><div class="modes"><button data-step="0">开卷</button><button data-step="50">对照</button><button data-step="100">成锦</button></div>
+<div id="label"><div id="beads"><i></i><i></i><i></i></div><span id="hint" aria-live="polite"></span></div>
+<input id="slider" type="range" min="0" max="100" value="0" aria-label="左右拖动对比开卷和成锦"></footer>
+</main>
+<dialog id="info"><h2></h2><p id="history"></p><p id="idea"></p><p><a id="ref" rel="noreferrer" target="_blank"></a></p>
+<small>本页用两张静帧预演主手势。正式分层演出待制作。</small><form method="dialog"><button>回到画卷</button></form></dialog>
+<script>
+const $=id=>document.getElementById(id), stage=document.querySelector('main');
+const data={
+5:{title:'长至阳生',art:['卷五·开卷','卷五·阳生'],box:[20,48,21,23],start:'沿日晷拨动红珠，让长夜转暖',end:'一阳初生，万壑金明',history:'明代冬至，宫中有张挂绵羊太子画贴的习俗。羊与阳谐音，寄托着冬至之后阳气渐长的期盼。原锦的骑羊童子隔行反向，肩上还挑着一只鸟笼。',idea:'把三排纹样铺成盘山路。用手指沿铜晷转动红珠，暗处先亮起一道金线，沿折返的石路点亮宫城。地上的羊角，在天边接成云羊。日晷和云羊是本卷的想象。',ref:'北京艺术博物馆 · 冬至与阳生纹',url:'https://www.bjartmuseum.com/read/2009.htm'},
+6:{title:'云崖织雨',art:['卷六·开卷','卷六·成锦'],box:[19,48,17,16],start:'向右拉回金梭，松手投梭',end:'一梭穿经，万瀑成锦',history:'雨丝锦的雨意来自经线。彩经所占的宽度逐渐收窄，白经渐宽，两色交替处便显出细雨般的纹理。项目所用图版中，素白菊花横跨玫红、墨翠与绛红。',idea:'把竖向经线放大成云崖上的飞瀑。向织娘一侧拉回金梭，松手投出一道白纬。先见织机上的菊纹，随后整座山谷的银瀑都显出花纹。织娘与云崖是为呈现织造原理设计的场景。',ref:'中国非物质文化遗产网 · 蜀锦织造技艺探究',url:'https://www.ihchina.cn/news_1_details/18337.html'}};
+let v,drag=null;
+function show(n){
+  n=Math.max(0,Math.min(100,Math.round(n)));
+  $('after').style.clipPath='inset(0 '+(100-n)+'% 0 0)';
+  $('slider').value=n;
+  $('cut').style.left=n+'%';$('cut').style.display=n&&n<100?'block':'none';
+  $('hint').textContent=n===0?data[v].start:n===100?data[v].end:'左为成锦，右为开卷';
+  $('action').setAttribute('aria-label',n===100?'重看开卷':data[v].start);
+  document.querySelectorAll('[data-step]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.step)===(n===100||n===0?n:50)));
+  light(n/100);
+}
+function light(t){document.querySelectorAll('#beads i').forEach((b,i)=>b.classList.toggle('on',t*3>i))}
+function select(){
+  v=location.hash==='#v6'?6:5;const d=data[v];drag=null;$('dot').style.display='none';
+  for(const i of [5,6])$('v'+i).setAttribute('aria-pressed',i===v);
+  ['before','after'].forEach((k,i)=>{$(k).src=d.art[i]+'.png';$(k).alt=d.title+' · '+(i?'成锦':'开卷')});
+  ['left','top','width','height'].forEach((k,i)=>$('action').style[k]=d.box[i]+'%');
+  document.querySelector('dialog h2').textContent='卷'+(v===5?'五':'六')+' · '+d.title;
+  for(const k of ['history','idea','ref'])$(k).textContent=d[k];
+  $('ref').href=d.url;show(0);
+}
+$('v5').onclick=()=>location.hash='v5';$('v6').onclick=()=>location.hash='v6';
+$('slider').oninput=e=>show(+e.target.value);
+$('about').onclick=()=>$('info').showModal();
+document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>show(+b.dataset.step));
+function pt(e){const b=stage.getBoundingClientRect();return [(e.clientX-b.x)/b.width*100,(e.clientY-b.y)/b.height*100]}
+const a=$('action');
+a.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  const [x,y]=pt(e);a.setPointerCapture(e.pointerId);
+  drag={x,y,start:Math.atan2(y-58,x-30),peak:0,prev:+$('slider').value,id:e.pointerId,moved:false};
+};
+a.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  const [x,y]=pt(e),da=Math.atan2(y-58,x-30)-drag.start;
+  if(Math.hypot(x-drag.x,y-drag.y)>.85)drag.moved=true;
+  if(!drag.moved)return;
+  const t=Math.min(1,v===5?Math.abs(Math.atan2(Math.sin(da),Math.cos(da)))/1.9:Math.max(0,x-drag.x)/7);
+  drag.peak=Math.max(drag.peak,t);light(t);
+  Object.assign($('dot').style,{display:'block',left:x+'%',top:y+'%'});
+  $('hint').textContent=t>=1?'松手成锦':v===5?'沿晷面继续转动':'把梭子往右拉';
+};
+function finish(e,cancel){
+  if(!drag||drag.id!==e.pointerId)return;
+  const d=drag;drag=null;$('dot').style.display='none';
+  show(cancel?d.prev:!d.moved?(d.prev===100?0:100):d.peak>=1?100:d.prev);
+}
+a.onpointerup=e=>finish(e,false);a.onpointercancel=e=>finish(e,true);
+a.onclick=e=>{if(!e.detail)show(+$('slider').value===100?0:100)};
+window.onhashchange=select;select();
+</script>
+</html>
