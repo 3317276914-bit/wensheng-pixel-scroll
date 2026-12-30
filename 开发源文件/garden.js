@@ -1,59 +1,26 @@
 'use strict';
 
 // 卷二的鸟、鹿与游人有各自的关节和关键帧，枝、爪、绶带共用落脚坐标。
-// poly clips negative scanlines before the canvas transform. Offset local
-// sprite coordinates into the buffer, then undo that offset at draw time.
-function gardenFill(ctx,points,color){
-  const offset=40;
-  ctx.save();ctx.translate(0,-offset);
-  poly(ctx,points.map((v,i)=>i%2?v+offset:v),color);
-  ctx.restore();
+// 卷二梅花鹿。两组像素稿使用同一蹄底坐标。每走 16 格完成一轮步态，
+// 最后 10 格加密俯身动作。蹄子触地时的坐标和行进距离一起取整。
+function createGardenDeer(){
+  const walking=gardenSprite('springDeerWalk'),lowering=gardenSprite('springDeerBow');
+  const width=66,height=56;
+  const rest=(v,base,a,b)=>v<-.59?a:v>.59?b:base;
+  return (c,x,y,travel,clock)=>{
+    const px=round(x),py=round(y),distance=80*travel;
+    const nearBank=distance>70;
+    let frame;
+    if(travel<=0)frame=rest(sin(clock*2),0,32,33);
+    else if(travel>=1)frame=rest(sin(clock*1.8),39,40,41);
+    else if(nearBank)frame=Math.ceil((distance-70)*4)-1;
+    else frame=(Math.ceil(distance*2)-1)%32;
+    oval(c,px+2,py-1,19,2,'#4b21372e');
+    oval(c,px+1,py,17,1,'#3c1c3747');
+    c.drawImage(nearBank?lowering:walking,0,frame*height,width,height,px-43,py-55,width,height);
+  };
 }
-const deerBuf=sheet(76,60);
 
-function gardenDeer(c,x,y,travel,time){
-  const g=deerBuf,ink='#402031',umber='#863832',russet='#bd542c',coat='#df803b',rim='#ffbc60',milk='#ffedba';
-  g.clearRect(0,0,76,60);g.save();g.translate(36,51);
-  const walk=smooth(travel*15)*smooth((1-travel)*15),phase=travel*6*tau;
-  const bob=round(walk*sin(2*phase)),dip=smooth((travel-.88)/.12)*(.88+.09*sin(time*1.8));
-  const p=(color,...v)=>gardenFill(g,v,color);
-  oval(g,0,0,20,2,'#32163369');
-  for(const far of [true,false])for(const rear of [true,false]){
-    const a=phase+(rear?2.3:0)+(far?PI:0),h=(rear?10:-9)+(far?-2:1),
-      k=h+(rear?4:-1)+round(2*cos(a)*walk),foot=h+(far?-3:2)+round(4*cos(a)*walk),
-      floor=-round(4*max(0,sin(a))*walk),tone=far?umber:coat;
-    p(far?umber:russet,h-4,-21+bob,h+4,-21+bob,k+1,-10,k-1,-10);
-    path(g,[h,-20+bob,k,-10,foot,floor-1],tone,2);
-    line(g,k-1,-10,foot-1,floor-2,far?ink:rim);
-    rect(g,foot-2,floor-1,3,2,ink);
-  }
-  g.translate(0,bob);
-  p(ink,9,-25,19,-31,17,-24,12,-20);
-  line(g,12,-24,18,-29,milk,3);
-  oval(g,0,-21,16,8,ink);oval(g,0,-21,15,7,russet);
-  oval(g,1,-22,14,6,coat);oval(g,11,-22,4,5,milk);
-  oval(g,9,-23,5,5,coat);
-  path(g,[-13,-25,-5,-28,8,-28,13,-26],rim);
-  path(g,[-9,-16,-4,-15,4,-16,8,-18],milk,2);
-  for(const [u,v] of [[-7,-24],[-3,-25],[2,-25],[7,-25],[10,-23],[-5,-21],[0,-22],[5,-22],[8,-20],[-2,-19],[4,-19]])rect(g,u,v,2,1,milk);
-  g.translate(-10,-21);g.rotate(-dip);
-  p(umber,6,0,0,-13,-6,-17,-8,-13,-5,3,0,6);
-  p(coat,5,0,-1,-14,-6,-15,-6,-8,-3,3,0,4);
-  path(g,[-7,-13,-6,-6,-4,2],milk,2);
-  g.translate(-5,-14);g.rotate(-.06*sin(time*2)-dip*.42);
-  for(const side of [-1,1]){
-    const e=side>0?9:-5;
-    p(ink,-1,-2,e,-10,e,-5,2,0);line(g,0,-2,e,-8,rim,2);
-    line(g,0,-2,e*.75,-6,russet);
-  }
-  oval(g,-2,-1,6,5,ink);oval(g,-2,-1,5,4,coat);
-  p(umber,-6,-3,-12,2,-10,5,-2,3,1,0);
-  p(rim,-6,-3,-11,2,-8,3,-2,0);
-  path(g,[-10,4,-6,4,-2,2],milk);
-  oval(g,-11,2,2,1,ink);oval(g,-4,-1,2,2,ink);dot(g,-5,-2,'#fff');
-  line(g,-5,-4,-2,-4,milk);
-  g.restore();c.drawImage(g.canvas,round(x)-36,round(y)-51);
-}
 function createGardenLady(){
   const l=GARDEN_LADY, gown=gardenSprite('lady');
   const g=sheet(105,126);
@@ -131,10 +98,155 @@ function createGardenLady(){
   };
 }
 
+// 与桥脚使用同一条水线。先在湖面底色中倒映实桥，再由微风折射。
+function createGardenReflections(art){
+  const {round,min,max,floor,abs,sin,cos,exp,log}=Math;
+  const clip=q=>min(1,max(0,q)),sq=q=>q*q;
+  const L=388,T=289,w=310,h=130,border=12,stride=w+2*border,rows=h+2*border;
+  const under=sheet(stride,rows);
+  under.drawImage(art.lake.canvas,border-L,border-T);
+  under.drawImage(art.shore.hem.canvas,340+border-L,406+border-T);
+  const source=under.getImageData(0,0,stride,rows).data;
+  const result=sheet(w,h),frame=result.createImageData(w,h),dst=frame.data;
+  const {rear,rail,pier,lamp}=art.bridgeParts;
+  const bx=rear.x,by=rear.y,bw=rear.canvas.width,bh=rear.canvas.height;
+  const mirror=sheet(bw,bh);
+  mirror.translate(-bx,-by);
+  for(const part of [rear,rail,pier,lamp])part.paint(mirror);
+  const redwork=mirror.getImageData(0,0,bw,bh).data;
+  mirror.clearRect(bx,by,bw,bh);
+  rear.paint(mirror);mirror.drawImage(art.bridge.canvas,0,0);
+  const bridge=mirror.getImageData(0,0,bw,bh).data;
+  const lightPath=new Float32Array(w*h);
+  for(let j=0;j<rows;j++){
+    const y=T+j-border,dy=y-331;
+    const jitter=sin(y*13.1)+sin(y*2.4)*.68+sin(y*.78)*.48;
+    const rowStrength=.88+.25*cos(y*15.08)+.16*sin(y*11.95);
+    // 桥脚的倒影紧贴石面，越靠近水口，横向波折越宽。
+    const depth=clip(dy/60);
+    const slide=jitter*(.62+3.2*depth)+1.44*depth*sin(y*1.37);
+    const reflectedY=330.4-dy*1.19+jitter*(.23+.48*depth);
+    for(let i=0;i<stride;i++){
+      const x=L+i-border,k=4*(j*stride+i),z=clip((y-294)/116);
+      const path=exp(-sq((x-552+3*sin(.31*y)+jitter)/(18+z*30)));
+      if(i>=border&&i<w+border&&j>=border&&j<h+border)lightPath[(j-border)*w+i-border]=path;
+      const u=x-541;
+      if(abs(u)>145||y<287||y>400)continue;
+      // 桥腹散射和两处桥脚的接触阴影。
+      const d=dy+1.6*sin(x*.18+y*.33)+jitter;
+      const cover=exp(-sq((d+10)/21))*clip((105-abs(u))/34);
+      const feet=exp(-sq((abs(u)-77)/17)-sq(d/8));
+      const shadow=clip((.26-.16*path)*cover+.30*feet)*(.91+.09*rowStrength);
+      let R=source[k]+(52-source[k])*shadow;
+      let G=source[k+1]+(43-source[k+1])*shadow;
+      let B=source[k+2]+(69-source[k+2])*shadow;
+      const sy=round(reflectedY+.47*sin(x*.19+y*.91)+.49*sin(x*.047-y*.68))-by;
+      const sx=round(x+slide+(.49+depth)*sin(.2*x-.34*y))-bx;
+      if(dy>=0&&sx>=0&&sx<bw&&sy>=0&&sy<bh){
+        const m=(sy*bw+sx)*4;
+        const brick=bridge[m],ochre=bridge[m+1],blue=bridge[m+2];
+        const isRail=redwork[m+3]>80;
+        // 石拱保留冷色暗边。朱漆和描金的色相随栏柱入水，受光的波峰透出日光。
+        const light=clip((brick-181)/64)*clip((ochre-94)/76);
+        const facet=sin(y*2.85+.106*x)+.78*cos(y*.87-.21*x)+.58*sin(x*.32+y*6.65);
+        const breakUp=clip(.88+.36*facet+.19*(rowStrength-.85));
+        const fade=clip((69-dy)/16)*clip((142-abs(u))/27);
+        const sun=clip((source[k+1]-116)/94)*path;
+        const ink=(isRail ? .9 : .8)-.27*sun;
+        const f=clip(bridge[m+3]/255*(.7+.34*rowStrength)*breakUp*fade*(ink-.085*path));
+        R+=f*((isRail?11+.91*brick+46*light:13+.45*brick+94*light)-R);
+        G+=f*((isRail?14+.83*ochre+24*light:14+.43*ochre+60*light)-G);
+        B+=f*((isRail?27+.65*blue+11*light:36+.38*blue+26*light)-B);
+      }
+      source[k]=R;source[k+1]=G;source[k+2]=B;
+    }
+  }
+  const sine=new Float32Array(4096);
+  const unit=4096/(2*Math.PI);
+  for(let i=0;i<sine.length;i++)sine[i]=sin(i/unit);
+  const S=a=>sine[(a*unit)&4095];
+  let previous=NaN;
+  // 只处理湖面的小矩形，减弱动态时直接复用静帧。
+  return function drawReflections(c,t){
+    if(t!==previous){
+      for(let r=0;r<h;r++){
+        const y=r+T,z=clip((y-294)/116),p=85*log(1+1.55*z);
+        const depth=clip((y-288)/10)*(.43+z*.62);
+        const row=(r+border)*stride+border;
+        const spacing=1.15-.44*z;
+        const a=p+t*2.2+sin(.6*p+.74*t)*.61;
+        const b=1.56*p-t*1.7-sin(.37*p+1.05*t)*.75;
+        const d=.62*p+t*1.24+.57*sin(t*.82-y*.08);
+        const gustPhase=p*.19-t*.67;
+        for(let l=0;l<w;l++){
+          const idx=r*w+l,k=idx*4,m=(row+l)*4;
+          if(!source[m+3])continue;
+          // 两组斜向波有各自的波长和速度，波距随视深缩短。
+          const x=(l+L-541)*spacing,drift=S(.054*x+d);
+          const adv=S(.074*x+a+1.12*drift+.41*S(.161*x+t*2.1));
+          const cross=S(-.107*x+b-.93*drift+.44*S(.133*x+t*1.73));
+          const gust=.81+.19*S(.036*x-gustPhase+.41*drift);
+          const crest=adv*.53+cross*.31+drift*.16;
+          const force=depth*gust;
+          const dx=(adv*2.71+cross*1.25+drift*1.14)*force;
+          const dy=(adv*.69-cross*.45+.33*drift)*force;
+          const ix=floor(dx),iy=floor(dy),f=clip((dx-ix)*2.1-.55),g=clip((dy-iy)*1.59-.295);
+          const j=m+(iy*stride+ix)*4,q=j+stride*4;
+          // 波峰处短暂反光，背光处只留低亮的蓝灰起伏。
+          const nearSun=lightPath[idx];
+          const facets=.62*S(x*.21+y*11.41+t*1.6)+.38*S(x*.13-y*4.91-t*.73);
+          const spec=clip((crest+.16*facets-.505)*2.56);
+          const strength=force*(.81+.38*nearSun);
+          const gleam=(spec*spec*(38+nearSun*43)+10*crest+3*drift+2.8*facets)*strength;
+          const sample=(source[j+3]&&source[q+3]&&source[j+7]&&source[q+7]) ? .61 : 0;
+          for(let channel=0;channel<3;channel++){
+            const A=source[j+channel]+(source[j+channel+4]-source[j+channel])*f,C=source[q+channel]+(source[q+channel+4]-source[q+channel])*f;
+            const base=source[m+channel];
+            dst[k+channel]=base+sample*(A+(C-A)*g-base)+gleam*(channel===0?1:channel===1 ? .92 : .86-.29*nearSun);
+          }
+          dst[k+3]=source[m+3];
+        }
+      }
+      result.putImageData(frame,0,0);
+      previous=t;
+    }
+    c.drawImage(result.canvas,L,T);
+  }
+}
+
 function createGarden(audio, onPair, quiet) {
   const art=createGardenArt();
+  const reflect=createGardenReflections(art);
   const scroll=gardenScroll();
+  // 卷二湖面是一张平面。点水反投影、着色器涟漪和锦鲤都用湖面本身的深度。
+  const pondDepth=.04;
+  function surface(c){
+    c.drawImage(art.lake.canvas,0,0);
+    c.drawImage(art.shore.hem.canvas,340,406);
+  }
+  // 两端分别贴住原有的地面落点，坡脚碎光和同段石岸共用这组变换。
+  function incline(target,project,y0,d0,y1,d1,foot,draw){
+    let a;
+    project(target,d0,foot,c=>{a=c.getTransform()});
+    project(target,d1,foot,c=>{
+      if(!a)return;
+      const b=c.getTransform(),h=y1-y0;
+      const dx=(b.e-a.e)/h,dy=(b.f+b.d*y1-a.f-a.d*y0)/h;
+      c.imageSmoothingEnabled=false;
+      c.setTransform(a.a,a.b,dx,dy,a.e-dx*y0,a.f+(a.d-dy)*y0);
+      draw(c);
+    });
+  }
+  function waterEdge(target,project,pieces){
+    for(const p of pieces){
+      if(p.span){
+        const [y0,y1,d1]=p.span;
+        incline(target,project,y0,p.d,y1,d1,p.foot,p.paint);
+      }else project(target,p.d,p.foot,p.paint);
+    }
+  }
   const lady=createGardenLady(), l=GARDEN_LADY;
+  const gardenDeer=createGardenDeer();
   const bluePerched=gardenSprite('bluePerched');
   const poses=(name,count)=>Array.from({length:count},(_,i)=>gardenSprite(name+i));
   const pondKoi=poses('pondKoi',7);
@@ -151,7 +263,7 @@ function createGarden(audio, onPair, quiet) {
     ['song','听枝头鸟鸣',400,204,.46,61],
     ['bloom','摇落一阵花雨',285,140,.46,105],
     ['fan','轻摇团扇',l.x+l.fanX,l.y+l.fanY,.63,68],
-    ['pond','轻点池水，看锦鲤',523,362,.04,68],
+    ['pond','轻点池水，看锦鲤',523,362,pondDepth,68],
     ['hallLamp','点亮或熄灭水榭宫灯',689,261,-.24,62]
   ];
   const flight=2.32;
@@ -335,43 +447,157 @@ function createGarden(audio, onPair, quiet) {
       dot(c,x+1,y-1,'#ffe3bf');c.restore();
     }
   }
-  function render({ctx,onCard,onCardCtx,clipContours,hover,guides,study}) {
+  // 院墙、桥脚、海棠根部是左岸后坡的三个落点。地面和池水遮罩共用投影。
+  const rootLine=369;
+  const westRows=[[280,-.39],[330,.025],[rootLine,.49]];
+  function westSlope(target,onCardCtx){
+    const ground=art.west.canvas;
+    let top;
+    for(const [row,depth] of westRows){
+      // 共用原来地面的展卷支点。相邻两片地面共用同一条边，不会在转动时拉开。
+      onCardCtx(target,depth,374,c=>{
+        const m=c.getTransform(),x=m.e+row*m.c,y=m.f+row*m.d;
+        if(top){
+          const h=row-top.row;
+          c.setTransform(m.a,m.b,(x-top.x)/h,(y-top.y)/h,top.x,top.y);
+          c.imageSmoothingEnabled=false;
+          // 斜边有半透明像素，转动时向下多铺两行，由下一片盖住接缝。
+          const span=h+(m.b?2:0);
+          c.drawImage(ground,0,top.row,ground.width,span,0,0,ground.width,span);
+        }
+        top={x,y,row};
+      });
+    }
+  }
+  // 灌木与石草共用坡地坐标。正片与水面遮罩都按每簇的根部投影。
+  function paintBushes(target,onCardCtx,bushes,depth){
+    for(const bush of bushes){
+      if(bush.depth===depth)onCardCtx(target,bush.d,bush.foot,bush.paint);
+    }
+  }
+  const eastBushes=(target,project,depth)=>paintBushes(target,project,art.eastShrubs,depth);
+  const pavilionBushes=(target,project,depth)=>paintBushes(target,project,art.pavilionBushes,depth);
+  // 右岸地形和池水遮罩共用投影。地坪从台阶下端接到鹿径，
+  // 近坡则从柳根延伸到水口。石板和土坡保留自己的立面与压边。
+  function eastGround(target,onCardCtx,front){
+    const e=art.eastLand;
+    const plane=(tile,d,foot)=>onCardCtx(target,d,foot,c=>c.drawImage(tile.canvas,0,0));
+    if(front){
+      // 原来坡上的散草仍跟随坡中段。
+      plane(art.eastBed,.46,373);
+      return;
+    }
+    function span(tile,y0,d0,y1,d1){
+      incline(target,onCardCtx,y0,d0,y1,d1,y0,c=>c.drawImage(tile.canvas,0,0));
+    }
+    plane(e.shoal,-.24,313);
+    plane(e.walk,-.035,336);
+    span(e.apron,314,-.24,328,-.035);
+    plane(e.landing,.025,330);
+    span(e.slope,344,.09,407,.895);
+  }
+  // 三排柱脚分别投影，展开时共用台阶的起落轴，避免檐柱接缝在开卷中拉开。
+  // 前柱、踏步和宫灯保持同一落点，湖水遮罩复用相同的三层。
+  function pavilion(target,project,paintFront,lanterns){
+    const hall=art.hall,foot=313;
+    const at=part=>{
+      let m;
+      project(target,part.d,foot,g=>{m=g.getTransform()});
+      return m;
+    };
+    const rear=at(hall.rear),middle=at(hall.middle);
+    paintFront(hall.front.d,foot,g=>{
+      const f=g.getTransform();
+      function offset(m){
+        if(!m)return [0,0];
+        const x=round((m.e-f.e)/f.a);
+        const y=round(m.f+foot*m.d-f.f-foot*f.d-f.b*x);
+        return [x,y];
+      }
+      const [bx,by]=offset(rear),[mx,my]=offset(middle);
+      hall.fit(bx,by,mx,my);
+      hall.rear.paint(g,bx,by);
+      hall.middle.paint(g,mx,my);
+      hall.front.paint(g);
+      if(lanterns)lanterns(g);
+    });
+  }
+  function westFront(c){
+    const ground=art.west.canvas,h=ground.height-rootLine;
+    c.drawImage(ground,0,rootLine,425,h,0,rootLine,425,h);
+    c.drawImage(ground,423,rootLine,100,9,423,rootLine,100,9);
+  }
+  // 小径和人物的支点不变。只让水口左上方的窄坡逐渐跟到近景草石，
+  // 内缘预留 17 像素的搭接，抵消两层在极限视角下的横移。
+  function westVerge(target,project){
+    incline(target,project,376,.49,407,.895,374,c=>{
+      c.drawImage(art.west.canvas,408,376,106,41,408,376,106,41);
+    });
+  }
+  function render({ctx,onCard,onCardCtx,clipContours,hover,guides,study,beforeWillow}) {
     const clock=quiet?0:t;
     const a=art;
     ctx.save();clipContours(ctx);
     const panel=(layer,d,y)=>onCard(d,y,c=>c.drawImage(layer.canvas,0,0));
     panel(a.hills,-.96,283);panel(a.city,-.64,286);
-    onCard(.04,408,c=>{c.drawImage(a.lake.canvas,0,0);water(c)});
+    // 波影在锦鲤和落花下，岸缘与点水范围仍使用原水面。
+    onCard(pondDepth,408,c=>{surface(c);reflect(c,clock);water(c)});
+    waterEdge(ctx,onCardCtx,a.shore.glints);
+    waterEdge(ctx,onCardCtx,a.shore.inlets);
+    // 高冠和垂枝分别在宫墙的两边，各组按自己的落点跟随画卷。
+    for(const p of a.wallTrees)if(p.d<-.39)onCardCtx(ctx,p.d,p.foot,p.paint);
     panel(a.court,-.39,290);
-    panel(a.terrace,-.14,332);
-    onCard(-.24,313,c=>{
-      c.drawImage(a.hall.canvas,0,0);
+    for(const p of a.wallTrees)if(p.d>=-.39)onCardCtx(ctx,p.d,p.foot,p.paint);
+    eastGround(ctx,onCardCtx,false);
+    // 亭后树冠与花枝透过立柱，侧丛遮住柱脚，桥端低枝只搭在石基上。
+    pavilionBushes(ctx,onCardCtx,0);
+    pavilion(ctx,onCardCtx,onCard,c=>{
       for(const x of [647,733]){
-        if(light) {
-          pixelGlow(c,x,261,37,38,'#ff9734a0',9,2,.88+.12*sin(clock*3.6+x));
-          oval(c,x,261,3,5,'#ffec92');
-        }else{
-          oval(c,x,261,6,7,'#8e3432');
-          rect(c,x-2,255,2,13,'#b64132');
+        if(light){
+          const pulse=.88+.12*sin(clock*3.6+x);
+          pixelGlow(c,x,261,34,36,'#ff922ec4',9,1.65,pulse);
+          pixelGlow(c,x,283,26,10,'#ff9b3659',7,1.7,pulse);
         }
+        oval(c,x,261,6,8,light?'#cb4f2c':'#6f2632');
+        oval(c,x,261,5,7,light?'#ff932d':'#ae3931');
+        oval(c,x,261,4,7,light?'#ffca58':'#cf4e2f');
+        oval(c,x,261,3,6,light?'#fff19b':'#962e33');
+        for(const dy of [-8,7]){
+          rect(c,x-3,261+dy,7,1,light?'#ee8328':'#86352d');
+          dot(c,x-2,261+dy,light?'#ffe994':'#cb6840');
+        }
+        if(light)pixelGlow(c,x,261,14,15,'#ffbf4fc2',6,1.85);
       }
-      if(!light)rect(c,638,242,101,51,'#30223b78');
     });
-    panel(a.bridge,.025,330);
-    panel(a.east,-.035,346);
-    panel(a.grove,-.085,324);
+    pavilionBushes(ctx,onCardCtx,1);
+    westSlope(ctx,onCardCtx);
+    // 墙下到小径的花木先于桥绘制，枝叶不越过桥栏。
+    for(const row of a.shrubs)onCardCtx(ctx,row.d,row.foot,row.paint);
+    // 后栏稍远，前栏、石拱与两岸接石同移。前后栏都使用桥台的展卷轴。
+    onCardCtx(ctx,a.bridgeParts.rear.d,330,a.bridgeParts.rear.paint);
+    onCard(.025,330,c=>{
+      c.drawImage(a.bridge.canvas,0,0);
+      c.drawImage(a.westFoot.canvas,0,0);
+    });
+    eastGround(ctx,onCardCtx,true);
+    eastBushes(ctx,onCardCtx,0);
+    pavilionBushes(ctx,onCardCtx,2);
     const walkT=paired?max(0,t-launched-flight-.4):0;
     const travel=quiet?Number(paired):smooth(walkT/6.4);
     onCard(-.035,336,c=>{
       gardenDeer(c,714-80*travel,336+round(2*sin(travel*PI)),travel,clock);
     });
-    panel(a.west,.49,374);
-    panel(a.hedge,.16,320);
-    panel(a.verge,.32,348);
+    onCard(.49,374,westFront);westVerge(ctx,onCardCtx);
+    eastBushes(ctx,onCardCtx,1);
     panel(a.front,.84,408);
+    eastBushes(ctx,onCardCtx,2);
     ctx.restore();
-    // The foliage is intentionally outside the landscape's sloping side mask.
+    beforeWillow?.();
+    // 同一落脚线上的后帘、树干与近帘。只有柔枝随风，减弱动态时取原画。
+    const willowTime=quiet?null:t;
+    for(const p of a.willowPlanes)if(p.d<.09)onCardCtx(ctx,p.d,344,c=>p.paint(c,willowTime));
     panel(a.willow,.09,344);
+    for(const p of a.willowPlanes)if(p.d>=.09)onCardCtx(ctx,p.d,344,c=>p.paint(c,willowTime));
     onCard(.46,374,c=>{
       const dt=t-lastBloom;
       const sway=!quiet&&dt<1.6?round(2.7*sin(dt*12)*Math.exp(-2.2*dt)):0;
@@ -405,24 +631,59 @@ function createGarden(audio, onPair, quiet) {
     // 树下花石草位于根系近侧。复用展卷投影，避免为每簇小花另打一层开卷高光。
     ctx.save();clipContours(ctx);
     for(const p of a.plants)onCardCtx(ctx,p.d,p.foot,p.paint);
+    waterEdge(ctx,onCardCtx,a.shore.rims);
     ctx.restore();
     onCard(.46,374,c=>{
       sprinkle(c,false);
     });
-    if(!study&&rain.some(f=>f.pond))onCard(.04,408,c=>sprinkle(c,true));
+    if(!study&&rain.some(f=>f.pond))onCard(pondDepth,408,c=>sprinkle(c,true));
   }
+  // 先在小画布扣除岸坡，再一次性裁到卷沿。卷沿的半透明斜边若逐层相减，
+  // 草石下面会留下零散的可点像素。水面以外不必参与这张遮罩。
+  const openWater=sheet(400,152);
   function mask(c,onCardCtx){
+    let x,y;
+    onCardCtx(c,0,408,g=>{
+      const m=g.getTransform();
+      x=round(m.e+480*m.a)-140;
+      y=round(m.f+480*m.b+408*m.d)-138;
+    });
+    if(x===undefined)return;
+    openWater.clearRect(0,0,400,152);
+    openWater.save();openWater.translate(-x,-y);
+    maskSurface(openWater,onCardCtx);
+    openWater.restore();
+    // 紧贴石草的一像素保留静水，斜投影时不把岸边颜色折射到水里。
+    c.save();
+    c.drawImage(openWater.canvas,x,y);
+    c.globalCompositeOperation='destination-in';
+    for(const [dx,dy]of [[-1,0],[1,0],[0,-1],[0,1]])c.drawImage(openWater.canvas,x+dx,y+dy);
+    c.restore();
+  }
+  function maskSurface(c,onCardCtx){
     const cut=(plate,d,y)=>onCardCtx(c,d,y,g=>g.drawImage(plate.canvas,0,0));
-    cut(art.lake,.04,408);
+    onCardCtx(c,pondDepth,408,surface);
     c.globalCompositeOperation='destination-out';
-    cut(art.court,-.39,290);cut(art.terrace,-.14,332);cut(art.hall,-.24,313);
-    cut(art.bridge,.025,330);cut(art.east,-.035,346);cut(art.grove,-.085,324);
-    cut(art.willow,.09,344);cut(art.west,.49,374);cut(art.hedge,.16,320);cut(art.verge,.32,348);cut(art.front,.84,408);
+    waterEdge(c,onCardCtx,art.shore.inlets);
+    cut(art.court,-.39,290);
+    pavilion(c,onCardCtx,(d,y,fn)=>onCardCtx(c,d,y,fn));
+    onCardCtx(c,art.bridgeParts.rear.d,330,art.bridgeParts.rear.paint);
+    cut(art.bridge,.025,330);cut(art.westFoot,.025,330);
+    eastGround(c,onCardCtx,false);eastGround(c,onCardCtx,true);
+    westSlope(c,onCardCtx);onCardCtx(c,.49,374,westFront);westVerge(c,onCardCtx);
+    for(const p of art.wallTrees)onCardCtx(c,p.d,p.foot,p.paint);
+    for(const row of art.shrubs)onCardCtx(c,row.d,row.foot,row.paint);
+    for(let i=0;i<3;i++){
+      pavilionBushes(c,onCardCtx,i);
+      eastBushes(c,onCardCtx,i);
+    }
+    cut(art.willow,.09,344);cut(art.front,.84,408);
     cut(art.tree,.46,374);
     for(const p of art.plants)onCardCtx(c,p.d,p.foot,p.paint);
+    waterEdge(c,onCardCtx,art.shore.rims);
   }
   return {
-    scroll,anchors,activate,tick,reset,render,mask,groundDepth:gardenD,
+    scroll,anchors,activate,tick,reset,render,mask,groundDepth:()=>pondDepth,
     get sky(){return art.sky},
     get paired(){return paired}, get flying(){return flying()},get light(){return light},
     get age(){return t},get rings(){return rings},

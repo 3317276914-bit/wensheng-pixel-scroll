@@ -26,7 +26,7 @@
   // 0.00 -> 0.65: 2D faithful "五星出东方利中国" Han brocade unrolls horizontally
   // 0.65 -> 2.40: Unobstructed 1:1 2D artifact showcase (600x408 museum proportions + silk normal sheen)
   // 2.40 -> 3.60: Perspective tilt from flat 2D into 2.5D scroll + 5 stars ignite & lift off into sky
-  // 3.30 -> 4.95: Layered mountains, lake, poplar, traveler & rooftop-beacon watchtower sprout from silk
+  // 新卷一等锦面放平后再由远至近翻起，收景时使用同一套折线逆行。
   const UNROLL_END = 0.65;
   const HOLD_END = 2.40;
   const LAY_END = 3.60;
@@ -64,6 +64,11 @@
   const isPlate = () => volume >= 3 && volume <= 6;
   const plate = () => volume === 6 ? rain : volume === 5 ? snow : volume === 4 ? lantern : stream;
   const isLightVol = () => volume >= 2 && volume <= 6;
+  // 对照稿用 ?classic=1#v1。新装裱解码期间不闪出上一版红边。
+  const kunlun = new URLSearchParams(location.search).get('classic') === '1'
+      || typeof createStarArt !== 'function' ? null : createStarArt();
+  const isKunlun = () => volume === 1 && kunlun?.ready;
+  const waitingForScroll = () => volume === 1 && kunlun && !kunlun.ready && !kunlun.failed;
   const firstDescription = view.getAttribute('aria-label');
   let portrait = null, portraitKey = '', resizeTimer = null;
 
@@ -157,11 +162,12 @@
   function shift(d) {
     // Slightly gentler vertical parallax (6.5) preserves depth without pulling mountain/lake horizons apart
     if (isLantern()) return [-16 * d * pan, 3.8 * d * pitch];
+    if (isKunlun()) return [-23 * d * pan, 5.8 * d * pitch];
     return [-round(28 * d * pan), round(6.5 * d * pitch)];
   }
   function point(x, y, d) {
     const [dx, dy] = shift(d);
-    if (isLantern()) return [X + stageShiftX + (x - 480) * stretch + dx, Y + y + dy + slant * (x - 480)];
+    if (isLantern() || isKunlun()) return [X + stageShiftX + (x - 480) * stretch + dx, Y + y + dy + slant * (x - 480)];
     return [X + stageShiftX + round((x - 480) * stretch) + dx, Y + round(y + dy + slant * (x - 480))];
   }
   function screenToCard(cx, cy, d) {
@@ -171,7 +177,7 @@
     return [wx, wy];
   }
   const waterDepth = y => isPlate() && plate().groundDepth ? plate().groundDepth(y)
-    : isSpring() && garden?.groundDepth ? garden.groundDepth(y) : 0.04;
+    : isSpring() && garden?.groundDepth ? garden.groundDepth(y) : isKunlun() ? kunlun.depth(y) : 0.04;
   // 水面深度随纵向位置变化，先按默认深度取点，再用取到的 y 校正。
   function screenToWater(cx, cy) {
     let p = screenToCard(cx, cy, 0.04);
@@ -194,7 +200,7 @@
   }
   function onCard(d, baseline, drawFn, animated = true) {
     const u = onCardCtx(ctx, d, baseline, drawFn, animated);
-    if (animated && !isPlate() && u > 0.04 && u < 0.94) {
+    if (animated && !isPlate() && !isKunlun() && u > 0.04 && u < 0.94) {
       const [dx, dy] = shift(d);
       const glowAlpha = sin(u * PI) * 0.45;
       pixelGlow(ctx, X + stageShiftX + dx, Y + dy + baseline - 2, 180, 7, '#ffcf7655', 3, 1.7, glowAlpha);
@@ -207,7 +213,7 @@
     });
   }
   function atEdge(y, s) {
-    const v = (y - backY) / (frontY - backY), x = 480 + s * (306 + v * 108);
+    const v = (y - backY) / (frontY - backY), x = 480 + s * (isKunlun() ? lerp(kunlun.scroll.rearHalf,kunlun.scroll.frontHalf,v) : (306 + v * 108));
     return point(x, y, v * 2 - 1);
   }
 
@@ -215,12 +221,13 @@
     const unroll = easeOutCubic(introTime / UNROLL_END);
     const introLay = easeInOutCubic((introTime - HOLD_END) / (LAY_END - HOLD_END));
     // Symmetric study fold: once landscape folds down (studyFold 0..0.38), brocade stands cleanly back up into 2D!
-    const studyStand = easeInOutCubic((studyFold - 0.34) / 0.66);
+    const folded = isKunlun() ? .44 : .34;
+    const studyStand = easeInOutCubic((studyFold - folded) / (1-folded));
     const lay = introLay * (1 - studyStand);
     const curBackY = lerp(66, isPlate()?plate().cfg.backY:backY, lay);
     const curFrontY = lerp(474, isPlate()?plate().cfg.frontY:frontY, lay);
-    const fullTopW = lerp(300, isLantern() ? LA_BACK_HALF : 306, lay);
-    const fullBotW = lerp(300, isLantern() ? LA_HALF : 414, lay);
+    const fullTopW = lerp(300, isLantern() ? LA_BACK_HALF : isKunlun() ? kunlun.scroll.rearHalf : 306, lay);
+    const fullBotW = lerp(300, isLantern() ? LA_HALF : isKunlun() ? kunlun.scroll.frontHalf : 414, lay);
     const curTopW = lerp(28, fullTopW, unroll);
     const curBotW = lerp(28, fullBotW, unroll);
     return { unroll, lay, studyStand, curBackY, curFrontY, fullTopW, fullBotW, curTopW, curBotW };
@@ -235,6 +242,8 @@
 
   function frame(finale, g) {
     if (isLantern()) return lantern.drawScroll(ctx, point, g, opening, rod.canvas);
+    if (isKunlun()) return kunlun.draw({ctx,point,g,print:hanScroll.brocade2D.canvas,
+      introTime,studyFold,onCard,waterLight,flame,fire,leaves:leafFall,effects,t});
     const {flatFrame, silk, brocade2D} = isPlate() ? plate().scroll : isSpring() ? garden.scroll : hanScroll;
     const cx = X + stageShiftX;
     // 溪景铺开前保留投影在卷面的织锦，避免图版和画景之间出现空白底绢。
@@ -321,8 +330,8 @@
     }
   }
 
-  function edges(g) {
-    for (const side of [-1, 1]) {
+  function edges(g, sides = [-1, 1]) {
+    for (const side of sides) {
       const [ax, ay] = point(480 + side * g.curTopW, g.curBackY, -g.lay);
       const [bx, by] = point(480 + side * g.curBotW, g.curFrontY, g.lay);
       const topR = lerp(7.2, 5.5, g.lay);
@@ -458,8 +467,8 @@
         }
       }
 
-      diamond(ctx, x, y, round((s ? 4.2 : 2.6) * sc), s ? '#ffbd60' : '#f0b868');
-      gleam(ctx, x, y, r, s ? st.litRay : st.ray);
+      diamond(ctx, x, y, round((s ? 4.2 : 2.6) * sc), s ? '#ffbd60' : isKunlun() ? '#b3ddff' : '#f0b868');
+      gleam(ctx, x, y, r, s ? st.litRay : isKunlun() ? '#f0f9ff' : st.ray);
       diamond(ctx, x, y, round((s ? 2.4 : 1.6) * sc), '#fffde6');
 
       if (s) {
@@ -491,8 +500,9 @@
     }
   }
 
-  function waterLight(c, finale) {
-    for (const [x, y, r, p, w] of ripples) {
+  function waterLight(c, finale, reflection) {
+    const valley=isKunlun();
+    if(!reflection)for (const [x, y, r, p, w] of ripples) {
       const q = sin(t * r + p);
       c.globalAlpha = 0.11 + 0.10 * q;
       rect(c, x + q * 5, y, w, 1, '#ffecbd');
@@ -505,23 +515,50 @@
       const f = clamp(0.25 + (t - when[i]) / 0.8);
       const sc = st.scale * (1 + lastTelemetry.starEnergies[i] * 0.18);
       c.globalAlpha = f;
-      pixelGlow(c, st.rx, st.ry, round(24 * sc), round(18 * sc), st.litHalo, 4, 2.0, 0.72);
+      pixelGlow(c, st.rx, st.ry, round((valley?17:24) * sc), round((valley?24:18) * sc), st.litHalo, valley ? 5 : 4, 2.0, valley ? .55 : .72);
       const rows = starWaterRows[i];
-      const halfSpan = round(14 * sc);
+      if(valley) {
+        // 远处反光向谷口收拢，前方的星影在碎波里断开。每颗星有各自的相位。
+        for(let j=0;j<22;j++){
+          const row=rows[j%rows.length];
+          const u=(j+.5)/22;
+          const px=lerp(474,st.rx,.73+.27*u)+row.jitter*6+sin(t*row.speed+row.phase)*2;
+          const py=lerp(282,st.ry-6,u);
+          const k=sin(t*1.7+row.phase+u*5);
+          c.globalAlpha=f*(.04+.21*u)*(.73+.27*k);
+          const [du,dv]=reflection(px,py);
+          rect(c,px-2+du,py+dv,2+6*row.widthFactor,1,j%3?'#ffcf87':'#eff7ff');
+        }
+      }
+      const halfSpan = round((valley?17:14) * sc);
       for (let j = 0; j < rows.length; j++) {
         const row = rows[j];
         const env = sin(row.tNorm * PI);
         const wave = sin(t * row.speed + row.phase);
-        const w = max(1, round((2 + 9.5 * env * sc) * row.widthFactor + wave * 1.4));
-        const ox = round(row.jitter * (2.5 + 3.5 * (1 - env)) + wave * 2.4);
-        const ry = round(st.ry - halfSpan + row.tNorm * (halfSpan * 2));
-        c.globalAlpha = f * (0.35 + 0.65 * env);
+        const w = max(1, round((2 + (valley?7:9.5) * env * sc) * row.widthFactor + wave * 1.4));
+        let ox = round(row.jitter * (2.5 + (valley?6.5:3.5) * (1 - env)) + wave * 2.4);
+        let ry = round(st.ry - halfSpan + row.tNorm * (halfSpan * 2));
+        if(reflection){
+          const [du,dv]=reflection(st.rx+ox,ry);
+          ox+=du;ry+=dv;
+        }
+        c.globalAlpha = f * (valley ? (.10+.90*env*env)*(.89+.11*wave) : .35 + .65 * env);
         rect(c, st.rx + ox - w / 2, ry, w, 1, row.bright && env > 0.45 ? '#fff8cc' : '#ffd988d8');
+        if(valley && j%3===1){
+          c.globalAlpha*=.62;
+          rect(c,st.rx+ox-w/2+(j%2?1:-1)*(w+4),ry,round(w*.55),1,'#fff1b5');
+        }
+      }
+      if(valley) {
+        const [u,v]=reflection(st.rx,st.ry);
+        c.globalAlpha=f;
+        rect(c,st.rx-3+u*.35,st.ry+v*.45,7,1,'#fffce0');
+        dot(c,st.rx+u*.35,st.ry-1+v*.45,'#fff8b7',2);
       }
       c.globalAlpha = 1;
     }
 
-    if (finale > 0.02) {
+    if (finale > 0.02 && !isKunlun()) {
       pixelGlow(c, 476, 344, 58, 36, '#ffc86e44', 5, 1.9, finale);
       c.globalAlpha = finale * (0.6 + lastTelemetry.energy * 0.25);
       for (let j = 0; j < 14; j++) {
@@ -578,30 +615,42 @@
     paste(c, flags[round(1.5 + sin(t * 2) * 1.48)], 673, 199, 23, 24);
 
     // 2) Firewood hearth seated squarely INSIDE the watchtower roof deck (center x=696, floor y=200)
-    const hx = ANCHORS.fire.x, hy = 200;
+    const hx = 696, hy = 200;
     paste(c, fire ? hearthHot : hearthCold, hx, hy, 18, 12);
-
+    if (fire) flame(c,hx,hy-5);
+    paste(c, fire ? parapetHot : parapetCold, 698, 253, 53, 62);
     if (fire) {
-      const fx = hx, fy = hy - 5; // Burning timber crest seated inside the crenellations (y = 195)
+      const ignite = smooth((t - effects.fire) / 0.45);
+      const flicker = 0.88 + 0.12 * sin(t * 8.5 + sin(t * 3.1));
+      pixelGlow(c, hx, 203, 25, 11, '#ff923c54', 4, 1.8, flicker * ignite);
+      pixelGlow(c, hx, 217, 18, 15, '#eb762c28', 3, 1.7, flicker * ignite);
+    }
+  }
+
+  function flame(c,fx,fy,openDeck=false,breeze=null) {
+    c.save();
+    try {
       const sinceLit = max(0, t - effects.fire);
       const ignite = smooth(sinceLit / 0.45);
-      const sway1 = sin(t * 7.4) * 1.6 + sin(t * 13.1) * 0.7;
-      const sway2 = sin(t * 5.8 + 1.7) * 1.7;
+      const draft=breeze?.drag(fx)??0;
+      const sway1 = sin(t * 7.4) * 1.6 + sin(t * 13.1) * 0.7 - draft*5.6;
+      const sway2 = sin(t * 5.8 + 1.7) * 1.7 - draft*7;
       const flicker = 0.88 + 0.12 * sin(t * 8.5 + sin(t * 3.1));
 
-      // Billowing wolf-smoke ("大漠孤烟直") rising straight out of the tower center then sweeping gracefully up-left
+      // 热烟出垛口后向左偏，烟柱上段保留片刻前的风势。旗面压在远烟前。
       const puffCount = 24;
       for (let i = 0; i < puffCount; i++) {
         const a = (i / puffCount + t * 0.145) % 1;
         if (a > sinceLit * 0.28) continue;
         const rise = 82 * a;
-        const windBend = pow(max(0, a - 0.18), 1.85) * 42;
+        const windBend = openDeck ? pow(max(0,a-.07),1.48)*(24+49*breeze.drag(fx,a*1.7)) : pow(max(0, a - 0.18), 1.85) * 42;
         const wobble = sin(a * 9.5 - t * 1.6 + i * 0.7) * (1.2 + a * 3.0);
-        const sx = fx - 1 - windBend + wobble;
+        const sx = openDeck ? fx-windBend+.57*wobble+1.32*sin(a*15-t*1.8) : fx-1-windBend+wobble;
         const sy = fy - 12 - rise;
-        const rx = 2.6 + a * 7.4 + sin(i * 2.1 + t * 2) * 0.8;
+        const rx = (openDeck?2.2:2.6) + a * 7.4 + sin(i * 2.1 + t * 2) * 0.8;
         const ry = 2.0 + a * 3.7;
-        const fade = smooth(a / 0.08) * (1 - smooth((a - 0.62) / 0.38));
+        const fade = smooth(a / 0.08) * (1 - smooth((a - 0.62) / 0.38)) *
+          (openDeck ? (.82-.25*a)*(1-smooth((a-sinceLit*.28+.13)/.13)) : 1);
         const warmMix = clamp(1 - a / 0.38);
 
         c.globalAlpha = fade * 0.56;
@@ -650,7 +699,7 @@
 
       const tipPhase = (t * 2.4) % 1;
       if (tipPhase < 0.72) {
-        const tx = fx - 2 + sway1 - tipPhase * 4.5;
+        const tx = fx - 2 + sway1 + tipPhase * (openDeck ? -3.5-3*draft : -4.5);
         const ty = fy - hMain - tipPhase * 6.5;
         dot(c, tx, ty, tipPhase < 0.35 ? '#ffbe3d' : '#ff681f', tipPhase < 0.3 ? 2 : 1);
       }
@@ -659,24 +708,14 @@
       for (let i = 0; i < 12; i++) {
         const a = (i / 12 + t * 0.34) % 1;
         if (a > sinceLit * 0.7) continue;
-        const ex = fx + sin(a * 12 + i * 2.3) * (2.5 + a * 4) - a * a * 22;
+        const ex = fx + sin(a * 12 + i * 2.3) * (2.5 + a * 4) + a * a * (openDeck ? -14-21*breeze.drag(fx,a*.76) : -22);
         const ey = fy - 5 - a * 48;
         c.globalAlpha = (1 - a) * 0.95;
         dot(c, ex, ey, a < 0.35 ? '#fff3a8' : a < 0.7 ? '#ff9836' : '#d64628', 1);
       }
       c.globalAlpha = 1;
-    }
-
-    // 3) FRONT LAYER: Solid stone crenellations & parapet cornice physically occlude the lower fire base!
-    paste(c, fire ? parapetHot : parapetCold, 698, 253, 53, 62);
-
-    // Subtle warm firelight spill over the upper wall facade when burning
-    if (fire) {
-      const sinceLit = max(0, t - effects.fire);
-      const ignite = smooth(sinceLit / 0.45);
-      const flicker = 0.88 + 0.12 * sin(t * 8.5 + sin(t * 3.1));
-      pixelGlow(c, hx, 203, 25, 11, '#ff923c54', 4, 1.8, flicker * ignite);
-      pixelGlow(c, hx, 217, 18, 15, '#eb762c28', 3, 1.7, flicker * ignite);
+    } finally {
+      c.restore();
     }
   }
 
@@ -732,6 +771,12 @@
     waterMask.clearRect(0, 0, W, H);
     if (opening <= 0.05) return;
     waterMask.save();
+    if (isKunlun()) {
+      kunlun.waterMask(waterMask,point,onCardCtx);
+      waterMask.restore();
+      waterMaskDirty = false;
+      return;
+    }
     clipContours(waterMask);
     waterMask.globalCompositeOperation = 'source-over';
     if (isPlate()) {
@@ -780,8 +825,8 @@
       garden.activate('pond',wx,wy);
       return;
     }
-    const rx = clamp(wx, 280, 690);
-    const ry = clamp(wy, 290, 405);
+    const rx = isKunlun() ? wx : clamp(wx, 280, 690);
+    const ry = isKunlun() ? wy : clamp(wy, 290, 405);
     const scale = lerp(0.46, 1.0, clamp((ry - 290) / 110));
     const hasFish = (t - lastFishTime) > 3.2 && Math.random() < 0.42;
     if (hasFish) lastFishTime = t;
@@ -792,10 +837,13 @@
   }
 
   function draw() {
+    if (waitingForScroll()) return;
     const g = introGeom();
-    const introOpen = clamp((introTime - SPROUT_START) / (INTRO_END - SPROUT_START));
+    const riseAt = isKunlun() ? LAY_END : SPROUT_START;
+    const introOpen = clamp((introTime - riseAt) / (INTRO_END - riseAt));
     // 卷四按同一组角度回折。最远的纸片收平以后才立起原锦面。
-    const studyHide = isLantern() ? 1 - clamp(studyFold / .416) : 1 - smooth(studyFold / 0.46);
+    const studyHide = isLantern() ? 1 - clamp(studyFold / .416)
+      : isKunlun() ? 1 - clamp(studyFold/.44) : 1 - smooth(studyFold / 0.46);
     opening = introOpen * studyHide;
     // 较高的横屏给下方云纹与操作提示多留一点距离，收卷时仍按图版中心定位。
     const marketLift = isLantern() ? min(24,max(0,H-540)*.39) : 0;
@@ -813,7 +861,8 @@
     const finale = creek ? P.progress * studyHide : spring ? garden.progress * studyHide : finished > 0 ? smooth((t - finished) / 1.5) * studyHide : 0;
     const litRatio = lit.filter(Boolean).length / STARS.length;
 
-    audio.setParallax(pan, spring || creek);
+    if(isKunlun())kunlun.begin({opening,quiet,t,lit,when});
+    audio.setParallax(pan, spring || creek, isKunlun()&&!quiet?kunlun.wind.sound():null);
 
     // 两边余量取整，卷四的正面景片落在整格上，横竖屏切换不改变中心构图。
     const dx=(view.width-W*backing)/2, dy=(view.height-H*backing)/2;
@@ -832,6 +881,9 @@
     } else if (spring) {
       ctx.drawImage(garden.sky.canvas, X - 720, Y - 160);
       if (portrait) ctx.drawImage(portrait.canvas, 0, 0);
+    } else if (isKunlun()) {
+      rect(ctx,0,0,W,H,'#060d23');
+      kunlun.sky(ctx,X,Y,point);
     } else night(ctx, finale);
 
     // 竖屏收卷使图版占满可用宽度。倾斜前退回原倍率，场景拖动与导出的坐标不变。
@@ -848,6 +900,8 @@
     frame(finale, g);
     if (zActive) ctx.restore();
 
+    // 卷二右侧卷杆的上端靠近后景，展卷时应在近岸垂柳后面。
+    const behindWillow = spring && opening > .002 && !zActive;
     if (creek && opening > 0.002) {
       ctx.save();
       if (opening < 1) P.reveal(ctx, point, opening);
@@ -862,8 +916,9 @@
       if (!quiet && opening < 1) P.lift(ctx, point, (u,v)=>onBrocadeScreen(u,v,g), opening);
     } else if (spring && opening > .002) {
       garden.render({ctx,onCard,onCardCtx,clipContours,hover,guides:!exporting && sceneEnabled(),
+        beforeWillow:behindWillow ? ()=>edges(g, [1]) : null,
         study:lightStudy.active,arrival:clamp(1+(introTime-INTRO_END)/.62)});
-    } else if (opening > 0.002) {
+    } else if (!isKunlun() && opening > 0.002) {
       ctx.save();
       clipContours(ctx);
       // Draw the sky and the far ridge in one transform, including during
@@ -919,7 +974,7 @@
       ctx.scale(displayZoom, displayZoom);
       ctx.translate(-X + artPanX, -(Y + 270) + artPanY);
     }
-    if (!isLantern()) edges(g);
+    if (!isLantern() && !isKunlun()) edges(g, behindWillow ? [-1] : undefined);
     if (zActive) ctx.restore();
 
     if (creek && P.renderFront && opening > 0.002) {
@@ -930,7 +985,7 @@
     }
 
     if (opening > 0.002) {
-      if (!spring && !creek) onCard(0.46, 374, c => {
+      if (!spring && !creek && !isKunlun()) onCard(0.46, 374, c => {
         boughs(c);
         company(c);
       });
@@ -950,8 +1005,8 @@
     // WebGL2 surface lights, multi-ripple lake refraction and pixel bloom.
     if (hd2d) {
       renderWaterMask();
-      const [pxLan, pyLan] = creek ? point(P.light.x, P.light.y, P.light.d) : spring ? point(687, 264, gardenD(298)) : point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
-      const [pxFire, pyFire] = point(ANCHORS.fire.x, ANCHORS.fire.y, -0.21);
+      const [pxLan, pyLan, lampLift=1] = creek ? point(P.light.x, P.light.y, P.light.d) : spring ? point(687, 264, gardenD(298)) : isKunlun() ? kunlun.lightPoint('lamp',point) : point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
+      const [pxFire, pyFire, fireLift=1] = isKunlun() ? kunlun.lightPoint('fire',point) : point(ANCHORS.fire.x, ANCHORS.fire.y, ANCHORS.fire.d);
       const fireAmt = !spring && !creek && fire ? smooth((t - effects.fire) / 0.45) * smooth((opening - 0.3) / 0.5) : 0;
       const brocadeMix = 1 - smooth((g.lay - 0.12) / 0.78);
       const gpuRipples = (creek ? P.rings : spring ? garden.rings : lakeRipples).slice(-6).map(rp => {
@@ -967,9 +1022,9 @@
         brocadeRect: [zL / W, zT / H, zR / W, zB / H],
         unroll: g.unroll,
         lanternPos: [pxLan / W, pyLan / H],
-        lanternAmt: smooth((opening - 0.55) / 0.45) * (creek ? P.light.amt : spring ? (garden.light ? 0.6 : 0.035) : 1),
+        lanternAmt: smooth((opening - 0.55) / 0.45) * (creek ? P.light.amt : spring ? (garden.light ? 0.6 : 0.035) : isKunlun() ? .47 * lampLift : 1),
         firePos: [pxFire / W, pyFire / H],
-        fireAmt,
+        fireAmt:fireAmt * fireLift,
         ripples: gpuRipples,
         panTilt: [pan, pitch]
       });
@@ -1226,8 +1281,8 @@
         leafFall = Array.from({ length: 34 }, () => ({
           start: t + lr.rand() * 0.9,
           d: lr.R(2, 3.8),
-          x: lr.R(128, 244),
-          y: lr.R(218, 280),
+          x: isKunlun()?lr.R(100,262):lr.R(128, 244),
+          y: isKunlun()?lr.R(180,272):lr.R(218, 280),
           p: lr.R(0, 7),
           col: lr.pick(['#ffc854', '#f58021', '#c9511e'])
         }));
@@ -1266,6 +1321,7 @@
 
   // Initialize "收景读纹 · 研习案" Study Desk (观锦 / 析纹 / 识色 / 寻意)
   const infoVis = createInfoVis({
+    starScene: () => isKunlun() ? kunlun : null,
     overlayEl: $('vis-overlay'),
     drawerEl: $('vis-drawer'),
     waveLeft: $('wave-l'),
@@ -1719,7 +1775,7 @@
         }
       } else {
         // 小屏上花冠、桥头的可见像素同样可点，键盘仍使用固定热点。
-        const item = isPlate() && plate().hit(d=>screenToCard(cx, cy, d));
+        const item = isKunlun() ? kunlun.hit(d=>screenToCard(cx,cy,d)) : isPlate() && plate().hit(d=>screenToCard(cx, cy, d));
         if (item) activate(item);
         else if (isOnLakeScreen(cx, cy)) spawnLakeRipple(...screenToWater(cx, cy));
       }
@@ -1784,7 +1840,7 @@
     kx = vw / W;
     ky = vh / H;
     // 场景原格仍是 704 × 396。为双狮面谱、人物和联字保留一倍细分，长竖屏限制纹理面积。
-    backing = isLantern() ? LA_GRID * (W*H <= 1250000 ? 2 : 1) : 1;
+    backing = isLantern() ? LA_GRID * (W*H <= 1250000 ? 2 : 1) : isKunlun() && W*H < 1100000 ? 1.5 : 1;
     view.width = 2*round(W*backing/2);
     view.height = 2*round(H*backing/2);
     ctx.imageSmoothingEnabled = false;
@@ -1799,7 +1855,7 @@
 
   function loop(now) {
     requestAnimationFrame(loop);
-    if (document.hidden || inWorkshop) {
+    if (document.hidden || inWorkshop || waitingForScroll()) {
       then = now;
       return;
     }
@@ -1815,7 +1871,8 @@
     // Symmetric study-fold animation (3D landscape folds flat -> 2D artifact stands upright!)
     const studyTarget = (lightStudy.active && lightStudy.mode === 'artifact')
       || (infoVis.active && infoVis.studyMode === 'artifact') ? 1 : 0;
-    const foldStep = (quiet && isPlate()) ? 1 : dt / (isLantern() && studyFold < .35 ? 1.85 : 1.1);
+    const foldStep = (quiet && isPlate()) ? 1 : dt / (isLantern() && studyFold < .35 ? 1.85
+      : isKunlun() && studyFold < .44 ? 2.25 : 1.1);
     if (studyFold < studyTarget) studyFold = min(studyTarget, studyFold + foldStep);
     else if (studyFold > studyTarget) studyFold = max(studyTarget, studyFold - foldStep);
 
@@ -1924,6 +1981,8 @@
     get state() {
       return {
         ctx, view, glCanvas, main, X, Y, W, H, inWorkshop, volume,
+        starArt: isKunlun() ? {blue:kunlun.blue,layers:Object.keys(kunlun.pieces).length,folds:kunlun.folds?.snapshot(),stage:kunlun.scroll.rest,
+          wind:kunlun.wind.state(),artwork:kunlun.proof.length} : null,
         garden: isSpring() ? garden.state : null,
         stream: isStream() ? stream.state : null,
         lantern: isLantern() ? lantern.state : null,
@@ -1946,6 +2005,19 @@
     }
   };
 
+  kunlun?.loaded.then(()=>{
+    kunlun.positions.stars.forEach(([x,y,rx,ry],i)=>{
+      Object.assign(STARS[i],{x,y,rx,ry,halo:'#b6dfff55'});
+    });
+    for(const key of ['tree','fire','horse','lake']){
+      const [x,y,d,size]=kunlun.positions[key];
+      Object.assign(ANCHORS[key],{x,y,d,size});
+    }
+    if(volume===1) {
+      installPins();
+      resize(true);
+    }
+  },()=>{ if(volume===1)resize(true); /* 解码失败时保留程序绘制的旧景。 */ });
   window.addEventListener('resize', () => resize(false));
   const volumeHash = () => ['#v1', '#v2', '#v3', '#v4', '#v5', '#v6'].indexOf(location.hash) + 1;
   window.addEventListener('hashchange', () => {

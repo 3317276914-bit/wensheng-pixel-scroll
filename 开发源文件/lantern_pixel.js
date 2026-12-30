@@ -35,6 +35,98 @@ function makeLanternPixels() {
       return [a,b,clamp((y-a[3])/(b[3]-a[3]))];
     });
   }
+  // 银杏根部的花丛原先沿底图的斜卷边截断。在花丛和石前苔草各自的像素格内补画，
+  // 让两片分别跟随银杏、湖石翻起，光色和纸边仍由对应景片统一处理。
+  function undergrowth(cell,front){
+    const palette=['#111629','#19202e','#233034','#344136','#4d5235','#66652e','#877833','#ad903e','#dba64f',
+      '#512030','#843037','#ae402e','#d25e32','#ee8944','#ffc36a'];
+    function stamp(x,y,rows,light=0,flip=false){
+      rows.forEach((row,j)=>{
+        for(let i=0;i<row.length;i++){
+          if(row[i]==='.')continue;
+          const n=parseInt(row[i],16);
+          cell.fillStyle=palette[n<9?clamp(n+light,0,8):n];
+          cell.fillRect(x+(flip?row.length-i-1:i),y+j,1,1);
+        }
+      });
+    }
+    const leaves=[
+      '..45....6..',
+      '..354..76..',
+      '63.342553.4',
+      '554.2342.64',
+      '.3432223431',
+      '..22312221.',
+      '.431113432.',
+      '53.210.242.',
+      '3..10...2..'
+    ];
+    const spray=[
+      '...56...',
+      '.4.354.5',
+      '36..2474',
+      '.342232.',
+      '65321233',
+      '.3210.24',
+      '..10....'
+    ];
+    const flowers=[
+      '..cb.de..',
+      'd.dc.ce.c',
+      'bcbbadcdc',
+      '.baedabb.',
+      'cccbabbb9',
+      'baacba.9.',
+      '..ab.9...'
+    ];
+    if(front){
+      stamp(0,8,spray,-1);
+      stamp(7,9,spray,-2,true);
+      stamp(22,9,spray,-1);
+      return;
+    }
+    // 枝下暗面收进石后。第一列留透空，边缘由错开的叶尖勾出。
+    stamp(4,27,[
+      '...2222222222222',
+      '.1223222222111222',
+      '.2212332211122111',
+      '11222221111221111',
+      '11221112212111111',
+      '.1112222211111111',
+      '..112211120112111',
+      '..112221121112111',
+      '...11211111101111',
+      '.2221110111121111',
+      '.2121111122111111',
+      '..112111111111111',
+      '...11111101111111',
+      '...1110110111111.',
+      '....111111111111.',
+      '....11111111111..',
+      '.....1111110111..',
+      '......11111111...',
+      '......0111111....'
+    ]);
+    for(const [x,y,d,mirror] of [
+      [5,23,-2,1],[1,26,-1,0],[9,26,0,1],[3,30,-2,1],
+      [10,33,-1,0],[4,36,-1,1],[10,40,-2,1],[12,45,-2,0]
+    ])stamp(x,y,leaves,d,mirror);
+    stamp(3,20,spray,-1,true);
+    stamp(1,28,spray,-1,true);
+    stamp(0,26,['..52...','63213..','.320122','..11233','....11.']);
+    stamp(8,21,flowers);
+    stamp(2,25,['..cb..','ccdc.b','.bdecb','bbcab9','9.a99.']);
+    stamp(10,32,['..c.b..','dbb.cd.','.bcdbbc','baaeba.','.9ba9..','..9....']);
+    stamp(3,34,spray,-2);
+    stamp(6,41,leaves,-1,true);
+    stamp(5,38,['...6..','..bc.5','acdec4','.bab32','..931.']);
+    stamp(9,47,spray,-1);
+    stamp(7,51,['..43.5..','3321532.','.2143211','..221011','....1221']);
+    stamp(8,52,spray,-2,true);
+    stamp(13,56,leaves,-2);
+    stamp(9,60,spray,-2);
+    stamp(8,62,['..5..53.','.6433423','24121121','...11.00']);
+  }
   function material(p,image){
     const x=laX(p.x0),y=laY(p.y0), x1=round(x*k),y1=round(y*k);
     const w=max(1,round((x+p.w*LA_K)*k)-x1),h=max(1,round((y+p.h*LA_KY)*k)-y1);
@@ -151,6 +243,7 @@ function makeLanternPixels() {
       }
     }
     cell.putImageData(frame,0,0);
+    if(p.name==='garden'||p.name==='moss')undergrowth(cell,p.name==='moss');
     return {lit:cell.canvas,box:[x1/k,y1/k,w/k,h/k]};
   }
 

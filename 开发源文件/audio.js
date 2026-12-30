@@ -240,12 +240,13 @@ function createAudioEngine() {
     else clearTimeout(fireCrackleTimer);
   }
 
-  function setParallax(panNorm, spring = false) {
+  function setParallax(panNorm, spring = false, breeze=null) {
     if (!ac || !windPan || !windFilter) return;
     const n = ac.currentTime;
-    if (windPan.pan) windPan.pan.setTargetAtTime(clamp(-panNorm * 0.45, -0.6, 0.6), n, 0.12);
-    windFilter.frequency.setTargetAtTime((spring ? 720 : 300) + abs(panNorm) * 140, n, 0.15);
-    windGain.gain.setTargetAtTime(spring ? 0.115 : 0.24, n, 0.18);
+    const gust=breeze?.gain||0;
+    if (windPan.pan) windPan.pan.setTargetAtTime(clamp(-panNorm * 0.45+(breeze?.pan||0), -0.6, 0.6), n, 0.12);
+    windFilter.frequency.setTargetAtTime((spring ? 720 : 300) + abs(panNorm) * 140 + 184*gust, n, 0.15);
+    windGain.gain.setTargetAtTime(breeze ? .201+.127*gust : spring ? 0.115 : 0.24, n, 0.18);
   }
 
   // The two calls have different contours and positions. Use the audio clock,

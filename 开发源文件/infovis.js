@@ -503,10 +503,19 @@ function createInfoVis(opts) {
     // 3B) 3D Scene Spatial Callouts ('scene' side-by-side mode)
     svg.style.opacity = '1';
     const safeRight = vw - 376;
+    const k = opts.starScene?.();
+    const aim = k && {
+      'c-stars':[480,67,-.58],
+      'c-peak':[593,113,-1.97],
+      'c-tower':k.positions.fire,
+      'c-lake':[479,355,k.depth(355)],
+      'c-walker':[323,356,k.positions.lamp[2]]
+    };
     SCENE_CALLOUTS.forEach((c, idx) => {
       const g = svg.children[idx];
       if (!g) return;
-      const [px, py] = pointFn(c.x, c.y, c.d);
+      const spot = aim?.[c.id];
+      const [px, py] = spot ? pointFn(...spot) : pointFn(c.x, c.y, c.d);
       const sx = round(px * kx), sy = round(py * ky);
       let lx = sx + c.dx, ly = sy + c.dy;
       let align = c.align;
