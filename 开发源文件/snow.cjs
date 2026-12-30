@@ -138,6 +138,7 @@ async function check(label,touch,quiet=false){
         await page.mouse.up();await page.waitForFunction(()=>Math.abs(window.__WENSHENG__.state.yaw)<.12);
       }
       assert.equal((await state()).riderActive,false);
+      assert.equal((await state()).trailPower,0);
     }
     await press('#sound');
     assert.equal(await page.evaluate(()=>window.__WENSHENG__.state.enabled),false);
@@ -149,6 +150,7 @@ async function check(label,touch,quiet=false){
     else await press('#plum');
     if(!quiet){
       await stage(1);
+      assert((await state()).trailPower>.9,'走动时显示拖尾');
       assert.deepEqual(await saved(),[]);
       assert.equal(await page.locator('#beads .lit').count(),1);
       await press('#decode');
@@ -164,11 +166,12 @@ async function check(label,touch,quiet=false){
     }
     await stage(3);
     assert((await state()).completed);
-    assert((await state()).printCount>=10,'白羊踏雪应留下脚印');
+    assert((await state()).printCount>=10,'后蹄应实际着地');
     assert.deepEqual(await saved(),[5]);
     assert.deepEqual(await page.evaluate(()=>window.notes),[293.66,493.88,369.99,429]);
     assert.equal(await page.locator('#beads .lit').count(),3);
     await page.waitForFunction(()=>!window.__WENSHENG__.state.snow.walking);
+    assert.equal((await state()).trailPower,0,'白羊站稳后清空拖尾');
     if(gl)await page.mouse.move(2,4);
     await snap('骑羊过林');
     await exportImage();

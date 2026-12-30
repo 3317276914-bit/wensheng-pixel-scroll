@@ -1122,6 +1122,7 @@
 
   function center() {
     if (hold && hold.owner.hasPointerCapture(hold.id)) hold.owner.releasePointerCapture(hold.id);
+    if(hold?.brush)snow.setBrush(0);
     hold = null;
     aimX = aimY = 0;
   }
@@ -1150,11 +1151,11 @@
         e.classList.toggle('lit', !!on[i]);
       });
       view.setAttribute('aria-label', '踏雪寻梅，右侧苍梅斜探过留白雪坡，左侧雪篱旁骑羊童子提笼踏雪而来。' +
-        (snow.completed ? '雪轻梅影动，骑羊过寒林。' : '轻点右侧红梅，拂落枝头积雪唤出骑羊童子。'));
+        (snow.completed ? '雪轻梅影动，骑羊过寒林。' : '横拂梅枝，唤白羊踏雪。'));
       $('status').textContent = snow.completed ? '雪轻梅影动，骑羊过寒林'
         : done ? (on[0] && done === 1 ? '雪篱拂霜，白羊出林  ·  1 / 3'
-          : on[0] && on[1] && done === 2 ? '笼中喜鹊鸣，梅影过松径  ·  2 / 3' : `已踏过 ${done} / 3 处雪径`)
-        : st.riderActive ? '骑羊童子踏雪缓行，枝头落梅相随' : '轻点右侧红梅，拂落枝头积雪';
+          : on[0] && on[1] && done === 2 ? '喜鹊上梅梢，晨光入雪林  ·  2 / 3' : `已踏过 ${done} / 3 处雪径`)
+        : st.riderActive ? '骑羊童子踏雪缓行，枝头落梅相随' : '横拂梅枝，唤白羊踏雪';
       $('again').hidden = done === 0 && !st.riderActive && !st.lampOn;
       return;
     }
@@ -1740,6 +1741,10 @@
       return;
     }
     hold = { x: e.clientX, y: e.clientY, a: yaw, b: tilt, button: e.target.closest('.target'), moved: false, id: e.pointerId, owner: e.currentTarget };
+    if(isSnow()){
+      const b=main.getBoundingClientRect();
+      hold.brush=hold.button?.id==='plum'||snow.hit(d=>screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,d))==='plum';
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function drag(e) {
@@ -1747,6 +1752,15 @@
     if (hold && e.pointerId === hold.id) {
       const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
       if (hypot(dx, dy) > 5) hold.moved = true;
+      if(hold.brush&&hold.moved){
+        untip();
+        const f=clamp(abs(dx)/clamp(75*kx,25,94));
+        if(!hold.triggered){
+          snow.setBrush(f);
+          if(f>=1){hold.triggered=true;activate('plum')}
+        }
+        return;
+      }
       if (hold.moved) {
         untip();
         aimX = clamp(hold.a - dx / (kx * 13), -15, 15);

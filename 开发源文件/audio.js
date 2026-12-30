@@ -718,6 +718,23 @@ function createAudioEngine() {
         o.start(st); o.stop(st + len + 0.02);
       });
       setTimeout(() => p.disconnect(), 900);
+    } else if (kind === 'plumChime') {
+      // 梅灯亮稳，三声由远及近的清磬落在花火上。
+      const p = makePanner(ac, posNorm);
+      p.connect(dryBus);p.connect(wetBus);
+      for (const [dt,f] of [[.36,739.99],[.72,987.77],[1.08,1108.73]]) {
+        const at = n + dt;
+        for (const [ratio,amp,len] of [[1,.029,1.62],[2.01,.011,.75],[3.03,.005,.4]]) {
+          const o=ac.createOscillator(),g=ac.createGain();
+          o.frequency.value=f*ratio;
+          g.gain.setValueAtTime(.0001,at);
+          g.gain.linearRampToValueAtTime(amp,at+.013);
+          g.gain.exponentialRampToValueAtTime(.0001,at+len);
+          o.connect(g).connect(p);o.start(at);o.stop(at+len+.01);
+          o.onended=()=>{o.disconnect();g.disconnect()};
+        }
+      }
+      setTimeout(()=>p.disconnect(),3000);
     } else if (kind === 'snowBell') {
       // Delicate crystalline winter silver bell.
       const p = makePanner(ac, clamp(posNorm, -0.65, 0.65));

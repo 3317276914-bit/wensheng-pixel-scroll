@@ -60,7 +60,7 @@ function createSnowStudy(drawer, overlay, image, onColorChange) {
       </div>
       <div class="v-split">
         <div class="v-card fact"><h3>锦上所见</h3><p>双经四重纬织出头戴鞑帽、穿冬装骑白羊的太子，肩挑梅枝悬鸟笼。因「羊」谐音「阳 / 祥」，冬至一阳复生，属冬至「阳生」吉纹，兼寓「喜上眉梢」与多子多福。</p></div>
-        <div class="v-card art"><h3>画中想象</h3><p>我们借宋画雪景小品的一角留白，把墨地小梅放大成右侧斜探的老梅。拂落枝头积雪，白羊便踏雪行过柴篱与松径，在梅下迎来冬至暖阳。</p></div>
+        <div class="v-card art"><h3>画中想象</h3><p>我们借宋画雪景小品的一角留白，把墨地小梅放大成右侧斜探的老梅。横拂梅枝，童子骑羊出篱，喜鹊飞上枝头。后蹄踏起冰蓝雪尘，金光裹着梅瓣随行，停步即散。喜鹊落枝，梅灯亮起，群鹊掠过初升的朝阳，日晕开成一朵五瓣梅。</p></div>
       </div>
       <p class="g-collected">卷五《踏雪寻梅》已入锦谱</p>
     </section>

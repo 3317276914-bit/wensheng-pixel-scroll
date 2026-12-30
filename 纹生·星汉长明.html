@@ -42383,8 +42383,8 @@ const SNOW_PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/4QYwRXhpZ
 // 图版原尺寸 991×791，放入 600×408 装裱内窗 468×373.55（等比 1.2528），所有纹样与取色坐标使用原图像素。
 const SNOW_VERSE = '雪轻梅影动，骑羊过寒林。';
 const SNOW_WINDOW = { x: 66, y: 17.225, w: 468, h: 373.55, sourceW: 991, sourceH: 791 };
-const SNOW_BACK = 152, SNOW_FRONT = 446;
-const SNOW_BORDER = [[-30, -60], [990, -60], [990, 82], [798, 82], [780, 152], [876, 428], [84, 428], [180, 152], [162, 82], [-30, 82]];
+const SNOW_BACK = 239, SNOW_FRONT = 446;
+const SNOW_BORDER = [[-30, -60], [990, -60], [990, 204], [815, 204], [780, 239], [876, 428], [84, 428], [180, 239], [150, 204], [-30, 204]];
 
 const SNOW_MOTIFS = [
   {
@@ -42430,7 +42430,7 @@ const SNOW_LABELS = [
 
 // Gentle Song-painting snow path curving from the bamboo gate across the hillside slope beneath the crimson plum canopy.
 const SNOW_PATH = [
-  [184, 314], [248, 326], [326, 338], [418, 336], [504, 326], [582, 316], [626, 312]
+  [246, 319], [276, 326], [331, 336], [410, 342], [489, 334], [560, 327], [618, 325]
 ];
 function _snowCR(a, b, c, d, u) {
   return b + 0.5 * u * ((c - a) + u * ((2 * a - 5 * b + 4 * c - d) + u * (-a + 3 * b - 3 * c + d)));
@@ -42466,7 +42466,7 @@ function snowPlumFlower(c, x, y, r = 5, lit = 0, angle = 0) {
 }
 
 // Detailed miniature pixel domed birdcage with vertical bamboo bars, crimson-gold dome, hanging silk tassels & magpie inside.
-function snowBirdcage(c, x, y, s = 1, sway = 0, chirping = false) {
+function snowBirdcage(c, x, y, s = 1, sway = 0, chirping = false, empty = false) {
   const cx = round(x + sway * 3 * s), cy = round(y);
   line(c, round(x), round(y - 4 * s), cx, round(cy + 1 * s), '#c89b4e', max(1, round(s)));
   oval(c, cx, cy + 2 * s, 2.2 * s, 1.6 * s, '#f2c868');
@@ -42485,9 +42485,11 @@ function snowBirdcage(c, x, y, s = 1, sway = 0, chirping = false) {
     cx - 4.5 * s, cy + 5 * s
   ], '#b82e35');
   oval(c, cx, cy + 9.2 * s, 4.9 * s, 3.6 * s, '#1f1422');
+  if (!empty) {
   oval(c, cx + (chirping ? 0.5 * s : 0), cy + (chirping ? 8.4 * s : 9.3 * s), 2.2 * s, 1.5 * s, '#151926');
   dot(c, cx - 0.5 * s, cy + 9.2 * s, '#f4f7fc', max(1, round(1.6 * s)));
   dot(c, cx + 2.0 * s, cy + 8.0 * s, '#ffd272', max(1, round(s)));
+  }
   for (const dx of [-3.6, -1.8, 0, 1.8, 3.6]) {
     line(c, cx + dx * s, cy + 5 * s, cx + dx * s, cy + 12.8 * s, '#edd084', max(1, round(0.8 * s)));
   }
@@ -42498,11 +42500,69 @@ function snowBirdcage(c, x, y, s = 1, sway = 0, chirping = false) {
   line(c, cx + 1.5 * s, cy + 13.6 * s, cx + 2.6 * s + td, cy + 19 * s, '#f9ecc8', max(1, round(s)));
 }
 
-// Hero pixel sprite: Ming-winter Prince riding a fluffy white ram with plum branch & swinging birdcage (~64×72px).
-function snowPrinceRam(c, x, y, walk = 0, glow = 0, cageSway = 0, facing = 1, chirping = false) {
+// 用雪径上的实际横向行程排四拍步法。每只蹄都在雪坡坐标里落定，
+// 羊身继续前移时只改变关节角度。首尾用短步，站定后仍是同一组落点。
+function snowFootwork(stopU) {
+  const start = snowAt(0).x, end = snowAt(stopU).x;
+  const cycles = 9, swing = .4, ramp = .75;
+  const span = cycles - 1 + ramp + swing, stride = (end - start) / (span - ramp);
+  function distance(t) {
+    if (t < ramp) return start + stride * t * t / (2 * ramp);
+    if (t > span - ramp) return end - stride * (span - t) ** 2 / (2 * ramp);
+    return start + stride * (t - ramp / 2);
+  }
+  const size = u => 1.63 + sin(PI*u)*.12;
+  // 预先找到支撑期中点在弯曲雪坡上的高度与缩放，播放时不重算落点。
+  function anchor(x, base, far, offset = 0) {
+    let a = 0, b = stopU;
+    for (let k = 0; k < 15; k++) {
+      const u = (a+b)/2;
+      if (snowAt(u).x < x) a = u;
+      else b = u;
+    }
+    const u = (a+b)/2;
+    return {x:round(x + base*size(u) + offset), y:round(snowAt(u).y + (far ? 2 : 4))};
+  }
+  const contacts = [];
+  function leg(base, phase, far) {
+    const steps = [];
+    let from = anchor(start, base, far, far ? 6 : -6);
+    for (let i = 0; i < cycles; i++) {
+      const lift = distance(i+phase), land = distance(i+phase+swing);
+      const to = i === cycles-1 ? anchor(end, base, far, far ? 6 : -6)
+        : anchor((land + distance(i+phase+1))/2, base, far);
+      steps.push({lift,land,from,to});
+      // 后蹄实际落地时触发雪尘。
+      if (base < 0) contacts.push({...to,land,far});
+      from = to;
+    }
+    return {base,steps};
+  }
+  // 近后、近前、远后、远前依次抬蹄，绘制时远侧两腿在躯干下面。
+  const legs = [leg(-9,.50,true), leg(9,.75,true), leg(-11,0,false), leg(11,.25,false)];
+  contacts.sort((a,b)=>a.land-b.land);
+  function pose(u) {
+    const p = snowAt(u), scale = size(u);
+    const feet = legs.map(({base,steps})=>{
+      const step = steps.find(s=>p.x < s.land) || steps[steps.length-1];
+      const t = clamp((p.x-step.lift)/(step.land-step.lift));
+      const f = t*t*(3-2*t), bend = t>0 && t<1 ? sin(PI*t) : 0;
+      return {base, bend,
+        x:step.from.x+(step.to.x-step.from.x)*f,
+        y:step.from.y+(step.to.y-step.from.y)*f-scale*bend*(base>0 ? 3.8 : 3.1)};
+    });
+    const phase = tau*((p.x-start)/stride+ramp/2);
+    const weight = clamp(min(p.x-start,end-p.x)/12);
+    return {x:round(p.x), y:round(p.y+3), scale, feet, bob:round(-.85*cos(phase*2)*weight)};
+  }
+  return {pose,contacts};
+}
+
+function snowPrinceRam(c, pose, glow, cageSway, chirping, empty) {
+  const {x,y,scale,bob,feet} = pose;
   c.save();
-  c.translate(round(x), round(y));
-  if (facing < 0) c.scale(-1, 1);
+  c.translate(x,y);
+  c.scale(scale,scale);
 
   if (glow > 0.02) {
     pixelGlow(c, 0, -22, 34, 24, '#ffd98a58', 4, 1.9, glow);
@@ -42510,21 +42570,23 @@ function snowPrinceRam(c, x, y, walk = 0, glow = 0, cageSway = 0, facing = 1, ch
   oval(c, -1, 1, 22, 4.6, '#2639549c');
   oval(c, -1, 1, 14, 2.8, '#19273db0');
 
-  const s1 = sin(walk) * 4.8, s2 = sin(walk + PI) * 4.8;
-  const lift1 = max(0, -cos(walk)) * 3.2, lift2 = max(0, -cos(walk + PI)) * 3.2;
-  const drawLeg = (bx, swing, lift, outline, col, hoof) => {
-    const kx = bx + swing * 0.55, ky = -7 - lift * 0.4;
-    const fx = bx + swing, fy = -lift;
-    line(c, bx, -14, kx, ky, outline, 3);
-    line(c, kx, ky, fx, fy, outline, 3);
-    line(c, bx, -14, kx, ky, col, 2);
-    line(c, kx, ky, fx, fy, col, 2);
-    rect(c, fx - 1.5, fy - 1.5, 3, 2, hoof);
-  };
-  drawLeg(-9, s2 * 0.85, lift2, '#2d3f59', '#9ab0ca', '#1e2736');
-  drawLeg(9,  s1 * 0.85, lift1, '#2d3f59', '#9ab0ca', '#1e2736');
+  function drawLeg(foot, far, col) {
+    const {base,bend} = foot;
+    const fx = (round(foot.x)-x)/scale, fy = (round(foot.y)-y)/scale;
+    // 前膝朝前折，后腿飞节朝后收。蹄底在雪坡的像素网格上取整。
+    const knee = base + (fx-base)*.5 + Math.sign(base)*(.65+2.5*bend);
+    const ky = (-14+bob+fy)*.5-.55*bend;
+    const outline = far ? '#2d3f59' : '#31445f';
+    for (const [ink,w] of [[outline,3],[col,2]]) {
+      line(c,base,-14+bob,knee,ky,ink,w);
+      line(c,knee,ky,fx,fy-.8,ink,w);
+    }
+    c.fillStyle = far ? '#1e2736' : '#18202e';
+    c.fillRect(fx-2/scale,fy-2/scale,5/scale,3/scale);
+  }
+  drawLeg(feet[0],true,'#9ab0ca');
+  drawLeg(feet[1],true,'#9ab0ca');
 
-  const bob = round(sin(walk * 2) * 1.1);
   oval(c, -18, -19 + bob, 4.8, 3.8, '#364a66');
   oval(c, -17.5, -19.5 + bob, 3.8, 2.8, '#cad8e9');
   oval(c, -16.5, -20.5 + bob, 2.8, 2.0, '#f5f9fe');
@@ -42544,8 +42606,8 @@ function snowPrinceRam(c, x, y, walk = 0, glow = 0, cageSway = 0, facing = 1, ch
     dot(c, wx, wy + bob, '#9eb6d2', 1);
   }
 
-  drawLeg(-11, s1, lift1, '#31445f', '#dce8f6', '#18202e');
-  drawLeg(11,  s2, lift2, '#31445f', '#f2f7fd', '#18202e');
+  drawLeg(feet[2],false,'#dce8f6');
+  drawLeg(feet[3],false,'#f2f7fd');
 
   oval(c, 16, -24 + bob, 6.8, 7.4, '#2a3c55');
   oval(c, 16, -24 + bob, 5.6, 6.4, '#dce8f5');
@@ -42555,21 +42617,27 @@ function snowPrinceRam(c, x, y, walk = 0, glow = 0, cageSway = 0, facing = 1, ch
   oval(c, 25, -27 + bob, 3.4, 2.5, '#d6e3f0');
   dot(c, 27, -27 + bob, '#d4868c', 1);
   dot(c, 23, -29 + bob, '#151c29', 1);
-  dot(c, 22.5, -29.5 + bob, '#ffffff', 1);
+  dot(c, 24, -30 + bob, '#ffffff', 1);
   path(c, [19, -31 + bob, 16, -35 + bob, 12, -32 + bob, 13, -29 + bob, 16, -29 + bob], '#5c4128', 3);
   path(c, [19, -31 + bob, 16, -35 + bob, 12, -32 + bob, 13, -29 + bob, 16, -29 + bob], '#c89e5c', 2);
   path(c, [19, -31 + bob, 16, -35 + bob, 13, -32 + bob], '#f6df9e', 1);
 
-  poly(c, [-8, -24 + bob, 8, -24 + bob, 9, -12 + bob, -7, -12 + bob], '#4e1220');
-  poly(c, [-7, -23 + bob, 7, -23 + bob, 8, -13 + bob, -6, -13 + bob], '#98212f');
+  // 以局部坐标绘制负 y 的袍服，避免通用 poly 在画布原点截断。
+  function robe(ctx,v,col){
+    ctx.save();ctx.translate(0,-60);
+    poly(ctx,v.map((n,i)=>i%2?n+60:n),col);
+    ctx.restore();
+  }
+  robe(c, [-8, -24 + bob, 8, -24 + bob, 9, -12 + bob, -7, -12 + bob], '#4e1220');
+  robe(c, [-7, -23 + bob, 7, -23 + bob, 8, -13 + bob, -6, -13 + bob], '#98212f');
   rect(c, -6, -22 + bob, 13, 2, '#eab95e');
   rect(c, -5, -15 + bob, 11, 2, '#dfa94e');
   diamond(c, 0.5, -18.5 + bob, 2, '#ffe89c');
   dot(c, -5, -12 + bob, '#ffd276', 1);
   dot(c, 6, -12 + bob, '#ffd276', 1);
 
-  poly(c, [-7, -25 + bob, 7, -25 + bob, 8, -14 + bob, -6, -14 + bob], '#463822');
-  poly(c, [-6, -24 + bob, 6, -24 + bob, 7, -14 + bob, -5, -14 + bob], '#d8c578');
+  robe(c, [-7, -25 + bob, 7, -25 + bob, 8, -14 + bob, -6, -14 + bob], '#463822');
+  robe(c, [-6, -24 + bob, 6, -24 + bob, 7, -14 + bob, -5, -14 + bob], '#d8c578');
   for (let py = -22; py <= -16; py += 2) {
     dot(c, -3 + (py & 2), py + bob, '#8f7d3e', 1);
     dot(c, 2 - (py & 2), py + bob, '#faf0bc', 1);
@@ -42581,8 +42649,8 @@ function snowPrinceRam(c, x, y, walk = 0, glow = 0, cageSway = 0, facing = 1, ch
   oval(c, 0, -31 + bob, 7.6, 5.8, '#a61f2b');
   oval(c, 1, -32 + bob, 6.8, 5.0, '#d8383c');
   oval(c, 4.5, -31 + bob, 4.2, 3.3, '#ec5850');
-  poly(c, [-6, -37 + bob, 6, -37 + bob, 7, -25 + bob, -7, -25 + bob], '#574629');
-  poly(c, [-5, -36 + bob, 5, -36 + bob, 6, -25 + bob, -6, -25 + bob], '#dfd082');
+  robe(c, [-6, -37 + bob, 6, -37 + bob, 7, -25 + bob, -7, -25 + bob], '#574629');
+  robe(c, [-5, -36 + bob, 5, -36 + bob, 6, -25 + bob, -6, -25 + bob], '#dfd082');
   rect(c, -5, -35 + bob, 10, 2, '#f7efc4');
   rect(c, -6, -25.5 + bob, 12, 2.2, '#f6f9fd');
   line(c, -5, -36 + bob, -6, -25 + bob, '#f2f6fc', 1);
@@ -42590,18 +42658,46 @@ function snowPrinceRam(c, x, y, walk = 0, glow = 0, cageSway = 0, facing = 1, ch
   rect(c, -5, -29 + bob, 10, 2, '#be2830');
   rect(c, 0, -29.5 + bob, 3, 2.5, '#ffe692');
 
+  robe(c,[-5,-35+bob,-10,-34+bob,-14,-25+bob,-8,-19+bob,3,-22+bob,-3,-26+bob],'#922037');
+  path(c,[-8,-31+bob,-11,-25+bob,-8,-22+bob,-1,-23+bob],'#dc4742',2);
+  path(c,[-12,-26+bob,-8,-20+bob,1,-22+bob],'#f8c165');
   oval(c, 1, -42 + bob, 5.2, 5.4, '#4d2b2b');
   oval(c, 1, -42 + bob, 4.4, 4.6, '#f8dcc2');
   oval(c, 3, -41 + bob, 1.5, 1.2, '#ec9889');
   dot(c, 3, -42 + bob, '#1c1b26', 1);
-  oval(c, 0, -46 + bob, 6.8, 3.0, '#41526b');
-  oval(c, 0, -46 + bob, 6.0, 2.4, '#f5f8fd');
-  oval(c, 0, -47 + bob, 5.4, 1.5, '#d6e3f2');
+  rect(c,-4,-44+bob,3,5,'#422238');
+  dot(c,-2,-41+bob,'#d37454',2);
+  oval(c, 0, -46 + bob, 6.8, 3.0, '#342034');
+  oval(c, 0, -46 + bob, 6.0, 2.4, '#3c3444');
+  oval(c, 0, -47 + bob, 5.4, 1.5, '#5c4954');
   oval(c, 0, -49.5 + bob, 4.8, 3.4, '#6b1522');
   oval(c, 0, -49.5 + bob, 4.0, 2.8, '#c62a34');
   oval(c, 1, -50.5 + bob, 2.8, 1.8, '#ea4d4e');
   dot(c, 0, -53.5 + bob, '#ffe184', 2);
+  // 金缀帽檐、毛领、袍摆暗褶和靴尖。
+  rect(c,-5,-47+bob,11,1,'#ae6836');
+  for(let i=-4;i<=4;i+=2)dot(c,i,-47+bob,'#ffdb84');
+  path(c,[-6,-38+bob,-3,-36+bob,2,-35+bob,6,-37+bob],'#fff0d6',2);
+  path(c,[-6,-33+bob,-5,-28+bob,-7,-23+bob],'#70353a',2);
+  path(c,[-6,-24+bob,-2,-19+bob,1,-18+bob,2,-13+bob],'#805234',2);
+  path(c,[1,-18+bob,4,-18+bob,5,-14+bob],'#fdde8b',2);
+  rect(c,1,-14+bob,4,3,'#482331');
+  rect(c,2,-12+bob,5,2,'#231c30');
+  path(c,[8,-20+bob,14,-18+bob,18,-21+bob],'#a12232');
+  diamond(c,14,-17+bob,2,'#db8b38');dot(c,14,-17+bob,'#ffe597');
+  rect(c,23,-29+bob,1,2,'#182739');dot(c,27,-27+bob,'#7c4340');
+  path(c,[23,-25+bob,25,-24+bob,27,-25+bob],'#aa7880');
+  path(c,[18,-28+bob,20,-26+bob,16,-26+bob],'#cda698');
 
+  path(c,[-5,-47+bob,-7,-43+bob,-10,-42+bob,-11,-39+bob],'#c91f26',2);
+  dot(c,-10,-39+bob,'#f9bb48',2);
+  path(c,[5,-33+bob,8,-30+bob,11,-32+bob],'#9a1e28',4);
+  dot(c,11,-33+bob,'#fdc496',2);
+  for(let j=0;j<6;j++){
+    const x=-16+j*2,y=-19+sin(j*3)*3+bob;
+    oval(c,x,y,1.4,1.6,'#a5b9d2');
+    dot(c,x-1,y-1,'#fcf6e2',2);
+  }
   path(c, [5, -32 + bob, -3, -39 + bob, -12, -45 + bob, -20, -47 + bob, -25, -45 + bob], '#201319', 3);
   path(c, [5, -32 + bob, -3, -39 + bob, -12, -45 + bob, -20, -47 + bob, -25, -45 + bob], '#573634', 1);
   path(c, [-8, -43 + bob, -14, -50 + bob], '#3a2224', 2);
@@ -42609,7 +42705,8 @@ function snowPrinceRam(c, x, y, walk = 0, glow = 0, cageSway = 0, facing = 1, ch
   snowPlumFlower(c, -5, -41 + bob, 2.8, glow * 0.4, 0.8);
   snowPlumFlower(c, -19, -47 + bob, 3.2, glow * 0.6, 1.3);
 
-  snowBirdcage(c, -24, -44 + bob, 0.94, cageSway, chirping);
+  pixelGlow(c,-24,-36+bob,18,18,'#ffbd4c66',4,1.45);
+  snowBirdcage(c, -24, -44 + bob, 1.05, cageSway, chirping, empty);
 
   c.restore();
 }
@@ -42653,6 +42750,21 @@ function snowScroll() {
     }
   }
   rect(silk, 24, 22, 752, 407, '#1b2b44');
+  // 前缘沿卷轴的透视纵向压缩，双股金线把锦上的团花串起来。
+  rect(silk,10,431,780,27,'#37182c');
+  for(const y of [431,434,456,458])rect(silk,10,y,780,1,'#c48445');
+  for(let x=16;x<795;x+=48){
+    for(let i=0;i<48;i++){
+      const dy=sin(i*PI/24)*6;
+      for(const sign of [-1,1]){
+        rect(silk,x+i,445+dy*sign,1,2,sign<0?'#eab866':'#98604a');
+      }
+      if(i%6===3)dot(silk,x+i,445,'#edb561');
+    }
+    diamond(silk,x+24,445,4,'#ffba62');
+    diamond(silk,x+24,445,2,'#b34040');
+    snowPlumFlower(silk,x,445,7,0,-PI/6);
+  }
   const image = new Image();
   const scroll = { silk, brocade2D: mount, image, onImageReady: null };
   image.onload = () => {
@@ -42785,7 +42897,7 @@ function createSnowArt() {
     const c = sheet(1440, 860), r = createRng(5501);
     c.translate(240, 160);
     rect(c, -240, -160, 1440, 860, ramp(c, -120, 740, [
-      '#060d1c', '#0c182f', '#152645', '#233b60', '#3d5278', '#6e6a8c',
+      '#060d1c', '#0c1630', '#1a3156', '#385884', '#7389a6', '#c09290',
       '#ad808d', '#dc9e8a', '#8c6a82', '#303758', '#141d34', '#080f1e'
     ]));
 
@@ -42876,10 +42988,10 @@ function createSnowArt() {
         const side = x < passX ? -1 : 1;
         const flankDim = clamp((abs(x - 480) - 210) / 150, 0, 1);
         for (let j = 0; j < 284 - y; j++) {
-          const u = x + side * (j * 0.50 + 1.15 * sin(j * 0.19) + 0.9 * sin(j * 0.44) + 0.35 * sin(x * 0.68));
+          const u = x + side * (j * 0.50 + 3.15 * sin(j * 0.16+x*.047) + 0.9 * sin(j * 0.44) + 0.35 * sin(x * 0.68));
           const slopeVal = side * (curve(pts, u - 7) - curve(pts, u + 7)) / 14;
           const groove = sin(u * 0.16 + n) * 0.33 + sin(u * 0.50) * 0.20 + sin(u * 1.08) * 0.15 + rr.R(-0.11, 0.11);
-          const light = slopeVal * (1 - saddle * 0.85) + groove + 0.10 * sin(x * 0.21) - flankDim * 0.42 - saddle * 0.30;
+          const light = slopeVal * (1 - saddle * 0.85) + groove + 0.25 * sin(x * 0.21)+.23*sin(u*.53)+.16*cos(x*.73-j*.12) - flankDim * 0.42 - saddle * 0.30;
           let v = light < -0.50 ? 0 : light < 0.15 ? 1 : light < 0.74 ? 2 : 3;
           if (n < 2) {
             const ice = (196 - curve(pts, x) + n * 16) * 0.72 + sin(u * 0.28) * 3.2 + groove * 8 + light * 8.5;
@@ -42896,8 +43008,8 @@ function createSnowArt() {
 
     // Range 0: Tall distant snow peaks catching warm winter-solstice rose-pearl & moonlight
     drawSnowRange(
-      [152, 260, 198, 224, 244, 186, 286, 152, 314, 134, 344, 162, 376, 188, 410, 206, 444, 204, 482, 184, 522, 164, 558, 146, 594, 162, 636, 132, 674, 152, 718, 184, 766, 218, 812, 260],
-      ['#344668', '#4a6185', '#6c85a7', '#9bb0cb', '#cad7e6', '#ebe2da'],
+      [146, 256, 187, 190, 241, 169, 274, 157, 302, 124, 339, 170, 376, 188, 410, 206, 444, 204, 482, 184, 522, 164, 558, 146, 594, 162, 636, 132, 674, 152, 718, 184, 766, 218, 812, 260],
+      ['#1e335a', '#314e72', '#496c96', '#6892b5', '#95b6d5', '#bbd7e8'],
       0, 428
     );
     pixelGlow(c, 428, 206, 140, 66, '#ffd6a278', 7, 1.8);
@@ -42905,7 +43017,7 @@ function createSnowArt() {
     // Range 1: Mid-distance blue-indigo crags with bright frosted snow ridges
     drawSnowRange(
       [150, 266, 202, 228, 250, 206, 294, 190, 336, 208, 374, 216, 418, 228, 464, 222, 508, 202, 552, 190, 596, 198, 646, 178, 696, 196, 746, 218, 812, 266],
-      ['#263858', '#384e70', '#546e91', '#819cb9', '#bfd1e6', '#ecf3fb'],
+      ['#263858', '#384e70', '#546e91', '#819cb9', '#86a4c8', '#a5bddd'],
       1, 434
     );
 
@@ -42929,40 +43041,68 @@ function createSnowArt() {
       foliage(c, r, x, by, r.I(10, 16), h, pinePal, -0.35, false, 0.22);
     }
 
-    // Distant Song-painting snow-roofed mountain hermitage nestled beside a crooked snow-pine (x = 368, y = 242)
-    {
-      const hx = 368, hy = 242;
-      // Companion dark mountain pine beside the cottage
-      line(c, hx - 22, hy + 4, hx - 24, hy - 14, '#1b1622', 2);
-      foliage(c, r, hx - 25, hy - 14, 13, 9, pinePal, -0.2, false, 0.3);
-      // Stone terrace plinth & low courtyard wall
-      rect(c, hx - 21, hy + 2, 44, 6, '#344761');
-      rect(c, hx - 21, hy + 2, 44, 2, '#9eb5cf');
-      // Timber walls & glowing warm amber lattice windows
-      rect(c, hx - 16, hy - 11, 32, 13, '#382a36');
-      rect(c, hx - 15, hy - 10, 30, 11, '#58424a');
-      rect(c, hx - 11, hy - 8, 8, 6, '#f6a84c');
-      rect(c, hx - 10, hy - 7, 6, 4, '#ffe496');
-      rect(c, hx + 3, hy - 8, 8, 6, '#ef9944');
-      rect(c, hx + 4, hy - 7, 6, 4, '#ffdc86');
-      rect(c, hx - 7, hy - 8, 1, 6, '#4d2b2e');
-      rect(c, hx + 7, hy - 8, 1, 6, '#4d2b2e');
-      rect(c, hx - 16, hy - 11, 2, 13, '#261b26');
-      rect(c, hx + 14, hy - 11, 2, 13, '#261b26');
-      rect(c, hx - 1, hy - 11, 2, 13, '#261b26');
-      // Sweeping upturned snow-laden Song roof with upturned corner eaves
-      poly(c, [hx - 24, hy - 11, hx - 22, hy - 10, hx + 22, hy - 10, hx + 24, hy - 11, hx + 14, hy - 19, hx - 14, hy - 19], '#25364e');
-      poly(c, [hx - 21, hy - 11, hx - 13, hy - 19, hx + 13, hy - 19, hx + 21, hy - 11], '#c6d8ec');
-      poly(c, [hx - 18, hy - 13, hx - 12, hy - 19, hx + 11, hy - 19, hx + 18, hy - 13], '#eef5fc');
-      line(c, hx - 24, hy - 11, hx - 20, hy - 10, '#f2f7fd', 1);
-      line(c, hx + 20, hy - 10, hx + 24, hy - 11, '#f2f7fd', 1);
-      pixelGlow(c, hx, hy - 5, 38, 22, '#ffae547c', 5, 1.7);
-      // Thin poetic curl of hearth smoke rising into the winter dusk
-      for (let k = 0; k < 15; k++) {
-        dot(c, hx + 12 + sin(k * 0.45) * 3 + k * 0.35, hy - 20 - k * 1.9, '#dce8f64c', k > 6 ? 2 : 1);
+    // 远林分三层。枝端向上挑，受雪面随枝条逐层下垂。
+    const fir = (x, y, height, far) => {
+      const ink = far ? '#465575' : '#162842';
+      line(c,x,y,x-2,y-height,ink,2);
+      for (let k=0;k<11;k++) {
+        const w = height*(0.038+k*0.018), v = y-height+height*k*0.078;
+        for (const side of [-1,1]) {
+          const len = w*r.R(0.66,1.25);
+          for(let a=0;a<len;a++) {
+            const px=x-2+k*0.16+side*a, py=v+3*a/len+0.22*a+r.I(-1,1);
+            rect(c,px,py,2,r.I(3,7),ink);
+            rect(c,px,py,2,r.I(1,4),far?'#7688a5':'#396075');
+            if(r.rand()<0.8)rect(c,px,py-1,2,r.I(1,3),far?'#a1b3ce':'#cadcf1');
+          }
+        }
       }
-    }
+    };
+    for(let x=223;x<740;x+=r.I(8,17)) fir(x,252,r.I(20,52),true);
+    pixelGlow(c,362,237,155,50,'#ffd6ab73',9,1.4);
+    for(const x of [248,271,312,435,473,514,526,680]) fir(x,253,r.I(33,60),false);
 
+    // 山居的两进屋顶、瓦垄积雪、透光木格和檐下灯。
+    function cottage(x,y,w) {
+      rect(c,x-w,y-17,w*2,20,'#302339');
+      for(let u=x-w+4;u<x+w-5;u+=10){
+        rect(c,u,y-13,8,10,ramp(c,y-13,10,['#d65d36','#ffbf62','#ffeba8']));
+        rect(c,u+3,y-13,1,10,'#763938');
+        rect(c,u,y-10,8,1,'#984335');
+        rect(c,u-2,y-14,12,3,'#49172398');
+        rect(c,u-2,y-2,10,1,'#c96d3d');
+        rect(c,u-2,y-16,1,18,'#a65a46');
+      }
+      rect(c,x-w-4,y+1,w*2+8,4,'#6e819b');
+      rect(c,x-w-5,y,w*2+10,2,'#c5d3e5');
+      for(let i=-w-9;i<=w+9;i++){
+        const u=abs(i)/(w+9), e=y-16-round(6*u**5);
+        const top=y-30-round(3*u*u)+round(10*clamp((u-0.68)/0.32));
+        rect(c,x+i,top-2,1,e-top+6,'#1d2339');
+        rect(c,x+i,top,1,e-top,ramp(c,top,e-top,['#37466b','#9db2cc','#7789a4']));
+        rect(c,x+i,top-1,1,2,'#f5f1e9');
+        rect(c,x+i,e-2,1,2,'#e7e7ee');
+        if(i%5===0){
+          line(c,x+i*.88,top+2,x+i,e-3,'#4b5c8390');
+          dot(c,x+i,e,'#d7e5f3');
+        }
+        if(i%4===0) dot(c,x+i,e+1,'#af7160',2);
+      }
+      for(const d of [-1,1]){
+        const lx=x+d*(w+3);
+        line(c,lx,y-16,lx,y-3,'#7e3430');
+        oval(c,lx,y-10,3,4,'#cf3137');
+        oval(c,lx,y-10,1,3,'#ffa444');
+        pixelGlow(c,lx,y-10,16,16,'#ff823879');
+      }
+      pixelGlow(c,x,y-7,w+18,26,'#ffae547c',6,1.7);
+    }
+    cottage(404,238,18);
+    cottage(361,248,30);
+    fir(314,259,70,false);
+    fir(425,258,49,false);
+
+    for(const [x,h] of [[184,61],[206,71],[221,82],[232,75],[652,87],[695,90],[735,69],[771,95],[794,68]])fir(x,259,h,false);
     // Soft silver-apricot lowland mist separating distant hills from the snow garden terrace
     for (let x = 165; x <= 795; x += 38) {
       pixelGlow(c, x, 255 + sin(x * 0.035) * 4, 48, 12, '#bfd3e846', 3, 1.8);
@@ -42970,6 +43110,45 @@ function createSnowArt() {
     return c;
   })();
 
+  const westPine=(()=>{
+    // 倚篱雪松。暗针叶、青色侧枝、断续积雪分次落笔。
+    const c=card(),r=createRng(18727);
+    c.translate(24,12);
+    const pine=[[179,283,185,265,172,243,175,221,161,198,169,172,159,149],
+      [172,234,192,216,218,212,240,196],[164,198,191,181,218,179],
+      [164,189,134,177,123,155],[174,214,138,207,123,193],[167,173,184,144,210,128]];
+    for(const [n,v] of pine.entries()){
+      path(c,v,'#121629',n?6:15);
+      path(c,v,'#473447',n?4:11);
+      path(c,v.map((q,i)=>q+(i%2?-1:n?1:4)),'#927069',n?1:3);
+    }
+    for(let i=0;i<32;i++){
+      const y=r.I(243,280),x=178+sin((y-249)*.1)*4+r.I(-5,4);
+      line(c,x,y,x+1,y+4,r.pick(['#9a644a','#70453d','#372438','#31213b']));
+    }
+    for(const x of [160,174,184,190]){
+      foliage(c,r,x,283+r.I(-3,4),13,8,pinePal,.46,false,.43);
+    }
+    for (const [x,y,w] of [[187,133,42],[158,148,44],[132,160,35],[207,156,32],[192,177,44],[132,186,44],[219,201,35],[150,208,31],[183,218,21]]){
+      for(let j=0;j<18;j++){
+        const a=r.R(-1,1),px=x+a*w,py=y+abs(a)*8+r.R(-6,4);
+        line(c,x-9,y+13,px,py,'#192235',2);
+        oval(c,px,py,9,4,'#13263e');
+        for(let k=0;k<19;k++){
+          const b=r.I(-10,9);
+          line(c,px,py+3,px+b,py+r.I(-5,4),r.pick(['#2e566a','#152e46','#22445a','#4b6a7d']));
+        }
+      }
+      foliage(c,r,x,y,w*.88,10,pinePal,.1,false,.42);
+      for(let j=0;j<28;j++){
+        const a=r.R(-1,1),px=x+a*w,py=y+abs(a)*10+r.R(-10,-3);
+        rect(c,px,py,r.I(3,11),r.I(1,5),'#6287a6');
+        rect(c,px,py-1,r.I(2,9),r.I(1,3),r.pick(['#a3bed8','#d0dfef','#9bb9d5']));
+      }
+    }
+    c.resetTransform();
+    return c;
+  })();
   // 3) Left snow-capped winter bamboo grove, mossy stone bank, nandina berries & rustic bamboo gate fence (d = -0.14)
   const fence = (() => {
     const c = card(), r = createRng(5503);
@@ -42990,7 +43169,7 @@ function createSnowArt() {
 
     // Slender Song-painting winter bamboo grove ("岁寒翠竹") tucked cleanly inside the left scroll border
     const culms = [
-      [182, 266, 96, -3], [193, 268, 108, 2], [206, 266, 92, -4], [218, 270, 102, 3],
+      [182, 266, 53, -3], [193, 268, 67, 2], [206, 266, 56, -4], [218, 270, 71, 3],
       [230, 270, 82, -2], [282, 274, 70, 4], [302, 276, 62, -2]
     ];
     for (const [bx, by, h, lean] of culms) {
@@ -43085,25 +43264,52 @@ function createSnowArt() {
         const leftShade = Math.exp(-((x - 148) ** 2) / 14000 - ((y - 356) ** 2) / 6800) * 0.16;
         const edgeVignette = clamp((abs(x - 480) - 295) / 135, 0, 1) * 0.15;
 
-        let lum = 0.65 - ny * 0.18 + wave1 + wave2 - dip1 - dip2 + drift + warmPool - plumShade - leftShade - edgeVignette;
+        let lum = 0.56 - ny * 0.26 + wave1 + wave2 - dip1 - dip2 + drift + warmPool - plumShade - leftShade - edgeVignette;
         if (y - crestY <= 2) lum += 0.06;
 
         const b = BAYER4[((y & 3) << 2) + (x & 3)] / 15;
         const shade = lum + (b - 0.5) * 0.11;
 
-        const col = shade > 0.88 ? '#cfdff0'
+        const col = shade > 0.88 ? '#c4dff4'
           : shade > 0.78 ? '#bfd2e8'
           : shade > 0.68 ? '#aac2dd'
-          : shade > 0.57 ? '#92aecf'
-          : shade > 0.46 ? '#7a98bc'
-          : shade > 0.35 ? '#6280a6'
-          : shade > 0.24 ? '#4c688e'
+          : shade > 0.57 ? '#739bc1'
+          : shade > 0.46 ? '#547dab'
+          : shade > 0.35 ? '#42638c'
+          : shade > 0.24 ? '#324a75'
           : '#3a5275';
         c.fillStyle = col;
         c.fillRect(x, y, 1, 1);
       }
     }
 
+    for(let i=0;i<740;i++){
+      const x=r.I(130,830),y=r.I(266,431);
+      rect(c,x,y,r.I(1,11),1,r.pick(['#c6e1ff2c','#11224628','#e2eafa29']));
+    }
+    // 斜照下的松影与雪脊。逆光带从窗前延伸至小径。
+    for (let y=263;y<438;y++) {
+      const t=(y-263)/175;
+      const x=352+104*t+sin(t*9)*14;
+      const w=round((42+115*t)*r.R(0.55,1.1));
+      rect(c,x-w,y,w*2,1, '#ffdebf25');
+      rect(c,x-w*0.6,y,w,1,'#fff0cf23');
+    }
+    for(const [x,y,w] of [[200,261,112],[283,263,62],[458,282,185],[555,285,173],[692,369,195],[619,386,155]]){
+      for(let i=0;i<w;i++){
+        const d=i/w, h=round((1-d)*(14+4*sin(i*0.23))+r.R(0,3));
+        rect(c,x+i,y+i*0.24,1,h,'#18295548');
+        rect(c,x+i,y+i*0.24-1,1,1,'#d6edff77');
+      }
+    }
+    for(let k=0;k<6;k++){
+      const x0=r.I(118,650),base=358+k*13;
+      for(let i=0;i<205;i++){
+        const y=base+sin(i*0.024+k)*8;
+        rect(c,x0+i,y,1,1+r.I(0,2),'#f6f2fa6c');
+        rect(c,x0+i,y+2,1,round(9*sin(PI*i/205)),'#31487530');
+      }
+    }
     // Subtle winter-solstice rose-apricot twilight reflection dusting the open snow swells
     for (let i = 0; i < 460; i++) {
       const px = r.I(220, 620), py = r.I(262, 366);
@@ -43149,7 +43355,7 @@ function createSnowArt() {
     }
 
     // Cohesive back-terrace wooded shrub bank framing the upper hillside (continuous organic clusters, snow-dusted needles!)
-    for (let x = 382; x <= 742; x += 18) {
+    for (let x = 386; x <= 792; x += 18) {
       const by = round(272 + sin(x * 0.025) * 7 + r.I(-3, 3));
       const bw = r.I(18, 28), bh = r.I(10, 16);
       foliage(c, r, x, by, bw, bh, x % 36 === 0 ? snowShrub : pinePal, -0.25, false, 0.34);
@@ -43194,16 +43400,30 @@ function createSnowArt() {
       winterTuft(c, r, nx, ny, h, mossPal, ber);
     }
 
+    for(const [x0,y0,n] of [[146,363,19],[376,285,10],[634,387,14],[791,404,13],[434,431,12]]){
+      for(let j=0;j<n;j++){
+        const x=x0+r.I(-52,53),y=y0+r.I(-9,9);
+        foliage(c,r,x,y,13,8,pinePal,.16,false,.32);
+        winterTuft(c,r,x,y,r.I(6,16),mossPal,j%2===0);
+      }
+    }
     // Scattered wild winter grass tufts along path verges & snowbanks
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 27; i++) {
       const gx = r.I(116, 846), gy = r.I(274, 424);
       const pathY = snowAt(clamp((gx - 184) / 442)).y;
       if (gx > 170 && gx < 644 && abs(gy - pathY) < 17) continue;
       winterTuft(c, r, gx, gy, r.I(7, 13), mossPal, i % 6 === 0);
     }
 
+    // 枝影从根部落到雪上。
+    for(const [x,y,w] of [[728,366,154],[702,359,120],[700,366,140],[670,360,95]]){
+      for(let k=0;k<w;k++){
+        const u=k/w;
+        rect(c,x-k,y+sin(k*.05)*4+u*19,2,r.I(2,7),'#141e442b');
+      }
+    }
     // Vivid fallen crimson plum petals scattered naturally beneath the overhanging plum boughs
-    for (let i = 0; i < 105; i++) {
+    for (let i = 0; i < 71; i++) {
       const px = r.I(418, 826), py = r.I(292, 424);
       const col = r.pick(['#b52034', '#d93b44', '#f06868', '#ffa296']);
       rect(c, px, py, r.I(2, 3), r.I(1, 2), col);
@@ -43316,12 +43536,12 @@ function createSnowArt() {
 
     // Pass A: Deep back-shadow crimson blossom clusters behind the ancient wood
     for (const [x, y, w, h] of crowns) {
-      foliage(plumTrunk, r, x + 3, y + 7, w * 0.96, h * 0.90, plumDeep, -0.88, true);
+      foliage(plumTrunk, r, x + 3, y + 7, w * 0.84, h * 0.72, plumDeep, -0.88, true);
     }
 
     // Pass B: Calligraphic gnarled iron-bark trunk, sweeping horizontal boughs & upward-shooting plum sprigs
     const limbs = [
-      [754, 356, 14.5, 742, 316, 12.2, 722, 268, 10.6, 684, 222, 8.8, 628, 184, 7.0, 560, 158, 5.2, 490, 148, 3.6, 426, 154, 2.2, 378, 166, 1.0],
+      [754, 356, 19.5, 728, 322, 16.2, 728, 289, 13.4, 716, 260, 12.4, 684, 222, 9.8, 628, 184, 7.0, 560, 158, 5.2, 490, 148, 3.6, 426, 154, 2.2, 378, 166, 1.0],
       // Curving gnarled root buttresses hugging the Taihu rock mound naturally
       [752, 346, 11.2, 734, 356, 7.2, 712, 361, 3.8, 694, 366, 1.6],
       [756, 348, 10.4, 774, 357, 6.4, 796, 362, 3.2, 812, 368, 1.4],
@@ -43345,7 +43565,21 @@ function createSnowArt() {
       [524, 102, 2.1, 494, 86, 1.4, 464, 86, 0.85]
     ];
     drawPlumWood(plumTrunk, plumSnow, limbs);
+    for(let j=0;j<14;j++){
+      const a=limbs[0], points=[];
+      for (const {X,Y,d,nx,ny} of sampleLimb(a)){
+        const k=(j/7-1+.12*sin(Y*.1+j)+.05*sin(X*.4))*d*.84;
+        if(Y>196)points.push(X+nx*k,Y+ny*k);
+      }
+      for(let b=0;b<points.length-4;b+=4)if(r.rand()>.23){
+        line(plumTrunk,points[b],points[b+1],points[b+4]+r.I(-1,1),points[b+5],['#150f2166','#b7765330','#e9a4633d','#21132280'][j%4]);
+      }
+    }
 
+    for(let j=0;j<156;j++){
+      const a=r.R(0,1),x=725+26*a*a+r.R(-12,9),y=275+a*75;
+      rect(plumTrunk,x,y,j%2+1,r.I(2,7),r.pick(['#866054','#462432','#261e32','#5a3b3c','#412339']));
+    }
     // Anchor the tree roots organically into mossy stones, winter sedges & fallen petals so toes never float on snow
     frostRock(plumTrunk, r, 718, 368, 20, 10, true);
     frostRock(plumTrunk, r, 786, 370, 18, 9, true);
@@ -43355,13 +43589,13 @@ function createSnowArt() {
 
     // Pass C: Rich multi-tone pixel-art crimson plum clusters with slender interior twigs & twilight translucency
     for (const [x, y, w, h] of crowns) {
-      const cnt = round(w * 0.23);
+      const cnt = round(w * 0.16);
       for (let j = 0; j < cnt; j++) {
         const a = r.R(0, tau), l = sqrt(r.rand());
         const u = x + cos(a) * w * l, v = y + sin(a) * h * l;
         if (j % 3 === 1) path(plumTrunk, [x, y + 4, u - 5, v + 3, u + 4, v - 2], '#291524');
         const useLit = v < y - 3 || x < 565;
-        foliage(plumTrunk, r, u, v, r.I(6, 15), r.I(4, 10), useLit ? plumLit : plumDeep, clamp((y - v) / 18, -0.8, 0.95), true);
+        foliage(plumTrunk, r, u, v, r.I(5, 12), r.I(3, 8), useLit ? plumLit : plumDeep, clamp((y - v) / 18, -0.8, 0.95), true);
       }
     }
 
@@ -43394,6 +43628,19 @@ function createSnowArt() {
       dot(plumTrunk, x + r.R(-1.25, 1.25) * w, y + r.R(-1.2, 1.35) * h, r.pick(['#e84f56', '#ff9b8e', '#ffd4b8', '#c2293a']), r.I(1, 2));
     }
 
+    // 小枝高低有别，雪铺在花冠的迎风面。
+    for(const [x,y,w,h] of crowns){
+      for(let j=0;j<3;j++){
+        const u=x+r.R(-1,1)*w,v=y-r.R(.65,1.28)*h;
+        path(plumTrunk,[x,y,u-6,v+4,u,v,u+6,v-1],'#3c1429');
+        snowPlumFlower(plumTrunk,u,v,r.I(2,5),.5,j);
+        for(let q=-10;q<10;q++){
+          const sy=v+3+q*.14-1.3*cos(q*.42),z=round(4*(1-abs(q)/10))+r.I(0,1);
+          rect(plumSnow,u+q,sy,1,z+2,'#789aba');
+          rect(plumSnow,u+q,sy,1,z,'#e3f0f8');
+        }
+      }
+    }
     // Subtle warm twilight horizon rim wash clipped strictly to the sunward side of the plum canopy
     plumTrunk.save();
     plumTrunk.globalCompositeOperation = 'source-atop';
@@ -43489,6 +43736,33 @@ function createSnowArt() {
       rect(c, px, py, r.I(2, 3), 2, i % 3 ? '#cf3442' : '#f07272');
       if (i % 2 === 0) dot(c, px, py + 2, '#3d5476', 1);
     }
+    // 近处探进来的梅枝，与右上方老梅形成对角。
+    for(const branch of [
+      [84,436,131,402,177,399,214,382,244,377],
+      [126,408,141,377,137,358,153,339],
+      [144,383,174,360,201,354],
+      [171,400,197,411,239,407,263,414],
+      [209,385,214,367,224,361]
+    ]){
+      for(let i=2;i<branch.length;i+=2){
+        const [x,y,u,v]=branch.slice(i-2,i+2);
+        const w=max(1,(branch.length-i)*(branch[0]===84?1:0.56));
+        line(c,x,y,u,v,'#24182e',round(w)+1);
+        line(c,x,y-1,u,v-1,'#794053',max(1,round(w/2)));
+        for(let j=0;j<30;j++){
+          const t=r.rand(),a=x+(u-x)*t,b=y+(v-y)*t-w/2;
+          if(j%2)rect(c,a,b,3,2,'#cedff6');
+          if(j%7===0)oval(c,a,b-r.I(1,5),2,3,'#a82244');
+        }
+        snowPlumFlower(c,u,v,r.I(5,10),0.48,r.R(0,tau));
+        snowPlumFlower(c,u-9,v+6,5,0.22,r.R(0,tau));
+      }
+    }
+    for(const side of [-1,1])for(let j=0;j<22;j++){
+      const x=480+side*r.I(210,380),y=r.I(413,433);
+      foliage(c,r,x,y,r.I(8,22),r.I(6,17),pinePal,-.1,false,.33);
+      if(j%2)winterTuft(c,r,x,y,r.I(11,28),mossPal,true);
+    }
     return c;
   })();
 
@@ -43499,7 +43773,611 @@ function createSnowArt() {
     [780, 194, 72, 48]
   ];
 
-  return { sky, farRidge, fence, slope, plumTrunk, plumSnow, lanternBase, lanternSnow, front, plumBlossoms, crowns };
+  return { sky, westPine, farRidge, fence, slope, plumTrunk, plumSnow, lanternBase, lanternSnow, front, plumBlossoms, crowns };
+}
+</script>
+<script>
+'use strict';
+// 卷五 · 分景片烘焙冷暖两组像素。树、雪坡和远山各自受光，保留纸景转动时的遮挡。
+function snowSolstice(art) {
+  const rng=createRng(50217),lerp=(x,y,u)=>x+(y-x)*u;
+  const sky=sheet(1440,860);
+  sky.translate(240,160);
+  rect(sky,-240,-160,1440,860,ramp(sky,-36,450,
+    ['#0c112d','#201739','#602447','#cb4c58','#ffc67a','#fb9678','#974264','#302040','#0c1029']));
+  glow(sky,356,154,305,136,'#ffe2a4ea');
+  for(let i=0;i<62;i++){
+    const x=rng.I(-20,970),y=rng.I(65,225),w=rng.I(12,80);
+    for(let j=0;j<7;j++)rect(sky,x+rng.I(-32,20),y+rng.I(-4,3),w*rng.R(.2,1),rng.I(1,2),
+      j<4?'#56294223':y<92?'#ffce8f42':'#fff1bc68');
+  }
+  for(const s of [-1,1])glow(sky,480+540*s,198,399,293,'#10162ce8');
+  glow(sky,480,480,720,212,'#101629fc');
+  sky.resetTransform();
+  // 留住雪夜蓝紫的边缘。日出只照亮山口，天幕两侧仍能看清金丝与烟花。
+  for(const c of [sky,art.sky]){
+    c.save();c.translate(240,160);
+    for(const x of [-65,1025])glow(c,x,190,445,425,'#070c27ed');
+    rect(c,-240,-160,1440,320,ramp(c,-40,200,['#080e27ca','#090d2899','#11103600']));
+    glow(c,480,524,1030,154,'#080e21d9');
+    if(c===art.sky){
+      pixelGlow(c,266,98,95,76,'#89c4ff65',8,1.68);
+      pixelGlow(c,266,98,39,38,'#cedeffaa',7,1.52);
+      oval(c,266,98,15,15,'#adceef');
+      oval(c,265,97,14,14,'#daebfa');
+      oval(c,264,96,12,12,'#e3f1fd');
+      rect(c,217,102,87,2,'#28345283');
+      rect(c,244,106,65,1,'#324c7284');
+    }
+    c.restore();
+  }
+  const solarSky=sheet(1440,860);
+  const skySource=art.sky.canvas;
+  let skyStep=-1;
+  function illuminate(a) {
+    const f=round(a*96);
+    if(skyStep===f)return;
+    skyStep=f;
+    const c=solarSky;
+    c.drawImage(skySource,0,0);
+    if(!f)return;
+    c.save();c.globalAlpha=f/96;c.drawImage(sky.canvas,0,0);
+    c.restore();
+  }
+  // 斜射晨光按原像素明度分色。雪顶偏蜜色，松针和背光岩面仍保留青紫。
+  function facet(src,ground=false) {
+    const c=card(),im=src.getImageData(0,0,960,540),p=im.data;
+    for(let i=0;i<p.length;i+=4){
+      if(!p[i+3])continue;
+      const x=(i/4)%960,y=floor(i/3840);
+      const v=(p[i]+2*p[i+1]+p[i+2])/1020;
+      const beam=ground ? .68+.14*sin(.04*x-.066*y)+.11*cos(x*.095-y*.126):.84;
+      const k=beam*clamp(1.15-abs(x-360)/780);
+      const shot=ground&&v>.44&&(((x+y)%4===0)||((x-y)%9===0))?8:0;
+      p[i]=p[i]*.91+k*(27+v*123)+shot;
+      p[i+1]=p[i+1]*.83+k*(4+v*63)+shot;
+      p[i+2]=p[i+2]*.74+18+shot;
+    }
+    c.putImageData(im,0,0);
+    return c;
+  }
+  const gold={};
+  for(const key of ['farRidge','westPine','fence','slope','plumTrunk','front']) gold[key]=facet(art[key],key==='slope');
+  function draw(c,key,a,dx=0) {
+    c.drawImage(art[key].canvas,dx,0);
+    if(a>0){c.save();c.globalAlpha*=a;c.drawImage(gold[key].canvas,dx,0);c.restore()}
+  }
+  // 受光的一侧先开花，簇间留缝。每一层都长在原有梅枝上。
+  const petals=Array.from({length:4},()=>card());
+  for(const [x,y,r] of art.plumBlossoms){
+    const layer=petals[clamp(floor((x-355)/127),0,3)];
+    for(let j=0;j<8;j++){
+      const ax=x+rng.gaussian()*10,ay=y+rng.gaussian()*7;
+      snowPlumFlower(layer,ax,ay,rng.R(2.1,5.6),rng.R(.28,.95),rng.R(0,tau));
+      dot(layer,ax,ay,'#ffdf99');
+    }
+  }
+  function bloom(c,a) {
+    c.save();
+    petals.forEach((v,i)=>{c.globalAlpha=smooth((a-.17*i)*2.1);if(c.globalAlpha>0)c.drawImage(v.canvas,0,0)});
+    c.restore();
+  }
+  // 喜鹊落脚的外挑细枝，避开树冠暗面。
+  for(const c of [art.plumTrunk,gold.plumTrunk]){
+    path(c,[487,115,449,95,418,98,404,88,388,88],'#30192b',3);
+    path(c,[484,112,450,93,418,96,403,86,388,86],'#d18a66');
+    path(c,[456,100,428,86,417,70],'#432035',2);
+    for(const [x,y] of [[387,87],[405,91],[418,71],[423,85],[452,97]])snowPlumFlower(c,x,y,4,.48,0);
+  }
+  function flight(f){
+    const p=snowAt(.56);
+    return [lerp(p.x-36,395,f)+sin(f*PI)*108,lerp(p.y-55,80,f)-sin(f*PI)*71];
+  }
+  function bird(c,f,t,chirp){
+    if(f<=0)return;
+    const land=f>=1,wing=sin(14*PI*f);
+    const [x,y]=flight(f).map(round);
+    c.save();c.translate(x,y);
+    const s=.56+.66*smooth(f*2.1);
+    c.scale(s,s);
+    const ink='#101627';
+    if(land){
+      for(const dx of [-3,2])line(c,dx,3,dx+1,7,ink);
+      c.rotate(.033*sin(t*3));
+    }else{
+      c.rotate(-.54*sin(f*PI));
+      if(f>.555)c.scale(-1,1);
+    }
+    const tip=round((land?13:7)+1.5*sin(t*3));
+    path(c,[-3,-1,-18,tip-5,-29,tip],ink,3);
+    path(c,[-6,1,-19,tip-1,-25,tip+2],'#1d5068',2);
+    oval(c,0,0,9,5,ink);oval(c,1,2,6,3,'#fff4db');
+    oval(c,6,-4,4,4,ink);dot(c,7,-5,'#ffe5aa');
+    line(c,9,-4,14,-4-(chirp?2:0),'#3b2032',2);
+    if(chirp)line(c,9,-4,13,-3,'#582435');
+    if(land){
+      rect(c,8,-5,1,1,'#fbedca');
+      oval(c,-4,-1,6,3,'#1f354d');rect(c,-7,-3,6,2,'#f8f5eb');
+    }else{
+      for(let j=0;j<7;j++){
+        line(c,2-j,0,-6-j*2,round((-18+j)*wing),ink,3);
+        line(c,2-j,-1,-j-3,round(-9*wing),j<3?'#f9f8fc':'#36748b',2);
+      }
+    }
+    c.restore();
+  }
+  return {sky:solarSky,illuminate,draw,bloom,bird,flight};
+}
+</script>
+<script>
+'use strict';
+// 日出时，五瓣金梅从日轮向外舒展。云与星在后，远山和真梅压住日轮下缘。
+function snowDawn(quiet) {
+  const r=createRng(12631);
+  const disk=sheet(232,232),halo=sheet(232,232);
+  for(const c of [disk,halo])c.translate(116,116);
+  const at=(a,d)=>[d*cos(a),d*sin(a)];
+  pixelGlow(halo,0,0,114,114,'#ff823097',12,1.26);
+  for(let i=0;i<160;i++){
+    const a=tau*i/160-PI/2;
+    const d=60+9*cos(5*(a+PI/2));
+    const end=d+(i%8===0?18:i%2===0?8:3)+r.R(0,4);
+    line(halo,...at(a,d-9),...at(a,end),i%4?'#ffb64e59':'#ffdc7acd');
+    if(i%8===0)diamond(halo,...at(a,end+3),1.6,'#ffdf8c');
+  }
+  for(let k=0;k<5;k++){
+    halo.save();halo.rotate(k*tau/5);
+    const petal=new Path2D('M0 -28 C-12 -36 -42 -43 -26 -63 C-16 -77 -4 -73 0 -70 C4 -73 16 -77 26 -63 C42 -43 12 -36 0 -28Z');
+    const grad=halo.createLinearGradient(0,-70,0,-35);
+    grad.addColorStop(0,'#ffab2c45');grad.addColorStop(.35,'#ff682d8c');grad.addColorStop(1,'#fff7b633');
+    halo.fillStyle=grad;halo.fill(petal);
+    halo.strokeStyle='#ffc767';halo.lineWidth=1.4;halo.stroke(petal);
+    halo.scale(.89,.94);halo.strokeStyle='#ffe4959e';halo.stroke(petal);
+    for(let j=-2;j<=2;j++){
+      const dx=j*8,y=-62+abs(j)*3;
+      line(halo,0,-38,dx,y,'#ffce6ca3');
+      oval(halo,dx,y,1.6,1.6,'#fff6b4');
+    }
+    halo.restore();
+  }
+  // 金边内的色线与云气分开绘制，留下朱金渐层。
+  for(const [d,col] of [[45,'#ffbc58'],[44,'#da5822'],[42,'#ffdf8a'],[40,'#af4421']]) oval(disk,0,0,d,d,col);
+  for(let y=-38;y<=38;y++){
+    const w=round(sqrt(38*38-y*y));
+    const phase=(y+38)/76;
+    const g=round(216-phase*114+8*sin(y*.28)),b=round(107-67*phase);
+    rect(disk,-w,y,w*2+1,1,'rgb(255,'+g+','+b+')');
+    for(let j=0;j<4;j++)dot(disk,r.I(-w,w),y,j%2?'#fff0a832':'#cb653430');
+  }
+  for(let i=0;i<60;i++)dot(disk,...at(i*tau/60,43),'#fff5aa',i%5?1:2);
+  for(const [x,y,w] of [[-52,13,48],[-54,17,69],[10,6,42],[-12,26,73],[19,-12,31],[-46,-9,12]]){
+    rect(disk,x,y,w,1,'#ffeda0c4');
+    rect(disk,x+w*.2,y+2,w*.68,1,'#bd433972');
+  }
+  function rise(c,t,sun){
+    if(sun<=0)return;
+    c.save();c.translate(335,round(201-94*sun));
+    c.globalAlpha=smooth(sun*1.55);
+    const k=.56+.44*sun;
+    c.scale(k,k);
+    c.save();
+    const open=smooth((sun-.15)/.85);
+    const swell=.5+.5*open+.024*sin(t*1.35);
+    c.scale(swell,swell);c.rotate(-.28*(1-open));
+    c.globalAlpha*=open;
+    c.drawImage(halo.canvas,-116,-116);c.restore();
+    c.drawImage(disk.canvas,-116,-116);
+    for(let j=0;j<5;j++){
+      const a=tau*j/5-PI/2;
+      const f=.5+.5*cos(2.3*t+j*1.256);
+      c.globalAlpha=f*open;
+      const [x,y]=at(a,71*swell);
+      pixelGlow(c,x,y,15,15,'#ffa628d0');gleam(c,x,y,1+f*2,'#fff6be');
+    }
+    c.restore();
+  }
+
+  // 每只喜鹊的近翅、远翅和尾羽分别摆动。收翅时只剩窄小的侧影。
+  function magpie(c,x,y,size,phase,bank,opacity) {
+    c.save();c.translate(round(x),round(y));c.rotate(bank);c.scale(size,size);
+    c.globalAlpha=opacity;
+    const ink='#101629';
+    function wing(back){
+      const a=phase+(back ? .45 : 0),flap=sin(a);
+      const span=24*flap;
+      const sweep=6*cos(a);
+      c.save();
+      c.translate(back?-3:1,0);
+      for(let i=0;i<9;i++){
+        const x=3+i*2;
+        const dx=-12+3.7*i+sweep+i*i*.09;
+        const dy=span*(1.12-i*.053)+.95*i;
+        const midX=-7+i*1.6+sweep*.4,midY=-span*.6-1;
+        line(c,x*.4,0,midX,midY,ink,4);
+        line(c,midX,midY,dx,-dy,ink,3);
+        line(c,midX,midY,dx,-dy+1,back?'#364767':i<3?'#62d7d7':'#26759b',1);
+        if(i<6)line(c,midX,midY,midX+(dx-midX)*.62,midY-(dy+midY)*.62,back?'#9aabc1':'#fff1ce',2);
+        dot(c,dx,-dy,'#ffcb72',1);
+      }
+      path(c,[0,1,-8+sweep*.4,-span*.6-2,-13+sweep,-span*1.12],'#ffe9b0');
+      c.restore();
+    }
+    wing(true);
+    for(let j=0;j<3;j++){
+      const tip=5+sin(phase*.5)*2+j*3;
+      line(c,6,1,36-j*3,tip,ink,4);
+      line(c,8,1,36-j*3,tip,j===0?'#eda961':'#32869b',1);
+    }
+    oval(c,0,0,12,6,ink);oval(c,-1,2,7,4,'#ffedd2');
+    wing(false);
+    oval(c,-9,-3,5,5,ink);dot(c,-11,-4,'#ffcf65',2);
+    line(c,-13,-4,-19,-3,'#e6a058',2);
+    path(c,[-13,-7,-9,-8,-5,-7,0,-6],'#ffebad');
+    c.restore();
+  }
+  function flock(c,elapsed) {
+    if(elapsed<=0)return;
+    // 从树冠右后方升起，掠过金日再没入松林。近处两只速度更快。
+    const t=quiet?1.91:elapsed%10.4;
+    const group=[[0,0,.44,0],[.46,-20,.66,1.7],[.92,16,.37,4.6],[1.42,4,1,2.4],
+      [1.92,-16,.54,.5],[2.38,26,.76,3.9],[2.8,-3,.38,4.8]];
+    for (const [lag,dy,scale,a] of group) {
+      const progress=(t-lag)/(5.1-1.32*scale);
+      if(progress<0||progress>1)continue;
+      const x=861-806*progress;
+      const y=59+dy+82*(2*progress-1)**2+sin(progress*10+a)*8;
+      const opacity=smooth(progress*8)*smooth((1-progress)*8);
+      const wing=progress*38+a+1.3*sin(progress*10+a);
+      magpie(c,x,y,scale*(.86+.22*sin(progress*PI)),wing,.33-.74*progress,opacity);
+    }
+  }
+  return {rise,flock};
+}
+
+function snowFestival(quiet) {
+  const rng=createRng(46271), dawn=snowDawn(quiet);
+  // 云头卷丝与细碎雪星在远山后。边角压暗，中间留出月与日的位置。
+  const sky=sheet(1440,700);
+  sky.translate(240,160);
+  for(let i=0;i<1940;i++){
+    const x=rng.I(-190,1150),y=round(45+sin(.008*x)*39+rng.gaussian()*53);
+    if(hypot(x-266,y-98)<28)continue;
+    dot(sky,x,y,rng.pick(['#f8d09298','#fef7e75d','#a7c8ff8c','#ffbf854f','#e8ddff55']),i%83===0?2:1);
+  }
+  function clouds(x,y,s,side){
+    sky.save();sky.translate(x,y);sky.scale(s*side,s);
+    const d='M-96 26Q-50 26 -29 6C-4 -19 31 -10 24 5C22 12 6 15 7 5C8 2 13 1 12 6 M24 7C45 12 49 -21 30 -24C38 -50 72 -40 65 -21C61 -7 41 -13 49 -23C51 -25 55 -24 55 -21 M65 -21C84 -32 115 -6 92 5C77 11 69 -3 81 -4 M95 3Q118 2 130 17Q137 22 160 21L85 23Q22 18 -26 37L35 31Q56 28 84 30';
+    const cloud=new Path2D(d);
+    for(let i=5;i>=0;i--){
+      sky.strokeStyle=i===0?'#ffc676ad':i===4?'#ffbe7249':'#ff9b5226';
+      sky.lineWidth=i===0?1.45:1;
+      sky.stroke(cloud);
+      sky.translate(1,-2);
+    }
+    sky.restore();
+  }
+  clouds(-26,265,1.15,1);clouds(1008,224,1.05,-1);
+  sky.globalAlpha=.45;
+  clouds(213,476,.58,1);clouds(749,477,.62,-1);
+  sky.globalAlpha=1;
+  clouds(823,314,.58,1);clouds(171,174,.59,-1);
+  const stars=Array.from({length:74},()=>[rng.I(-52,1010),rng.I(6,199),rng.R(0,tau)]);
+  function heaven(c,t,sun) {
+    c.save();
+    c.globalAlpha=.62+.25*sun;
+    c.drawImage(sky.canvas,-240,-160);
+    for(const [x,y,phase] of stars) {
+      const f=.52+.48*sin(t*1.8+phase);
+      c.globalAlpha=f*f*.89;
+      if(f>.91) gleam(c,x,y,1.45,'#fff1ca');
+      else dot(c,x,y,'#e0f3ff',2);
+    }
+    c.restore();
+  }
+  // 绣球灯用透光的五瓣外壳与金属花心。不同高度的流苏各有摆动。
+  function makeLamp(on) {
+    const c=sheet(42,48);c.translate(21,24);
+    const edge=on?'#fc9139':'#864545',ink='#501c32';
+    for(const s of [-1,1]){
+      path(c,[-9,14*s,-11,16*s,0,19*s,11,16*s,9,14*s],ink,3);
+      rect(c,-9,16*s-1,19,2,on?'#ffca68':'#cf7d50');
+    }
+    for(let j=0;j<5;j++){
+      const a=tau*j/5-PI/2,x=round(cos(a)*8),y=round(sin(a)*8);
+      oval(c,x,y,9,9,ink);
+      oval(c,x,y,8,8,edge);
+      oval(c,x,y,7,7,on?'#ff5c23':'#a52c40');
+      oval(c,x,y,6,6,on?'#ed6027':'#c93c42');
+      line(c,0,0,round(x*1.78),round(y*1.78),on?'#ffe990':'#ff9651');
+    }
+    for(const [r,cold,warm] of [[11,'#a62437','#ffbd53'],[9,'#7c1931','#a83a23'],[8,'#ec5e39','#ff8230'],[5,'#ffab58','#ffca58']]){
+      oval(c,0,0,r,r,on?warm:cold);
+    }
+    for(let j=0;j<5;j++){
+      const a=j*tau/5-PI/2;
+      oval(c,round(5*cos(a)),round(5*sin(a)),3,3,on?'#ffe9a4':'#fb9352');
+      dot(c,round(5*cos(a)),round(5*sin(a)),on?'#ff8a37':'#b12a31',2);
+    }
+    diamond(c,0,0,4,on?'#ffffff':'#ffe49a');
+    for(const s of [-1,1]){
+      rect(c,-8,16*s,17,2,'#69232a');
+      rect(c,-6,16*s,13,1,'#ffc868');
+      diamond(c,0,19*s,2,on?'#ffdb7e':'#d58146');
+    }
+    return c.canvas;
+  }
+  const cold=makeLamp(false),hot=makeLamp(true);
+  // 挂点、垂距、前后景深、亮灯延时。背枝先画，让树冠盖住绳头和一部分灯罩。
+  // 灯身与流苏按深度一起缩放，镜头移动时只改变绳子的投影角，不挪动枝上的悬点。
+  const pine=[[143,202,34,.08,.04],[184,209,43,-.34,.28],[269,198,26,-.24,.5]];
+  const plum=[[391,163,38,-.27,.04],[451,147,55,-.14,.32],[534,140,38,.23,.48],
+    [658,214,33,.40,.71],[696,151,35,.29,.99],[774,180,66,.68,1.18],[833,178,29,-.18,1.38]];
+  function lamps(c,isPine,t,elapsed,point,behind,shake=0) {
+    const group=isPine?pine:plum;
+    const plane=isPine?-.05:.22;
+    const [bx,by]=point(480,0,plane);
+    for(const [x,y,h,depth,delay] of group) {
+      if((depth<plane)!==behind)continue;
+      const k=.56/(1-.78*depth);
+      const [px,py]=point(480,0,depth);
+      const lean=-Math.atan2(px-bx,h+py-by);
+      const strength=clamp(.79+depth*.43);
+      const dt=elapsed-delay;
+      const lit=elapsed<0 ? 0 : quiet?1:smooth(dt/.41);
+      const flash=!quiet&&dt>=0&&dt<1?sin(dt*PI)**3:0;
+      const pulse=.89+.10*cos(t*3+delay*6);
+      c.save();c.translate(x,y);
+      c.rotate(lean);
+      if(!quiet)c.rotate(.048*sin(t*(2.24-.75*k)+delay*4)+shake*.2);
+      c.globalAlpha=strength;
+      line(c,0,-4,0,h-10*k,'#5a1631',k>.7?2:1);
+      line(c,0,0,0,h-14*k,lit>.5?'#ffd578':'#d45644');
+      diamond(c,0,(h-15*k)*.47,2,'#ffd98c');
+      c.translate(0,h);c.scale(k,k);
+      pixelGlow(c,0,0,59,57,'#ff5225bf',7,1.63,.29+lit*.65);
+      c.drawImage(cold,-21,-24);
+      c.globalAlpha=lit*strength;
+      if(lit)c.drawImage(hot,-21,-24);
+      c.globalAlpha=strength;
+      c.save();c.translate(0,19);
+      if(!quiet)c.rotate(.12*sin(t*2.2+x)+.3*shake);
+      diamond(c,0,4,3,'#881a30');diamond(c,0,4,2,'#fbba46');
+      for(let j=-2;j<=2;j++)line(c,j*.64,7,j*1.35,19+cos(j)*4,j%2?'#b51c34':'#f44529');
+      rect(c,-2,8,5,2,'#ffbe6d');
+      c.restore();
+      if(lit>0){
+        pixelGlow(c,0,0,39,35,'#ffac3324',7,1.4,lit*pulse);
+        if(flash>0){
+          pixelGlow(c,0,0,56,53,'#ff9934bb',7,1.6,flash);
+          gleam(c,0,0,8*flash,'#fff9af');
+        }
+      }
+      c.restore();
+    }
+  }
+  // 用前后两股金丝绕着喜鹊上升。落枝之后，细线末端逐渐散成星点。
+  function feather(c,flight,u) {
+    if(quiet||u<0||u>1.68)return;
+    c.save();
+    for(let j=0;j<58;j++){
+      const f=u-j/91;
+      if(f<0||f>1)continue;
+      const [x,y]=flight(f),a=1-j/58;
+      c.globalAlpha=a*a;
+      if(j%5===0)pixelGlow(c,x,y,15,14,'#ffc25fa9');
+      for(const s of [-1,1]){
+        const dx=s*sin(f*19)*j*.21,dy=s*cos(f*13)*j*.12;
+        dot(c,x+dx,y+dy,s<0?'#fff6b1':'#ffb952',j<20?3:2);
+      }
+      if(j%6===0)gleam(c,x+sin(f*21)*j*.46,y+cos(j)*j*.35,1.8,'#ffe9ae');
+    }
+    c.restore();
+  }
+
+  // 每一丛梅心先透金，再露出浅色复瓣。高光随风错开，晚霞里保留暗枝。
+  const buds=[];
+  for(let j=0;j<138;j++){
+    const [x,y,r]=rng.pick([[412,150,29],[477,110,32],[542,91,42],[608,132,30],[535,148,42],[686,173,53],[729,140,34],[783,194,40],[505,219,42],[593,213,33],[818,181,24],[794,228,17]]);
+    const a=x+rng.R(-r,r);
+    buds.push([a,y+rng.R(-13,8),rng.R(1.6,5.3),rng.R(0,tau),(a-370)*.003+rng.R(0,.44)]);
+  }
+  function blossom(c,t,elapsed) {
+    if(elapsed<0)return;
+    c.save();
+    for(const [x,y,r,phase,delay] of buds) {
+      const u=elapsed-delay;
+      if(!quiet&&u<=0)continue;
+      const glow=.5+.5*sin(phase+t*1.75);
+      const power=quiet?1:smooth(u/.5);
+      const hot=quiet?0:sin(PI*clamp(u/1.3));
+      c.globalAlpha=power*(.41+.44*glow);
+      if(r>3.5)pixelGlow(c,x,y,13,12,'#ff97378f',6,1.41,.62+hot*.36);
+      if(r>3)for(let j=0;j<5;j++){
+        const a=tau*j/5+phase;
+        oval(c,x+cos(a)*r*.69,y+sin(a)*r*.68,1.56,1.42,j%2?'#ffac56':'#ffe2a5');
+      }
+      dot(c,x,y,'#fffada',2);
+      if(hot>.66||glow>.961)gleam(c,x,y,r*.54,'#fff9d9');
+    }
+    c.restore();
+  }
+  // 山后梅焰。每朵外轮廓由五瓣曲线采样，另有一圈花蕊和垂金。
+  const palettes=[
+    ['#fffce2','#ffda74','#ff7e35','#ff9a38a6'],
+    ['#ffe9c7','#ffadb0','#ff567a','#fb496785'],
+    ['#e3fffd','#95f9fa','#559de4','#57d7ff7e']
+  ];
+  const blooms=[
+    [0,101,132,43,0],[.36,826,107,43,1],[1.32,214,111,22,2],[2.48,903,181,24,0],
+    [3.38,64,174,33,1],[4.22,769,77,29,0],[5.51,173,121,29,0],[6.01,865,137,45,2],
+    [7.93,81,134,42,1],[8.25,727,80,21,1],[9.71,894,157,38,0],[10.38,211,115,23,2]
+  ].map(([at,x,y,r,color])=>{
+    const rot=rng.R(-.24,.24)-PI/2;
+    const sparks=[];
+    for(let i=0;i<156;i++){
+      const ring=i<90, core=i>=132;
+      const a=(ring?i/90:rng.rand())*tau;
+      const petals=.55+.47*sqrt(.5+.5*cos(5*a));
+      const reach=r*(ring?petals*rng.R(.965,1.04):core?rng.R(.12,.31):rng.R(.42,.92));
+      sparks.push([cos(a+rot)*reach,sin(a+rot)*reach,rng.R(1.45,2.52)*(core ? .66 : 1),rng.R(9,26),rng.R(0,tau)]);
+    }
+    return {x,y,r,at,sparks,pal:palettes[color]};
+  });
+  function fireworks(c,elapsed) {
+    if(elapsed<0)return;
+    c.save();
+    for(const {x,y,r,at,sparks,pal} of blooms){
+      const dt=(quiet?1.05:elapsed%12)-at;
+      if(dt<0||dt>2.97)continue;
+      if(dt<.43){
+        const f=dt/.43;
+        for(let i=0;i<17;i++){
+          const u=max(0,f-i*.014);
+          c.globalAlpha=1-i/17;
+          dot(c,x-13*(1-u)+2*sin(tau*u),y+137*(1-u)**2,pal[i>3?1:0],i>5?1:2);
+        }
+        c.globalAlpha=1;
+        continue;
+      }
+      const t=dt-.43;
+      c.globalAlpha=1;
+      pixelGlow(c,x,y,66,64,pal[3],7,1.47,Math.exp(-2.6*t));
+      if(t<.36)gleam(c,x,y,8*(1-t/.36),pal[0]);
+      const fly=1-Math.exp(-3.62*t);
+      for(const [dx,dy,life,g,a] of sparks) {
+        if(t>life)continue;
+        const b=t/life,shine=.7+.3*cos(a+t*16);
+        const px=x+dx*fly+2*t*t,py=y+dy*fly+g*t*t*.43;
+        const power=(1-smooth((b-.41)/.59))*(.25+.75*shine);
+        const old=max(0,t-.137),tail=1-Math.exp(-3.62*old);
+        c.globalAlpha=power*.56;
+        line(c,x+dx*tail+2*old*old,y+dy*tail+g*old*old*.43,px,py,pal[2]);
+        c.globalAlpha=power;
+        dot(c,px,py,b<.35?pal[0]:pal[1],shine>.72?2:1);
+        if(shine>.88 && b<.74)pixelGlow(c,px,py,6,6,pal[3]);
+      }
+    }
+    c.restore();
+  }
+
+  // 只采样过去一小段雪径。后蹄附近最亮，越远越细，收步时从尾端收回。
+  const spray=Array.from({length:98},(_,i)=>[i/98,rng.R(.65,1.38),rng.R(-1,1),rng.R(0,tau)]);
+  function track(c,steps,ride,t,power) {
+    if(!power)return;
+    const length=min(ride,.30)*power;
+    const head=snowAt(ride);
+    const tip=head.x-18;
+    const knot=steps[steps.length-1];
+    const throb=knot?Math.exp(-5*(t-knot.born)):0;
+    c.save();
+    const dx=.8*sin(t*7);
+    // 溅雪的雾光和靠地的反射分开，金芯沿弧线穿过冰蓝的尾焰。
+    const points=[];
+    for(let i=0;i<=56;i++){
+      const q=i/56;
+      const p=snowAt(ride-q*length);
+      const x=p.x-18-12*q*power;
+      const y=p.y+4-10*q+sin(10*q-t*4.7)*q*6;
+      points.push([x,y]);
+      if(!(i%3)){
+        c.globalAlpha=power*(1-q)**1.45;
+        pixelGlow(c,x,y,26,17,'#1cbeffaa',7,1.56);
+        pixelGlow(c,x,p.y+7,22,6,'#84eaff61',5,1.48);
+      }
+    }
+    for(let band=0;band<6;band++){
+      let last;
+      for(let i=0;i<points.length;i++){
+        const q=i/56, u=1-q;
+        const [x,base]=points[i];
+        const y=base+(band===0?0:sin(7*q-t*4.1+band*1.3)*(1+11*q)+q*(band-3)*2.9);
+        if(last){
+          c.globalAlpha=power*u**1.18*(band===0 ? .92 : .69);
+          line(c,last[0],last[1],x,y,['#c2ffff','#34b4f8','#6ef6ff','#fff6be','#ffc561','#8deaff'][band],max(1,round(u*(band===0?5:2))));
+        }
+        last=[x,y];
+      }
+    }
+    // 两缕金色弧光从后蹄扬起，闪光沿弧向外走，末端散进雪雾。
+    for(let j=0;j<2;j++){
+      const phase=t*(j?6:4.7)+j*PI;
+      let prev;
+      for(let i=0;i<points.length;i++){
+        const q=i/56, lift=sin(PI*q);
+        const [x,y]=points[i];
+        const py=y-2-lift*(9+j*4+6*sin(phase-8*q));
+        if(prev){
+          const flash=(.5+.5*cos(phase-12*q))**4;
+          c.globalAlpha=power*(1-q**1.2)*(.47+.53*flash);
+          line(c,prev[0],prev[1],x,py,j?'#ffbd54':'#fff7b5',flash>.71?2:1);
+          if(flash>.985)gleam(c,x,py,3+throb,'#fffce6');
+        }
+        prev=[x,py];
+      }
+    }
+    for(const [start,speed,s,a] of spray){
+      const q=(start+t*.61*speed)%1;
+      const [x,y]=points[floor(q*56)];
+      const life=sin(PI*q)**.72;
+      const px=x+5*sin(a+t*3)*life;
+      const py=y-life*(11+19*s)+3*cos(q*10+a);
+      const gold=s>.38;
+      c.globalAlpha=power*life*(.73+.23*cos(q*14+a));
+      if(s>.86){
+        rect(c,px,py,2+2*abs(sin(a+q*7)),2,'#fa4154');dot(c,px+1,py-1,'#ffce93');
+      }else if(a>5.15){
+        gleam(c,px,py,life*3.25,gold?'#fff3b3':'#dfffff');
+      }else{
+        rect(c,px,py,1+speed,1.4,gold?'#ffd06b':'#8befff');
+      }
+    }
+    c.globalAlpha=power;
+    pixelGlow(c,tip,head.y+dx+3,24,15,'#b6ffffef',7,1.2,.78+.22*throb);
+    for(let j=steps.length-1;j>=0;j--){
+      const p=steps[j],f=(t-p.born)/.47;
+      if(f>1)break;
+      for(let k=0;k<12;k++){
+        const px=p.x-f*(9+2.7*k),py=p.y-4*f*(1-f)*(7+9*abs(cos(k*4)))+f*(k-7);
+        c.globalAlpha=power*(1-f);
+        dot(c,px,py,k%3?'#ceffff':'#fff4a6',k%2?1:2);
+      }
+    }
+    c.restore();
+  }
+
+  const drift=Array.from({length:104},()=>[rng.R(425,863),rng.R(70,205),rng.R(0,1),rng.R(-1,1),rng.R(0,tau)]);
+  function petals(c,t,sun) {
+    if(!sun)return;
+    c.save();
+    for(const [a,b,o,v,q] of drift){
+      const f=(t*(.12+.03*v)+o)%1;
+      const x=a-f*246+v*f*72+28*sin(f*6+q), y=b+f*235+15*sin(f*12+q);
+      if(y>428||x<123)continue;
+      const glint=.5+.5*cos(f*19+q);
+      c.globalAlpha=sin(PI*f)*sun*(v>0 ? .93 : .79);
+      if(v>.22){
+        const w=1+3*glint;
+        rect(c,x,y,w,2,q>3?'#ec2f45':'#ff745e');
+        dot(c,x+1,y-1,'#ffd1a4',2);
+      }else if(glint>.96)gleam(c,x,y,v<-.5?2:1,'#fff7bb');
+      else dot(c,x,y,'#ffe597',q>3?2:1);
+    }
+    c.restore();
+  }
+  function edging(c,t,power) {
+    if(!power)return;
+    c.save();
+    c.globalCompositeOperation='screen';
+    for(let i=0;i<17;i++){
+      const x=98+49*i;
+      const bright=.5+.5*cos(i*.63-t*2.4);
+      c.globalAlpha=power*(.26+.7*bright**4);
+      pixelGlow(c,x,440,40,9,'#ff8d2cab',5,1.53);
+      if(bright>.96)gleam(c,x+8,439,2,'#ffe795');
+    }
+    c.restore();
+  }
+  return {heaven,dawn,fireworks,lamps,feather,blossom,track,petals,edging};
 }
 </script>
 <script>
@@ -43507,10 +44385,15 @@ function createSnowArt() {
 // 卷五《踏雪寻梅》· 拂落右侧红梅积雪，唤出骑羊太子踏雪穿行三段（雪篱 → 雪坡 → 苍梅）。
 function createSnow(audio, onChange, quiet = false) {
   const scroll = snowScroll(), art = createSnowArt(), rng = createRng(55821);
+  const season=snowSolstice(art), festival=snowFestival(quiet);
+  let encore=-90;
+  season.illuminate(0);
+  let brush=0;
+  const daylight=()=>activated[1] ? smooth((age-times[1]-.18)/2.1) : 0;
   const anchors = [
-    ['plum',    '轻点右侧红梅，拂落枝头积雪',     564, 158,  0.22, 86],
+    ['plum',    '横拂梅枝，唤白羊踏雪',     564, 158,  0.22, 86],
     ['fence',   '轻点雪篱竹影，看骑羊童子出林',   254, 256, -0.14, 58],
-    ['slope',   '轻点雪坡松径，听笼中喜鹊报春',   424, 330,  0.06, 68],
+    ['slope',   '轻点雪坡松径，听喜鹊报春',   424, 330,  0.06, 68],
     ['tree',    '轻点苍梅树下，迎冬至阳生暖光',   584, 316,  0.14, 68],
     ['lantern', '轻点石灯雪帽，抖落积雪点暖灯',   282, 376,  0.34, 52]
   ];
@@ -43524,8 +44407,13 @@ function createSnow(audio, onChange, quiet = false) {
   let focus = -1, lampOn = false, snowCap = 1;
   const activated = [false, false, false], times = [-90, -90, -90];
   // Prince on white ram traversal state (active=false before first wake)
-  const rider = { active: false, u: 0, walking: false, walkPhase: 0, chirpUntil: -10, stopU: 0.90 };
-  const prints = [];    // Pixel hoofprints left in the snow behind the white ram
+  const rider = { active: false, u: 0, walking: false, chirpUntil: -10, stopU: 0.90 };
+  const gait = snowFootwork(rider.stopU);
+  const prints = []; // 记住落蹄时刻，供短促的雪尘喷溅取样。
+  function trailPower() {
+    if(quiet || !rider.walking)return 0;
+    return smooth(rider.u/.045)*smooth((rider.stopU-rider.u)/.058);
+  }
   const burst = [];     // Shaken branch snow clouds & crimson petals
   const flakes = Array.from({ length: 84 }, () => [
     rng.R(90, 880), rng.R(50, 445), rng.R(12, 26), rng.R(-14, -4), rng.R(0, tau), rng.rand() > 0.82 ? 2 : 1
@@ -43567,6 +44455,7 @@ function createSnow(audio, onChange, quiet = false) {
     if (activated.every(Boolean)) {
       completed = true;
       lastAt = age;
+      audio?.playInteraction('plumChime',.18);
     }
     onChange?.(completed);
   }
@@ -43582,13 +44471,18 @@ function createSnow(audio, onChange, quiet = false) {
 
   function activate(id) {
     if (id === 'plum') {
+      brush=0;
       plumAt = age;
+      if(completed && age-lastAt>.5 && age-encore>1.8){encore=age;audio?.playInteraction('plumChime',.18)}
       snowCap = max(0.12, snowCap - 0.78);
       audio?.playStar(4, 0.59);
       audio?.playInteraction('snowShake', 0.38);
       addSnowBurst(545, 162, 34, true);
       addSnowBurst(636, 190, 22, true);
-      startWalk(0);
+      if(!completed&&!rider.active)startWalk(0);
+    } else if(id==='magpie'){
+      rider.chirpUntil=age+1.2;
+      audio?.playInteraction('magpie',-.17);
     } else if (id === 'lantern') {
       lampOn = !lampOn;
       lanternAt = age;
@@ -43597,12 +44491,11 @@ function createSnow(audio, onChange, quiet = false) {
     } else {
       const i = ['fence', 'slope', 'tree'].indexOf(id);
       if (i < 0) return;
-      if (!rider.active) {
-        rider.active = true;
-        rider.u = max(0.06, stages[i].u - 0.06);
-        rider.walking = true;
-      } else if (rider.u < stages[i].u) {
-        rider.walking = true;
+      // 先点中后段景物也从篱边出发，避免跳过前段，导致无法入谱。
+      if(!rider.active)activate('plum');
+      if(i>0&&!activated[i-1]){
+        addSnowBurst(stages[i].x,stages[i].y-12,12);
+        return;
       }
       playStep(i);
     }
@@ -43610,16 +44503,14 @@ function createSnow(audio, onChange, quiet = false) {
 
   function tick(dt) {
     age += dt;
+    season.illuminate(daylight());
     if (rider.active && rider.walking) {
       const prev = rider.u;
       const speed = quiet ? 0.52 : 0.145;
       rider.u = min(rider.stopU, rider.u + dt * speed);
-      rider.walkPhase += dt * (quiet ? 14 : 6.4);
-      // Stamp crisp pixel hoofprints in the fresh snow every ~0.045 along the path
-      if (!prints.length || rider.u - prints[prints.length - 1].u >= 0.046) {
-        const pt = snowAt(rider.u);
-        prints.push({ u: rider.u, x: round(pt.x), y: round(pt.y + 1), born: age });
-        if (prints.length > 26) prints.shift();
+      const x = snowAt(rider.u).x;
+      while (prints.length < gait.contacts.length && gait.contacts[prints.length].land <= x) {
+        prints.push({...gait.contacts[prints.length],born:age});
       }
       for (let k = 0; k < 3; k++) {
         if (prev < stages[k].u && rider.u >= stages[k].u) playStep(k);
@@ -43633,37 +44524,22 @@ function createSnow(audio, onChange, quiet = false) {
     }
   }
 
-  // Subtle woven winter-solstice brocade plum-and-vine shimmer tracing the snow path as stages illuminate
-  function weaveTrail(c, time, energy, study) {
-    const strength = times.map((v, i) => study ? 1 : activated[i] ? smooth((age - v) / 0.6) : 0);
-    // Hoofprints stamped in the snow
-    for (let i = 0; i < prints.length; i++) {
-      const pr = prints[i];
-      const side = (i & 1) ? 2.5 : -2.5;
-      rect(c, pr.x - 2, pr.y + side, 3, 2, '#7d98b8');
-      dot(c, pr.x - 1, pr.y + side - 1, '#f4f9ff', 1);
-    }
-    // Luminous golden-ivory brocade embroidery thread woven gently behind the ram
-    for (let i = 0; i <= 90; i++) {
-      const u = i / 90;
-      const idx = u < 0.34 ? 0 : u < 0.66 ? 1 : 2;
-      const on = study ? 0.65 : (rider.active && u <= rider.u ? max(0.32, strength[idx]) : strength[idx]);
-      if (on < 0.05) continue;
-      const pt = snowAt(u);
-      const sway = sin(u * 22 + time * 1.4) * 3.5;
-      c.globalAlpha = clamp((0.28 + 0.45 * on + energy * 0.1) * (focus === 2 ? 1.2 : 1));
-      dot(c, pt.x, pt.y + 4 + sway * 0.45, i % 3 ? '#f4d98e' : '#fff5cf', 1);
-      if (i % 15 === 6 && on > 0.4) {
-        snowPlumFlower(c, pt.x, pt.y + 7 + (i % 2 ? 3 : -3), 2.5, on * 0.35, i);
-      }
-    }
-    c.globalAlpha = 1;
-  }
-
-  function render({ ctx, onCard, clipContours, hover, guides, study = false, audioEnergy = 0 }) {
+  function render({ ctx, onCard, point, opening, clipContours, hover, guides, study = false }) {
     const time = quiet ? 0 : age;
     const doneGlow = completed ? smooth((age - lastAt) / 1.1) : 0;
-    const layer = (d, base, g) => onCard(d, base, c => c.drawImage(g.canvas, 0, 0));
+    const sun=daylight(), ride=rider.active?rider.u:0;
+    const first=activated[0]?age-times[0]:-1;
+    const second=activated[1]?age-times[1]:-1;
+    const finish=completed?age-max(lastAt,encore):-1;
+    const spread=second<0?-1:quiet?4:second-1.22;
+    const shake=age-plumAt;
+    onCard(-.64,235,c=>{
+      festival.heaven(c,time,sun);
+      festival.dawn.rise(c,time,sun);
+      festival.fireworks(c,finish);
+      festival.dawn.flock(c,second-1.12);
+    });
+    if(opening>.97)onCard(.94,440,c=>festival.edging(c,time,doneGlow));
 
     ctx.save();
     clipContours(ctx);
@@ -43677,34 +44553,55 @@ function createSnow(audio, onChange, quiet = false) {
       });
     }
 
-    layer(-0.34, 250, art.farRidge);
+    onCard(-0.34,250,c=>{
+      season.draw(c,'farRidge',sun);
+      if(sun)pixelGlow(c,362,153,171,118,'#ffaf47ad',10,1.55,sun);
+      for(let i=0;i<18;i++){
+        const f=(time*0.13+i/18)%1;
+        c.globalAlpha=0.23*(1-f);
+        oval(c,374+f*28+sin(f*10-time)*5,216-f*49,1+f*8,2+f*2,'#fff1de');
+      }
+      c.globalAlpha=1;
+    });
 
     // Snow fence with subtle recoil when stage 1 triggers
     onCard(-0.14, 266, c => {
       const ft = age - fenceAt;
       const dx = !quiet && ft < 0.9 ? round(sin(ft * 20) * 2 * Math.exp(-ft * 3.5)) : 0;
-      c.drawImage(art.fence.canvas, dx, 0);
+      season.draw(c,'fence',sun,dx);
       if (focus === 3) pixelGlow(c, 260, 262, 92, 34, '#79a8d866', 4, 1.7);
     });
 
     // Minimalist Song-painting snow slope + hoofprints + prince on white ram!
     onCard(0.06, 336, c => {
-      c.drawImage(art.slope.canvas, 0, 0);
+      season.draw(c,'slope',sun);
+      oval(c,197,302,42,5,'#29365366');
       if (focus === 1) pixelGlow(c, 456, 336, 195, 58, '#eef6ff72', 4, 1.6);
       if (focus === 3) pixelGlow(c, 490, 355, 220, 62, '#6992bf58', 4, 1.7);
-      weaveTrail(c, time, audioEnergy, study);
+      pixelGlow(c,364,278,118,48,'#ffba7775',8,1.45,0.86+0.08*sin(time*2));
+      if(doneGlow) pixelGlow(c,486,318,221,88,'#ffd59a87',10,1.45,doneGlow);
+      festival.track(c,prints,ride,time,trailPower());
 
-      // Draw Prince on White Ram (also shown mid-slope in study preview if not yet awakened!)
-      const showPrince = rider.active || study;
-      if (showPrince) {
-        const u = rider.active ? rider.u : 0.56;
+    });
+    ctx.restore();
+    onCard(-.05,296,c=>{
+      festival.lamps(c,true,time,first,point,true);
+      season.draw(c,'westPine',sun);
+      festival.lamps(c,true,time,first,point,false);
+    });
+    ctx.save();
+    clipContours(ctx);
+    onCard(.06,336,c=>{
+      // 开卷即见骑羊童子，尚未出发时停在竹篱前。
+      {
+        const u = study && !rider.active ? .9 : ride;
         const pt = snowAt(u);
         const chirping = age < rider.chirpUntil;
         const sway = quiet ? 0 : sin(time * (rider.walking ? 5.2 : 2.1)) * (rider.walking ? 1.15 : 0.45);
         const glow = max(doneGlow * 0.85, focus === 0 || focus === 2 ? 0.85 : 0);
-        snowPrinceRam(c, pt.x, pt.y + 4, rider.walkPhase, glow, sway, 1, chirping);
+        snowPrinceRam(c,gait.pose(u),glow*.45,sway,chirping,activated[1]);
         // Musical shimmer notes floating from the birdcage when the magpie chirps
-        if (chirping && !quiet) {
+        if (chirping && !quiet && !activated[1]) {
           const p = (age * 1.4) % 1;
           c.globalAlpha = sin(p * PI) * 0.9;
           gleam(c, pt.x - 24 - p * 12, pt.y - 36 - p * 18, 2, '#fff0b2');
@@ -43713,16 +44610,6 @@ function createSnow(audio, onChange, quiet = false) {
         }
       }
 
-      // Completion winter-solstice golden sparkle rising over the snow crest
-      if (completed && age - lastAt < 3.0) {
-        const p = clamp((age - lastAt) / 3.0);
-        for (let i = 0; i < 24; i++) {
-          const pt = snowAt((i + 0.5) / 24);
-          c.globalAlpha = sin(p * PI) * 0.82;
-          gleam(c, pt.x + sin(i * 2.1) * 28, pt.y - 12 - p * 26, i % 3 ? 1 : 2, '#fff0b6');
-        }
-        c.globalAlpha = 1;
-      }
     });
 
     // Sculpted granite Song-garden stone lantern with toggleable warm candle glow & snow cap
@@ -43742,7 +44629,7 @@ function createSnow(audio, onChange, quiet = false) {
       }
     });
 
-    layer(0.44, 434, art.front);
+    onCard(.44,434,c=>season.draw(c,'front',sun));
     ctx.restore();
 
     // Right-side ancient gnarled red plum tree + shaking snow caps (unclipped above top edge!)
@@ -43754,20 +44641,37 @@ function createSnow(audio, onChange, quiet = false) {
         c.rotate(-0.026 * sin(pt * 15) * Math.exp(-pt * 2.5));
         c.translate(-744, -326);
       }
-      c.drawImage(art.plumTrunk.canvas, 0, 0);
+      if(brush&&!quiet)c.translate(-3*brush,4*brush);
+      const sway=!quiet&&shake<2?sin(shake*10)*Math.exp(-shake*1.7):0;
+      festival.lamps(c,false,time,spread,point,true,sway);
+      season.draw(c,'plumTrunk',sun);
+      if(sun)season.bloom(c,sun);
       if (snowCap > 0.05) {
-        c.globalAlpha = snowCap;
+        c.globalAlpha = snowCap*(1-brush*.76);
         c.drawImage(art.plumSnow.canvas, 0, 0);
         c.globalAlpha = 1;
       }
+      festival.blossom(c,time,spread);
+      festival.lamps(c,false,time,spread,point,false,sway);
       c.restore();
 
+      festival.feather(c,season.flight,second/1.53);
+      if(activated[1])season.bird(c,quiet?1:clamp((age-times[1])/1.53),time,age<rider.chirpUntil);
       if (focus === 0) pixelGlow(c, 558, 162, 118, 52, '#ff686862', 5, 1.6);
 
       // Gentle inviting golden winter-glint on the lead red plum bough before first click
       if ((guides && !completed && !rider.active) || hover === 'plum') {
         const f = 0.58 + 0.28 * sin(time * 2.8);
         pixelGlow(c, 564, 158, 28, 22, '#ffd48096', 4, 1.5, f);
+        if(!quiet){
+          const v=(time*.54)%1;
+          for(let i=0;i<16;i++){
+            const q=v-i*.013;
+            c.globalAlpha=clamp(sin(q*PI)*(1-i/16));
+            dot(c,613-q*100,164-sin(q*PI)*14,'#fff3bd',i?2:4);
+          }
+          c.globalAlpha=1;
+        }
         gleam(c, 564, 158, hover === 'plum' ? 5 : 3, '#fff6c6');
       }
 
@@ -43793,10 +44697,20 @@ function createSnow(audio, onChange, quiet = false) {
 
     // Ambient slow drifting winter snowflakes across the entire scene
     onCard(0.30, 270, c => {
+      festival.petals(c,time,sun);
+      // 落梅随风打旋，枝头拂雪后花瓣渐多。
+      for(let i=0;i<22;i++){
+        const t=(time*(0.054+(i%5)*0.009)+i*0.618)%1;
+        const x=410+(i*73)%382-133*t+sin(time*1.4+i)*17;
+        const y=147+(i%4)*19+t*218;
+        c.globalAlpha=sin(t*PI)*(0.5+0.47*(1-snowCap));
+        rect(c,x,y,2+2*abs(cos(time*3+i)),2,'#c01d48');
+        dot(c,x+1,y-1,'#ffb6a2',2);
+      }
       for (const [fx, fy, vy, vx, ph, sz] of flakes) {
         const y = 44 + ((fy + time * vy) % 412);
         const x = 70 + (((fx + time * vx + sin(time * 1.1 + ph) * 14) % 820) + 820) % 820;
-        c.globalAlpha = sz > 1 ? 0.68 : 0.44;
+        c.globalAlpha = (sz > 1 ? 0.76 : 0.55)*(1-.87*sun);
         rect(c, x, y, sz, sz, sz > 1 ? '#f4f9ff' : '#d2e4f6');
       }
       c.globalAlpha = 1;
@@ -43809,6 +44723,9 @@ function createSnow(audio, onChange, quiet = false) {
   function hit(local) {
     const [x, y] = local(0.22);
     if (art.crowns.some(([a, b, w, h]) => ((x - a) / (w + 6)) ** 2 + ((y - b) / (h + 6)) ** 2 <= 1)) return 'plum';
+    if(activated[1]&&hypot(x-395,y-80)<25)return 'magpie';
+    const [px,py]=local(.06),p=snowAt(rider.active?rider.u:0);
+    if(hypot(px-p.x+38,py-p.y+54)<19)return 'magpie';
     const [lx, ly] = local(0.34);
     if (hypot(lx - 282, ly - 376) < 30) return 'lantern';
     return '';
@@ -43870,11 +44787,13 @@ function createSnow(audio, onChange, quiet = false) {
     completed = false; focus = -1; age = 0; lampOn = false; snowCap = 1;
     plumAt = fenceAt = lanternAt = lastAt = -30;
     activated.fill(false); times.fill(-90);
-    rider.active = false; rider.u = 0; rider.walking = false; rider.walkPhase = 0; rider.chirpUntil = -10;
+    rider.active = false; rider.u = 0; rider.walking = false; rider.chirpUntil = -10;
     prints.length = burst.length = 0;
+    brush=0;encore=-90;season.illuminate(0);
   }
 
   function unfold(d, o) {
+    if(d===-.05)return smooth((o-.1)/.57);
     return d === 0.22 ? smooth((o - 0.16) / 0.56) : d === -0.34 ? smooth((o - 0.10) / 0.52) : 1;
   }
 
@@ -43882,13 +44801,14 @@ function createSnow(audio, onChange, quiet = false) {
     win: SNOW_WINDOW, backY: SNOW_BACK, frontY: SNOW_FRONT, border: SNOW_BORDER, motifs: SNOW_MOTIFS,
     verse: SNOW_VERSE, photo: SNOW_PHOTO, alt: '明·太子绵羊锦（复制），成都蜀锦织绣博物馆藏', bg: '#0b1424',
     num: '卷五', title: '踏雪寻梅', docTitle: '纹生 · 卷五 踏雪寻梅', caption: '明·太子绵羊锦（复制）　·　成都蜀锦织绣博物馆藏',
-    skip: '轻触画卷，踏雪寻梅', hint: '点红梅、雪篱、雪坡、苍梅或石灯',
+    skip: '轻触画卷，踏雪寻梅', hint: '横拂红梅，骑羊出林。停步后再拂梅枝，重放梅花焰火。',
     sound: '寒林雪声与五音', soundOn: '已开启寒林雪声与五音', place: '雪坡', lead: 'plum',
     exportTitle: '卷五  ·  踏雪寻梅', exportSub: '取意《明·太子绵羊锦（复制）》', file: '纹生·踏雪寻梅.png'
   };
 
   return {
-    scroll, sky: art.sky, anchors, rings, cfg, render, mask, tick, activate, reset, hit, reveal, lift, unfold,
+    setBrush(v){brush=v},
+    scroll, sky: season.sky, anchors, rings, cfg, render, mask, tick, activate, reset, hit, reveal, lift, unfold,
     get light() {
       return lampOn
         ? { x: 282, y: 371, d: 0.34, amt: 0.62 }
@@ -43903,7 +44823,8 @@ function createSnow(audio, onChange, quiet = false) {
       return {
         activated: [...activated], completed,
         riderActive: rider.active, riderU: rider.u, walking: rider.walking,
-        printCount: prints.length, lampOn, snowCap, focus, age
+        printCount: prints.length, trailPower:trailPower(), lampOn, snowCap, focus, age,
+        fireworkAge:completed?age-max(lastAt,encore):null
       };
     }
   };
@@ -43972,7 +44893,7 @@ function createSnowStudy(drawer, overlay, image, onColorChange) {
       </div>
       <div class="v-split">
         <div class="v-card fact"><h3>锦上所见</h3><p>双经四重纬织出头戴鞑帽、穿冬装骑白羊的太子，肩挑梅枝悬鸟笼。因「羊」谐音「阳 / 祥」，冬至一阳复生，属冬至「阳生」吉纹，兼寓「喜上眉梢」与多子多福。</p></div>
-        <div class="v-card art"><h3>画中想象</h3><p>我们借宋画雪景小品的一角留白，把墨地小梅放大成右侧斜探的老梅。拂落枝头积雪，白羊便踏雪行过柴篱与松径，在梅下迎来冬至暖阳。</p></div>
+        <div class="v-card art"><h3>画中想象</h3><p>我们借宋画雪景小品的一角留白，把墨地小梅放大成右侧斜探的老梅。横拂梅枝，童子骑羊出篱，喜鹊飞上枝头。后蹄踏起冰蓝雪尘，金光裹着梅瓣随行，停步即散。喜鹊落枝，梅灯亮起，群鹊掠过初升的朝阳，日晕开成一朵五瓣梅。</p></div>
       </div>
       <p class="g-collected">卷五《踏雪寻梅》已入锦谱</p>
     </section>
@@ -46827,6 +47748,23 @@ function createAudioEngine() {
         o.start(st); o.stop(st + len + 0.02);
       });
       setTimeout(() => p.disconnect(), 900);
+    } else if (kind === 'plumChime') {
+      // 梅灯亮稳，三声由远及近的清磬落在花火上。
+      const p = makePanner(ac, posNorm);
+      p.connect(dryBus);p.connect(wetBus);
+      for (const [dt,f] of [[.36,739.99],[.72,987.77],[1.08,1108.73]]) {
+        const at = n + dt;
+        for (const [ratio,amp,len] of [[1,.029,1.62],[2.01,.011,.75],[3.03,.005,.4]]) {
+          const o=ac.createOscillator(),g=ac.createGain();
+          o.frequency.value=f*ratio;
+          g.gain.setValueAtTime(.0001,at);
+          g.gain.linearRampToValueAtTime(amp,at+.013);
+          g.gain.exponentialRampToValueAtTime(.0001,at+len);
+          o.connect(g).connect(p);o.start(at);o.stop(at+len+.01);
+          o.onended=()=>{o.disconnect();g.disconnect()};
+        }
+      }
+      setTimeout(()=>p.disconnect(),3000);
     } else if (kind === 'snowBell') {
       // Delicate crystalline winter silver bell.
       const p = makePanner(ac, clamp(posNorm, -0.65, 0.65));
@@ -51640,7 +52578,7 @@ function createWorkshop(opts) {
     {
       num: '卷五', id: 5, title: '踏雪寻梅', artifact: '明·太子绵羊锦（复制）', era: '成都蜀锦织绣博物馆藏',
       ready: true, colors: SNOW_HUES.map(h=>h.hex),
-      action: '拂落右侧红梅积雪，看骑羊太子提笼过雪坡，收景细读鞑帽、白羊与鸟笼。',
+      action: '横拂梅枝，看白羊踏雪、喜鹊报春，收景细读鞑帽、白羊与鸟笼。',
       quote: SNOW_VERSE
     },
     {
@@ -55017,6 +55955,7 @@ function createStarArt() {
 
   function center() {
     if (hold && hold.owner.hasPointerCapture(hold.id)) hold.owner.releasePointerCapture(hold.id);
+    if(hold?.brush)snow.setBrush(0);
     hold = null;
     aimX = aimY = 0;
   }
@@ -55045,11 +55984,11 @@ function createStarArt() {
         e.classList.toggle('lit', !!on[i]);
       });
       view.setAttribute('aria-label', '踏雪寻梅，右侧苍梅斜探过留白雪坡，左侧雪篱旁骑羊童子提笼踏雪而来。' +
-        (snow.completed ? '雪轻梅影动，骑羊过寒林。' : '轻点右侧红梅，拂落枝头积雪唤出骑羊童子。'));
+        (snow.completed ? '雪轻梅影动，骑羊过寒林。' : '横拂梅枝，唤白羊踏雪。'));
       $('status').textContent = snow.completed ? '雪轻梅影动，骑羊过寒林'
         : done ? (on[0] && done === 1 ? '雪篱拂霜，白羊出林  ·  1 / 3'
-          : on[0] && on[1] && done === 2 ? '笼中喜鹊鸣，梅影过松径  ·  2 / 3' : `已踏过 ${done} / 3 处雪径`)
-        : st.riderActive ? '骑羊童子踏雪缓行，枝头落梅相随' : '轻点右侧红梅，拂落枝头积雪';
+          : on[0] && on[1] && done === 2 ? '喜鹊上梅梢，晨光入雪林  ·  2 / 3' : `已踏过 ${done} / 3 处雪径`)
+        : st.riderActive ? '骑羊童子踏雪缓行，枝头落梅相随' : '横拂梅枝，唤白羊踏雪';
       $('again').hidden = done === 0 && !st.riderActive && !st.lampOn;
       return;
     }
@@ -55635,6 +56574,10 @@ function createStarArt() {
       return;
     }
     hold = { x: e.clientX, y: e.clientY, a: yaw, b: tilt, button: e.target.closest('.target'), moved: false, id: e.pointerId, owner: e.currentTarget };
+    if(isSnow()){
+      const b=main.getBoundingClientRect();
+      hold.brush=hold.button?.id==='plum'||snow.hit(d=>screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,d))==='plum';
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function drag(e) {
@@ -55642,6 +56585,15 @@ function createStarArt() {
     if (hold && e.pointerId === hold.id) {
       const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
       if (hypot(dx, dy) > 5) hold.moved = true;
+      if(hold.brush&&hold.moved){
+        untip();
+        const f=clamp(abs(dx)/clamp(75*kx,25,94));
+        if(!hold.triggered){
+          snow.setBrush(f);
+          if(f>=1){hold.triggered=true;activate('plum')}
+        }
+        return;
+      }
       if (hold.moved) {
         untip();
         aimX = clamp(hold.a - dx / (kx * 13), -15, 15);

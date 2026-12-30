@@ -41,7 +41,7 @@ function createWorkshop(opts) {
     {
       num: '卷五', id: 5, title: '踏雪寻梅', artifact: '明·太子绵羊锦（复制）', era: '成都蜀锦织绣博物馆藏',
       ready: true, colors: SNOW_HUES.map(h=>h.hex),
-      action: '拂落右侧红梅积雪，看骑羊太子提笼过雪坡，收景细读鞑帽、白羊与鸟笼。',
+      action: '横拂梅枝，看白羊踏雪、喜鹊报春，收景细读鞑帽、白羊与鸟笼。',
       quote: SNOW_VERSE
     },
     {
