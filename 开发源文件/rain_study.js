@@ -60,7 +60,7 @@ function createRainStudy(drawer, overlay, image, onColorChange) {
       </div>
       <div class="v-split">
         <div class="v-card fact"><h3>锦上所见</h3><p>属「彩条晕裥锦」系，采用二重纬、八枚缎地纬浮花结构。装造时严格调控不同颜色经线的根数比例，让彩经与白经在交界处渐次递减，形成纵向「雨丝」过渡。</p></div>
-        <div class="v-card art"><h3>画中想象</h3><p>我们取川西青瓦挑檐望雨的视角：轻触瓦当，白经雨丝先自檐下垂落，再逐层染入玫红、墨翠与绛红彩带，庭院白菊与水洼倒影随之如纬花浮现。</p></div>
+        <div class="v-card art"><h3>画中想象</h3><p>我们取川西青瓦挑檐望雨的视角：荷缸接雨，花窗推开，灯舟如梭。檐外的竖雨是经，舟后的水线是纬，白菊在庭院倒影里跨过几道彩条。</p></div>
       </div>
       <p class="g-collected">卷六《锦城听雨》已入锦谱</p>
     </section>

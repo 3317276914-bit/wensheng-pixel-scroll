@@ -45179,6 +45179,25 @@ function rainScroll() {
     }
   }
   rect(silk, 24, 22, 752, 408, '#0b1821');
+  // 前缘沿卷轴的透视纵向压缩，双股金线把锦上的团花串起来。
+  rect(silk,10,431,780,27,'#0b3941');
+  for(const y of [431,434,456,458])rect(silk,10,y,780,1,'#c48445');
+  for(let x=16;x<795;x+=48){
+    for(let i=0;i<48;i++){
+      const dy=sin(i*PI/24)*6;
+      for(const sign of [-1,1]){
+        rect(silk,x+i,445+dy*sign,1,2,sign<0?'#eab866':'#98604a');
+      }
+      if(i%6===3)dot(silk,x+i,445,'#edb561');
+    }
+    diamond(silk,x+24,445,4,'#ffba62');
+    diamond(silk,x+24,445,2,'#b34040');
+    for(let i=0;i<12;i++){
+      const a=i*tau/12;
+      line(silk,x,445,x+7*cos(a),445+7*sin(a),i%2?'#f5e7c7':'#89beb0',2);
+    }
+    diamond(silk,x,445,3,'#ffa954');
+  }
   const image = new Image();
   const scroll = { silk, brocade2D: mount, image, onImageReady: null };
   image.onload = () => {
@@ -45391,6 +45410,8 @@ function createRainArt() {
       }
     }
 
+    // 临水屋檐退向远景，保留两边留白。
+    for(const x of [0,960])glow(sky,x,270,242,218,'#061624cd');
     // 46 subtle volumetric diagonal night-rain mist shafts
     for (let j = 0; j < 46; j++) {
       const sx = r.I(-140, 1060), ww = r.R(4, 28);
@@ -45767,6 +45788,10 @@ function createRainArt() {
     rect(courtyard, slx - 6, sly - 18, 4, 2, '#2d6e56');
   }
 
+  // 湿青石上的树荫与灯影。
+  for(const [x,y,w,h] of [[272,314,92,64],[704,324,108,82],[447,285,140,40]]){
+    pixelGlow(courtyard,x,y,w,h,'#ff8e393b',9,1.38);
+  }
   // 5) Lush Rain-Washed White Weft-Float Chrysanthemum Beds with Varied Tilts & Buds (d = 0.12)
   {
     const r = createRng(6605);
@@ -45935,8 +45960,8 @@ function createRainArt() {
       line(c, lx - 2, ly + h + 5, lx - 3, ly + h + round(14 * scale), '#eab462', 1);
       line(c, lx + 2, ly + h + 5, lx + 3, ly + h + round(14 * scale), '#eab462', 1);
     }
-    drawPalaceLantern(lantern, 248, 174, 1.08);
-    drawPalaceLantern(lantern, 712, 176, 0.90);
+    drawPalaceLantern(lantern, 248, 174, 1.53);
+    drawPalaceLantern(lantern, 712, 176, 1.28);
   }
 
   // 8) Foreground Veranda Wet Stone Threshold & Carved Corner Railings Strictly Inside Scroll Frame (d = 0.44)
@@ -45958,6 +45983,27 @@ function createRainArt() {
       rect(frontRail, nx - 2, 392, 3, 28, '#7a2b30');
       diamond(frontRail, nx, 390, 3, '#dca858');
     }
+    // 雨打菊丛，两侧疏密错开，前排伸出廊柱。
+    for(const [x,y,w,h,n] of [[156,385,37,26,18],[229,395,44,23,13],[739,381,87,28,40],[813,395,35,21,20]]){
+      for(let i=0;i<n;i++){
+        const u=x+r.R(-w,w),v=y+r.R(-h,h);
+        foliage(frontRail,r,u,v,r.I(10,26),r.I(10,17),i%3?jade:deep,.6);
+        tuft(frontRail,r,u,v,r.I(14,36),jade,10);
+      }
+    }
+    for(const [x,y,w,f] of [[139,363,18,0],[156,397,12,0],[211,379,12,1],[258,404,9,0],
+      [687,357,16,1],[715,375,20,0],[718,324,28,0],[791,375,22,1],[824,386,14,0],[770,400,16,0],[744,293,15,1],[677,388,11,0]]){
+      path(frontRail,[x+6,y+19,x-5,y+12,x,y],'#457d58',3);
+      leaf(frontRail,x,y+17,-19,-10,'#236349','#64a367');
+      rainChrysanthemum(frontRail,x,y,w,.54,!!f,.9,r.R(0,tau));
+    }
+    for(const x of [147,228,724,793,826]){
+      for(let k=0;k<7;k++){
+        const px=x+r.I(-19,19);
+        foliage(frontRail,r,px,414+r.I(-4,7),17,11,deep,.37);
+        tuft(frontRail,r,px,420,16,warmMoss);
+      }
+    }
     // Delicate mossy rain-ferns tucked organically near the lower-left and lower-right stone corners
     tuft(frontRail, r, 146, 424, 14, jade, 8);
     tuft(frontRail, r, 814, 424, 14, jade, 8);
@@ -45968,14 +46014,759 @@ function createRainArt() {
 </script>
 <script>
 'use strict';
-// 卷六《锦城听雨》· 轻触青瓦飞檐，令白经与红翠绛彩经雨丝由疏至密织成雨帘，落入天井水洼。
+// 卷六 · 锦江夜色。先在各自的景片上织好静态花纹，逐帧只画光、水和游鱼。
+function createRainNight(art,quiet) {
+  const rng=createRng(611927);
+  const bank=sheet(1440,860), autumn=sheet(1440,860), sky=art.sky;
+  for(const c of [sky,bank,autumn]){c.save();c.translate(240,160)}
+  // 两岸的塔、歇山屋和倒影。留出卷轴外沿以及下方题句。
+  glow(sky,642,34,168,100,'#448cd1a8');
+  glow(sky,480,90,648,183,'#30277c56');
+  pixelGlow(sky,646,34,69,62,'#89ecffcc',9,1.8);
+  oval(sky,646,34,14,14,'#bdf4ff');
+  oval(sky,644,32,12,12,'#f5fff3');
+  for(let i=0;i<105;i++){
+    const x=rng.I(160,774),y=rng.I(-53,102);
+    rect(sky,x,y,rng.I(5,46),1,rng.pick(['#a9deff19','#99dbfa34','#04172c38']));
+  }
+  for(const side of [-1,1]){
+    const x=side<0?62:892;
+    for(const c of [bank,sky]){
+      rect(c,x-186,288,372,95,ramp(c,288,95,c===sky?['#102841','#0a1c2f','#06121b00']:['#321638','#56183788','#071a2e00']));
+    }
+    glow(sky,x,177,170,177,'#03889979');
+    glow(bank,x,208,215,258,'#a226538a');
+    glow(bank,x,258,136,141,'#fa69438c');
+    // 先画连到城脚的塔身，收分逐层递减，檐灯随塔檐一同挑起。
+    const tip=side<0?173:147;
+    for(const c of [sky,bank]){
+      const hot=c===bank;
+      line(c,x,tip-14,x,tip+4,hot?'#e89646':'#5aa5c0',2);
+      diamond(c,x,tip-12,2,hot?'#ffde85':'#6e9aa5');
+      for(let k=0;k<(side<0?5:6);k++){
+        const y=tip+k*(side<0?15:17),w=11+k*2;
+        rect(c,x-w+5,y,2*w-9,22,hot?'#411e32':'#112139');
+        for(let j=6-w;j<w-5;j+=4){
+          rect(c,x+j,y+3,2,6,hot?'#ffba56':'#695547');
+          if(hot)dot(c,x+j,y+3,'#ffdd79');
+        }
+        for(let dx=-w;dx<=w;dx++){
+          const a=abs(dx/w),z=y-round(4*a**4);
+          rect(c,x+dx,z-8+7*a,1,10-7*a,hot?'#31182b':'#13273d');
+          dot(c,x+dx,z-8+7*a,hot?'#b25239':'#386e87');
+          dot(c,x+dx,z+1,hot?'#ff9544':'#4c9296');
+          if(hot&&dx%5===0)dot(c,x+dx,z+2,'#ffed9c');
+        }
+        if(hot)pixelGlow(c,x,y+8,33,18,'#ff8d4291');
+      }
+    }
+    for(let i=-3;i<4;i++){
+      const u=x+i*40,y=rng.I(238,263);
+      const w=rng.I(22,36);
+      rect(sky,u-w,y,2*w,290-y,'#0c1b32');
+      for(let dx=-w;dx<w;dx++){
+        const h=y-round(4*(dx/w)**4);
+        rect(sky,u+dx,h-9+5*(dx/w)**2,1,10,'#12182d');
+        dot(sky,u+dx,h-8+5*(dx/w)**2,'#387389');
+        dot(bank,u+dx,h,dx%4?'#ca5839':'#ffbb66');
+      }
+      for(let j=-w+5;j<w-5;j+=6){
+        rect(sky,u+j,y+3,5,21,'#311b2e');
+        rect(bank,u+j,y+4,1,18,'#fb7c3c82');
+        rect(sky,u+j,y+5,3,6,'#bd705281');
+        rect(bank,u+j,y+5,3,6,rng.pick(['#ff995a','#ffa232','#fdda91','#883631']));
+      }
+      for(let n=0;n<44;n++){
+        const py=rng.R(290,364),px=u+rng.I(-9,10)+4*sin(py*.53);
+        bank.globalAlpha=.75*(364-py)/74;
+        rect(bank,px,py,rng.I(2,13),1,rng.pick(['#ff9d57','#ffe491','#ed4853']));
+      }
+      bank.globalAlpha=1;
+    }
+  }
+  // 金红的秋枫沿斜枝伸入卷外，两侧疏密不同。
+  function spray(c,x,y,w,h,lit){
+    for(let j=0;j<65;j++){
+      const a=rng.R(0,tau),d=sqrt(rng.rand());
+      const u=x+cos(a)*w*d,v=y+sin(a)*h*d;
+      const k=clamp(floor((y-v)/h*1.6+rng.R(.4,3.5)),0,4);
+      const pal=lit?['#70203a','#ac293b','#ee5636','#fb833c','#ffcb64']:['#18142d','#391531','#701f3b','#a03145','#d64a44'];
+      const s=rng.I(2,5);
+      oval(c,u,v,s,s*.65,pal[max(0,k-1)]);
+      for(let i=0;i<5;i++){
+        const px=u+rng.I(-s,s),py=v-rng.I(0,s);
+        line(c,px,py,px+rng.I(-2,2),py-2,pal[k]);
+        if(i===1)dot(c,px,py-2,lit?'#ffdf85aa':'#e9947988');
+      }
+    }
+  }
+  const twigData=[];
+  for(const [x,y,u,v,n] of [[-34,174,145,21,7],[-36,134,69,99,4],[992,133,778,12,8],[985,160,906,68,4],[970,57,882,5,3]]){
+    for(let i=0;i<n;i++){
+      const f=i/n,g=(i+1)/n,px=x+(u-x)*f,py=y+(v-y)*sin(f*1.57),tx=x+(u-x)*g,ty=y+(v-y)*sin(g*1.57);
+      const ax=tx+rng.I(-26,22),ay=ty+rng.I(-48,19);
+      path(sky,[px,py,tx,ty],'#0b1026',round(2+7*(1-f)));
+      line(sky,px,py-3,tx,ty-2,'#5a2537',2);
+      line(sky,tx,ty,ax,ay,'#1e1329',3);
+      twigData.push([ax,ay,rng.I(16,44),rng.I(11,25)]);
+    }
+  }
+  for(const [x,y,w,h] of twigData){
+    spray(sky,x,y,w,h,false);
+    spray(autumn,x,y,w,h,true);
+  }
+  for(const c of [sky,bank,autumn])c.restore();
+  const drops=Array.from({length:174},()=>[rng.R(-170,1130),rng.R(0,1),rng.R(.6,1.45)]);
+  function skyline(c,t,u){
+    c.save();c.translate(-480,0);
+    const dusk=smooth((u-.26)/.64);
+    if(dusk){
+      c.globalAlpha=dusk;c.drawImage(bank.canvas,-240,-160);
+      c.globalAlpha=.82*dusk;c.drawImage(autumn.canvas,-240,-160);
+    }
+    for(const [x,o,s] of drops){
+      const y=-90+((o+t*.57*s)%1)*493;
+      c.globalAlpha=clamp((380-y)/100)*.29*s;
+      rect(c,x,y,1,9*s,'#b3e5ff');
+      if(o>.72)dot(c,x,y+9*s,'#fff1ce');
+    }
+    c.restore();
+  }
+
+  // 勾金与素白双线。菊瓣两侧分色，中间露出一线缎底。
+  function broider(c,x,y,r,tilt,phase,needle=false){
+    for(let j=0;j<(needle?1:3);j++){
+      const n=needle?27:20-j*4;
+      for(let i=0;i<n;i++){
+        const a=tau*(i+.33*j)/n+phase;
+        const l=r*(1-.25*j)*(.9+.1*sin(i*11+phase));
+        const p=(v,k)=>[x+l*v*cos(a+k),y+l*v*sin(a+k)*tilt];
+        const b=needle?.04:.115;
+        path(c,[...p(.16,0),...p(.65,.16-b),...p(1,0)],'#9a6748',needle?1:2);
+        path(c,[...p(.17,0),...p(.67,.16+b),...p(1,0),...p(.8,-b*.37)],j?'#fff1ca':'#f6c78a');
+        if(!needle)line(c,...p(.43,.14),...p(.85,.07),'#fffbe0');
+      }
+    }
+    oval(c,x,y,r*.17,r*.14,'#a94327');
+    oval(c,x,y-1,r*.12,r*.09,'#ffae3e');
+    for(let i=0;i<8;i++)dot(c,x+r*.13*cos(i*PI/4),y+r*.11*sin(i*PI/4),'#fff2b0');
+  }
+  const braid=card(), tiles=card(),bloom=card();
+  const hues=['#601733','#c72244','#fa5773','#ffc596','#41bcaf','#02766e','#006667','#02766e','#41bcaf','#ffc596','#fa5773','#c72244','#601733'];
+  for(let i=-354;i<=354;i++){
+    const x=480+i,a=i/374, y=round(122-12*a**4-8*a**10);
+    const top=66+max(0,abs(i)-289)*.59;
+    const k=clamp(round(6+i/55+rng.R(-.29,.29)),0,12);
+    const h=y-top;
+    line(tiles,x,top,x,y,hues[k]);
+    for(let z=0;z<h;z+=3)dot(tiles,x,y-z,i%3?'#170f3e5e':'#ffdb9947');
+    dot(braid,x,y-4,'#e3974d');
+    if(i%14===0){
+      dot(braid,x-1,y-1,'#ffca70',2);
+      line(braid,x,y-6,x-5*a,top,'#ffedad52');
+    }
+  }
+  for(const c of [tiles,braid]){
+    c.globalCompositeOperation='destination-in';c.drawImage(art.eaves.canvas,0,0);c.globalCompositeOperation='source-over';
+  }
+  for(let x=191;x<=771;x++){
+    const y=92+11*sin((x-480)*PI/59);
+    dot(bloom,x,y,'#ffca6c');dot(bloom,x,y+2,'#ffe9ac');
+    if((x-480)%17===0){
+      const d=cos(x*.052)>0?1:-1;
+      path(bloom,[x,y,x+4,y+d*8,x+14,y+d*10,x+9,y+d*5,x,y],'#ffc061');
+      line(bloom,x,y,x+12,y+d*9,'#fbe6aa');
+    }
+  }
+  for(let j=-5;j<=5;j++){
+    const x=480+j*57;
+    broider(bloom,x,91+sin(j*1.7)*5,!j?32:j%2?16:23,.75,j*.57,!!(j%2));
+  }
+  for(const side of [-1,1]){
+    const x=480+side*286;
+    for(let j=0;j<186;j++){
+      const y=174+j;
+      dot(braid,x+5*sin(j*.079),y,'#de8646');
+      dot(braid,x-5*sin(j*.079),y,'#ffe3a6');
+      if(j%40===0){diamond(braid,x,y,4,'#ffb044');diamond(braid,x,y,2,'#187d78')}
+    }
+  }
+  function roof(c,t,u){
+    c.save();
+    const dyed=smooth((u-.25)/.57),span=round(342*smooth((u-.64)/.35));
+    c.globalAlpha=.67*dyed;c.drawImage(tiles.canvas,0,0);
+    c.globalAlpha=.47+.49*dyed;c.drawImage(braid.canvas,0,0);
+    c.globalAlpha=.13;c.drawImage(bloom.canvas,0,0);
+    if(span>0){
+      c.globalAlpha=.9;
+      c.drawImage(bloom.canvas,480-span,60,span*2,62,480-span,60,span*2,62);
+      if(span<318&&!quiet)for(const s of [-1,1]){
+        const x=480+s*span;
+        pixelGlow(c,x,92,48,38,'#ffaf39c8',8,1.4);
+        gleam(c,x,92+8*sin(span*.053),4,'#fffddd');
+      }
+    }
+    for(let i=0;i<45;i++){
+      const x=172+i*14,y=119-12*((x-480)/374)**4;
+      const f=(.5+.5*sin(t*2+i*3.3))**8;
+      c.globalAlpha=.34+.65*dyed;
+      if(f>.55)gleam(c,x,y,f*2,dyed>.4?'#fff1a4':'#a3eaff');
+    }
+    // 风铃绕檐角悬点摇，铃舌与玉坠稍迟半拍。
+    for(const s of [-1,1]){
+      c.save();c.globalAlpha=1;c.translate(480+s*370,106);
+      c.rotate(.085*sin(t*2.1+s));
+      line(c,0,0,0,21,'#b37246');
+      diamond(c,0,12,4,'#683a28');diamond(c,0,12,3,'#ffce77');
+      oval(c,0,23,7,8,'#4c2931');
+      oval(c,0,23,6,7,'#bf6330');
+      oval(c,-2,22,3,5,'#ffb651');
+      path(c,[-6,20,-8,29,8,29,6,20],'#602532',2);
+      line(c,-8,27,8,27,'#ffce76',2);
+      c.translate(0,29);c.rotate(.16*sin(t*2.1+s-.66));
+      line(c,0,0,0,24,'#ff9e57');
+      diamond(c,0,5,3,'#ffab44');diamond(c,0,18,5,'#ffca68');diamond(c,0,18,4,'#047b78');dot(c,-1,16,'#efffea',2);
+      for(let i=-2;i<=2;i++)line(c,i,24,i*1.5,42-i*i,i%2?'#fa3c3d':'#b71b38');
+      pixelGlow(c,0,0,30,33,'#ff722788',5,1.7,.4+.6*dyed);
+      c.restore();
+    }
+    c.restore();
+  }
+
+  const poolMask=sheet(462,133),water=sheet(462,133);
+  poolMask.drawImage(art.puddleMask.canvas,-243,-283);
+  poolMask.globalCompositeOperation='destination-out';
+  oval(poolMask,225,46,38,21,'#000');
+  // 一对鱼在同一条椭圆水路上错身。鱼脊由行进切线向后逐节弯曲，尾鳍振幅逐渐变大。
+  function koi(c,t,phase,scale,dye){
+    const a=t*.39+phase,beat=t*5.3+phase;
+    const cx=474+154*cos(a),cy=343+37*sin(a);
+    const angle=atan2(86*cos(a),-154*sin(a));
+    const k=scale*(1+.15*sin(a));
+    c.save();c.translate(round(cx),round(cy));c.scale(k,k*.55);c.rotate(angle);
+    const bend=(d)=>sin(beat-d*.11)*d*d*.008+d*d*.002;
+    const pt=(d,y)=>[11-d,bend(d)+y];
+    const snow=phase>1;
+    const shade=snow?'#37677e':'#8c2531',mid=snow?'#86daca':'#ec481e',hi=snow?'#f3feeb':'#ffbe43';
+    c.globalAlpha=.69;
+    for(let i=-1;i<=1;i+=2){
+      path(c,[...pt(30,0),...pt(39,i*6),...pt(48,i*9),...pt(42,i*3),...pt(33,0)],hi,2);
+      path(c,[...pt(10,3*i),...pt(15,11*i),...pt(20,13*i),...pt(18,8*i),...pt(14,4*i)],mid,2);
+      line(c,...pt(11,3*i),...pt(19,12*i),hi);
+    }
+    for(let d=34;d>=0;d--){
+      const w=1+6.4*sqrt(max(0,sin(PI*d/35)))*(1.38-d*.032);
+      const [x,y]=pt(d,0);
+      line(c,x,y-w,x,y+w,shade,2);
+      line(c,x,y-w*.9,x,y+w*.75,mid,2);
+      line(c,x,y-w*.65,x,y-w*.06,hi,2);
+      if((d>3&&d<9)||(d>13&&d<18)||(d>21&&d<24)){
+        line(c,x,y-w*.39,x,y+w*(.21+.4*sin(d)),snow?'#ff6628':'#fff6cd',2);
+      }
+      if(!(d%3))dot(c,x,y-w*.71,'#ffffdb');
+    }
+    for(const s of [-1,1]){
+      dot(c,...pt(4,s*4),'#241b29',2);
+      dot(c,...pt(4,s*4),'#ffeea8');
+      path(c,[...pt(0,1*s),...pt(-2,4*s),...pt(1,7*s)],hi);
+    }
+    c.restore();
+    pixelGlow(c,cx,cy,39,18,snow?'#55fff490':'#ff8c2270',5,1.8,.51+.47*dye);
+    for(let j=1;j<=7;j++){
+      const b=a-j*.046;
+      rect(c,474+154*cos(b),342+37*sin(b)+sin(beat+j*.56)*3,2+(j%3),1,'#c3fffc88');
+    }
+  }
+  const glitter=Array.from({length:260},()=>[rng.I(262,682),rng.I(294,403),rng.R(0,tau),rng.I(1,9)]);
+  function pond(c,t,u,rings,age){
+    const dye=smooth((u-.42)/.49);
+    water.clearRect(0,0,462,133);water.save();water.translate(-243,-283);
+    for(const [x,y,f,w] of glitter){
+      const shine=(.5+.5*sin(t*2.7+f))**5;
+      const warm=abs(x-470)<42||abs(x-301)<27||abs(x-637)<33;
+      water.globalAlpha=shine*(warm?.92:.55);
+      rect(water,x+sin(f+t)*4,y,w,1,warm?'#ffbd73':'#88fff0');
+      if(shine>.96&&w>7)gleam(water,x,y,2,'#fff4b3');
+    }
+    water.globalAlpha=1;
+    koi(water,t,.39,1.13,dye);
+    koi(water,t,3.63,.93,dye);
+    // 落点开花。已成锦后，点到哪儿，白色花纬就从那一点展开再融回水面。
+    for(const event of rings){
+      if(!event.flower)continue;
+      const p=clamp((age-event.born)/1.78),l=smooth(p/.6);
+      water.globalAlpha=smooth(p/.14)*(1-smooth((p-.45)/.55));
+      broider(water,event.x,event.y,5+l*27,.52,l*.49,true);
+      pixelGlow(water,event.x,event.y,50,27,'#ffb85186');
+    }
+    if(!quiet&&u>.42&&u<.95){
+      const f=(u-.42)/.53;
+      for(let i=0;i<166;i++){
+        const a=i*tau/166;
+        const x=468+cos(a)*236*f,y=320+sin(a)*98*f;
+        rect(water,x,y,2,1,i%3?'#fff994':'#ffbb4d');
+        if(i%17===0)gleam(water,x,y,3,'#fffcff');
+      }
+    }
+    water.restore();water.globalCompositeOperation='destination-in';
+    water.drawImage(poolMask.canvas,0,0);water.globalCompositeOperation='source-over';
+    c.drawImage(water.canvas,243,283);
+  }
+  // 三层莲瓣按收到的雨滴依次解开，保留金边荷缸作触控落点。
+  function lotus(c,t,u,press,lit,guide){
+    const opening=u>0?.86+.14*smooth((u-.1)/.44):press*.86;
+    const x=468,y=309;
+    c.save();
+    if(lit||guide||press)pixelGlow(c,x,316,71,43,'#69f4ffa2',7,1.64,.52+.35*opening);
+    for(let i=-28;i<=28;i++){
+      const h=sqrt(1-(i/29)**2);
+      dot(c,x+i,322+10*h,'#ffcb76');dot(c,x+i,324+15*h,'#b18b5c');
+      if(i%7===0)diamond(c,x+i,323+13*h,1,'#a4fbe3');
+    }
+    line(c,x,324,x,306,'#73b769',2);
+    for(const side of [-1,1]){
+      for(let k=0;k<2;k++){
+        const a=x+side*(17+8*k),b=315+4*k+side*2;
+        oval(c,a,b+1,10,4,'#003331');oval(c,a,b,10,3,'#008469');
+        line(c,a-side*9,b,a,b-2,'#87dc85');dot(c,a+side*4,b,'#e0ffcb',2);
+      }
+    }
+    pixelGlow(c,x,y-4,48,35,'#ff667cc8',7,1.7,.73+.25*sin(t*3));
+    for(let row=0;row<3;row++){
+      const f=smooth((opening-row*.19)/.61);
+      const width=8+f*(18-row*4);
+      for(let k=-3;k<=3;k++){
+        const p=k/3, tx=x+width*p,ty=y-17+row*5+abs(p)*(6+6*f)+f*4;
+        const mx=(x+tx)*.5,my=(y+ty)*.5+1, w=4+f*3;
+        poly(c,[x,y+4,mx-w,my,tx,ty,mx+w,my+1,x,y+4],['#ed4773','#fa688c','#c92260'][row]);
+        path(c,[x,y+2,mx-w,my,tx,ty,mx+w-1,my+1],'#ffbeb3');
+        line(c,tx,ty,mx,my,row===0?'#fff2cc':'#ff9da0');
+      }
+    }
+    if(opening>.22){
+      pixelGlow(c,x,306,23,16,'#ffb526ec',6,1.5,opening);
+      for(let i=-4;i<=4;i++)dot(c,x+i*1.5,305+cos(i*3)*2,'#fff782',2);
+    }
+    if(guide||press){
+      const f=quiet?.4:(t*.75)%1;
+      c.globalAlpha=1-f;
+      c.beginPath();c.ellipse(x,323,32+f*16,10+f*6,0,0,tau);c.strokeStyle='#96f9f1';c.stroke();
+      c.globalAlpha=1;
+    }
+    if(press>0){
+      const v=min(press*3,2.9999),n=floor(v),fall=quiet?.8:(v-n)**1.8;
+      const px=x+[-14,14,0][n]*(1-fall),py=148+fall*146;
+      const col=['#ff9db4','#83ffe2','#ffdf87'][n];
+      if(!quiet)line(c,px,py-5-fall*19,px,py,col);
+      pixelGlow(c,px,py,25,27,col+'bb',6,1.5);
+      diamond(c,px,py,4,col);dot(c,px-1,py-1,'#fff',2);
+      for(let i=0;i<3;i++){
+        const lit=i<n;
+        diamond(c,455+i*13,280,4,'#581f3b');diamond(c,455+i*13,280,3,lit?'#ffd675':'#4d9f9e');
+        if(lit)gleam(c,455+i*13,280,2,'#fffad3');
+      }
+    }
+    c.restore();
+  }
+  // 落雨渐密，灯舟过桥时，水上挑出的白纬从两侧攀至檐下。
+  const sprayPoints=Array.from({length:152},(_,i)=>[i%2?1:-1,rng.R(0,1),rng.R(0,tau),rng.R(.45,1.3)]);
+  function floss(c,t,u,elapsed){
+    if(u<.34)return;
+    c.save();
+    const filled=smooth((u-.35)/.53);
+    const end=quiet?1:smooth(elapsed/1.86);
+    const arc=filled*(1-end);
+    for(const side of [-1,1]){
+      const x=480+side*184;
+      pixelGlow(c,x,201,90,133,side<0?'#fc275a88':'#fa484c88',9,1.6,filled);
+      // 小段流动高光沿雨丝下行。
+      for(let i=0;i<33;i++){
+        const f=(i*.317+t*(.31+i%4*.052))%1;
+        const px=x+side*(i*3-40),py=149+146*f;
+        c.globalAlpha=sin(PI*f)*filled*(i%3?.54:.89);
+        rect(c,px,py-14,1,14,'#ffdcb3');
+        dot(c,px,py,'#fff3b5',2);
+        if(i%9===0)gleam(c,px,py,2,'#fff1af');
+      }
+      if(arc&&!quiet)for(let i=0;i<6;i++){
+        let prev;
+        for(let j=0;j<=60;j++){
+          const f=j/60;
+          const px=468+side*(189*sin(f*1.64)+(8+2*i)*sin(f*9-t*3+i*.6));
+          const py=325-169*f*f+18*sin(f*PI+i*.32);
+          c.globalAlpha=arc*clamp((filled*1.54-f)*6)*(.35+.28*sin(f*18-t*6+i));
+          if(prev)line(c,...prev,px,py,i%2?'#ffd078':'#f8ffcd');
+          prev=[px,py];
+        }
+      }
+    }
+    for(const [side,o,a,s] of sprayPoints){
+      const f=(o+t*.34*s)%1;
+      const x=468+side*(191*sin(f*1.64)+22*sin(f*9-t*3+a)+21*cos(a));
+      const y=335-184*f*f+13*sin(f*PI+a);
+      c.globalAlpha=clamp(filled*1.6-f)*sin(f*PI)*(.93-.64*end);
+      if(o>.81)gleam(c,x,y,3*s,'#fffbbe');
+      else rect(c,x,y,1+s,2,a<3?'#fcdf79':'#baffeb');
+    }
+    c.restore();
+  }
+  function beds(c,t,u){
+    if(u<=.43)return;
+    c.save();
+    for(const [x,y,r] of [[139,363,18],[156,397,12],[211,379,12],[258,404,9],[687,357,16],[715,375,20],[718,324,28],[791,375,22],[824,386,14],[770,400,16]]){
+      const f=smooth((u-.44-abs(x-470)*.00081)/.24);
+      c.globalAlpha=f;
+      pixelGlow(c,x,y,45,38,x<480?'#ff436bb3':'#ff862e94',7,1.62);
+      broider(c,x,y,r*.93,.88,y,true);
+      const glint=(.5+.5*sin(t*3+x))**8;
+      if(glint>.29)gleam(c,x+r*.45,y-r*.5,glint*4,'#ffed9d');
+    }
+    c.restore();
+  }
+  return {skyline,roof,pond,lotus,broider,floss,beds};
+}
+</script>
+<script>
+'use strict';
+// 卷六 · 屋檐、推窗、江城、灯舟和水上织纹保持独立，与天井共用视差坐标。
+function createRainLoom(art,night) {
+  const r=createRng(668051),town=card(),door=card(),weft=card(),curtain=card(),mirror=card();
+  const green=['#082022','#123a35','#185144','#18654f','#3f8c68','#86af71','#c9c881'];
+  // 城市只在两扇木格窗之间露出。石桥与灯舟各有水线，塔尖落在中间一格。
+  rect(town,281,124,398,165,ramp(town,140,126,['#0b2b45','#26728a','#71c9c5','#f4c7a2','#37758b']));
+  for(let k=0;k<3;k++){
+    for(let x=281;x<681;x++){
+      const y=179+k*15+sin(x*.031+k*6)*10+9*sin(x*.063-k*3)+3*cos(x*.264)+r.I(-1,2);
+      rect(town,x,y,1,255-y,['#316f83','#23556c','#123e52'][k]);
+    }
+    for(let i=0;i<36;i++)rect(town,r.I(302,625),r.I(191,205)+k*15,r.I(14,55),r.I(1,3),'#b4ebdc30');
+  }
+  pixelGlow(town,502,205,112,53,'#9afcea93',8,1.4);
+  function roof(c,x,y,w,ht){
+    for(let i=-w;i<=w;i++){
+      const a=abs(i/w),b=y-round(5*a**4),h=max(1,round(ht*(1-a**3)));
+      rect(c,x+i,b-h,1,h+2,'#111f31');
+      if(i%4===0)rect(c,x+i,b-h,1,h,'#385365');
+      dot(c,x+i,b-h,'#849f9c');
+      dot(c,x+i,b,'#cf8847');
+      if(i%3===0)dot(c,x+i,b+1,'#ffd488');
+    }
+  }
+  for(const [x,y,w] of [[397,210,13],[532,168,18],[606,195,15]]){
+    line(town,x,y-20,x,y,'#17253a',2);
+    dot(town,x-1,y-17,'#ffdc83',2);
+    for(let i=0;i<5;i++){
+      const a=x-w-i,b=y+11*i;
+      rect(town,a+5,b,(w+i-5)*2,14,'#452939');
+      for(let j=a+7;j<x+w+i-7;j+=4)rect(town,j,b+2,2,4,r.pick(['#ffb659','#f67733','#ffda91']));
+      roof(town,x,b,w+i,i?6:12);
+    }
+    pixelGlow(town,x,y+23,36,37,'#f5984b55');
+  }
+  for(let x=291;x<660;x+=r.I(21,36)){
+    const y=r.I(216,234);
+    rect(town,x-17,y,34,40,'#142c39');
+    for(let i=0;i<6;i++){
+      rect(town,x-15+i*5,y+4,3,r.I(4,8),r.pick(['#ff9841','#f5c16a','#ffcf8d','#563538']));
+      dot(town,x+i*5-16,y+12,'#d05436',2);
+    }
+    roof(town,x,y,21,9);
+    pixelGlow(town,x,y+8,24,12,'#ff854338');
+  }
+  rect(town,281,244,400,41,ramp(town,244,37,['#42758a','#175363','#123b50','#0b2936']));
+  for(let i=0;i<640;i++){
+    const x=r.I(285,662),y=r.I(244,281);
+    rect(town,x,y,r.I(1,13),1,sin(x*.146+y*.08)>.55?r.pick(['#fed488a1','#ee7e4766','#ffcc6670']):r.pick(['#9ad3d780','#102e4a90']));
+  }
+  for(let i=-130;i<=130;i++){
+    const x=465+i,y=round(245-26*Math.exp(-((i/77)**2)));
+    const base=abs(i)<30?round(247-sqrt(900-i*i)*.63):248;
+    rect(town,x,y,1,base-y,'#142b38');
+    dot(town,x,base-2,'#67969b');
+    rect(town,x,y,1,2,'#699097');
+    dot(town,x,y-5,'#ca9c67');
+    if(i%10===0)rect(town,x,y-7,2,7,'#9bb9b5');
+    if(i%40===0){dot(town,x,y-10,'#ff9342',4);pixelGlow(town,x,y-8,11,11,'#ffab64a8')}
+  }
+
+  // 月窗花格。两边的菱花小窗保留暖光，中间一对屏门横向退到柱后。
+  function lattice(c,x,y,w,h) {
+    rect(c,x,y,w,h,'#231920');
+    rect(c,x+2,y+2,w-4,h-4,'#79433a');
+    rect(c,x+5,y+5,w-10,h-10,ramp(c,y,h,['#542a2b','#d57a41','#f2ae5c','#a74c32','#502729']));
+    for(let j=7;j<w-4;j+=7){
+      rect(c,x+j,y+4,2,h-8,'#482329');
+      dot(c,x+j,y+4,'#d38645');
+    }
+    for(let j=12;j<h-4;j+=17)rect(c,x+3,y+j,w-6,2,'#51232a');
+    for(let j=10;j<w-7;j+=14)for(let k=21;k<h-9;k+=17){
+      diamond(c,x+j,y+k,6,'#4a2329');diamond(c,x+j,y+k,4,'#b56138');diamond(c,x+j,y+k,2,'#ffca6e');
+    }
+    for(const a of [1,w-4])rect(c,x+a,y,1,h,'#ce8052');
+  }
+  for(const x of [277,618]) lattice(art.courtyardWall,x,171,65,98);
+  rect(door,330,145,300,141,ramp(door,145,141,['#122a36','#3f6b75','#76948c','#41615e','#122932']));
+  for(let i=0;i<1600;i++)rect(door,r.I(330,626),r.I(149,278),r.I(1,5),r.I(1,3),r.pick(['#02232918','#dbd3a31c']));
+  for(const x of [335,563])lattice(door,x,160,62,104);
+  const wx=480,wy=212;
+  pixelGlow(door,wx,wy,106,74,'#ff954eb5',10,1.3);
+  for(const [rad,col] of [[62,'#102130'],[59,'#936147'],[57,'#efad69'],[56,'#412730'],[51,'#99562f'],[49,'#ffe3a1']]){
+    oval(door,wx,wy,rad,rad,col);
+  }
+  door.save();door.beginPath();door.arc(wx,wy,49,0,tau);door.clip();
+  rect(door,428,160,104,105,ramp(door,161,106,['#752a29','#ec8749','#ffda8c','#ea8b4d','#ffce7b','#8f4739']));
+  oval(door,464,193,14,14,'#fff1b0');
+  for(let k=0;k<3;k++)for(let x=428;x<532;x++){
+    let y=212+k*15+sin(.08*x+2*k)*9+sin(.27*x-.2*k)*3;
+    rect(door,x,y,1,266-y,['#c45d38','#923539','#572433'][k])
+  }
+  // 竹叶贴着窗沿探入暖色山水，让出中间的天空。
+  const bambooRng=createRng(6831);
+  for(const [x,y,span,up] of [[428,246,17,81],[434,256,13,67],[532,250,-19,87],[526,255,-7,65]]){
+    const ink=up>74?'#492435':'#8e4035';
+    line(door,x,y,x+span,y-up,ink,2);
+    for(let k=1;k<5;k++){
+      const px=round(x+span*k/5),py=round(y-up*k/5);
+      const d=(k%2===0?-1:1)*Math.sign(span);
+      const tip=px+d*bambooRng.I(8,19),ty=py-bambooRng.I(4,10);
+      line(door,px-1,py,px+2,py,'#db9352');
+      line(door,px,py,tip,ty,ink);
+      for(let j=0;j<5;j++){
+        const ax=tip-d*j*2,ay=ty+j;
+        const dx=d*bambooRng.I(4,11),dy=bambooRng.I(4,12)*(j===1?-1:1);
+        poly(door,[ax,ay,ax+dx*.6,ay+dy*.2,ax+dx,ay+dy,ax+dx*.34,ay+dy*.6],ink);
+      }
+    }
+  }
+  for(const [x,y,k] of [[491,189,4],[501,183,3],[495,179,2]]){
+    path(door,[x-k,y-1,x-2,y-1,x,y+1,x+2,y-1,x+k,y-2],'#7e4030');
+  }
+  door.restore();
+  for(let i=0;i<32;i++){
+    const a=i*tau/32;
+    diamond(door,480+54*cos(a),212+54*sin(a),i%4?1:2,'#f3ba69')
+  }
+  rect(door,479,146,2,132,'#45262b');
+  for(const x of [331,396,557,625])rect(door,x,150,4,125,'#3e2225');
+  for(const y of [148,265,272]){
+    rect(door,330,y,301,5,'#471c21');rect(door,330,y+1,301,1,'#b76636');
+  }
+  // 桥头的秋树遮住城脚，树冠不遮挡石桥中拱。
+  for(const side of [-1,1]){
+    for(let i=0;i<180;i++){
+      const x=480+side*r.I(95,158),y=r.I(215,258)+sin(.11*x)*6;
+      const col=r.pick(['#192435','#21434a','#2f5555','#814032','#bc492e']);
+      oval(town,x,y,4,3,col);
+      for(let k=0;k<6;k++)dot(town,x+r.I(-5,4),y-r.I(0,4),r.pick(['#df773b','#ffb861','#72a699','#224539']),1);
+    }
+  }
+  for(let i=0;i<700;i++){
+    const x=r.I(332,628),y=r.I(150,276);
+    dot(town,x,y,i%3?'#06243335':'#dbfaee44');
+  }
+  pixelGlow(town,468,240,68,32,'#a0edee4d',8,1.5);
+  pixelGlow(town,538,201,44,35,'#fd99462e',6,1.6);
+  function open(c,amount,t,travel) {
+    c.drawImage(art.courtyardWall.canvas,0,0);
+    c.save();c.beginPath();c.rect(330,143,300,136);c.clip();
+    c.drawImage(town.canvas,0,0);
+    pixelGlow(c,530,198,95,64,'#fba02e83',8,1.5,amount);
+    pixelGlow(c,421,212,81,43,'#f7652c84',7,1.5,amount);
+    const bx=round(362+travel*185),by=round(262+sin(t*2));
+    for(let i=0;i<9;i++)rect(c,bx-39-i*5,by+sin(i+t*3)*1.7+2,20,1,'#ffecae80');
+    for(let i=0;i<24;i++)rect(c,bx+12+sin(t*2+i)*4,by+4+i*.53,2+i%4,1,'#ffaf54b0');
+    poly(c,[bx-39,by-6,bx-20,by-2,bx+18,by-2,bx+39,by-7,bx+27,by+3,bx-29,by+3],'#0d1725');
+    line(c,bx-32,by-3,bx+31,by-3,'#ce8140');
+    rect(c,bx-22,by-16,37,13,'#5f3430');
+    rect(c,bx-18,by-14,27,10,'#f9a24e');
+    for(let i=-16;i<10;i+=6)rect(c,bx+i,by-14,2,11,'#623332');
+    roof(c,bx-3,by-16,24,7);
+    rect(c,bx-16,by-11,25,1,'#9a4129');
+    rect(c,bx-24,by-5,40,2,'#442832');
+    rect(c,bx-25,by-3,42,1,'#f4b856');
+    for(let i=-15;i<14;i+=5)dot(c,bx+i,by,'#c17f4b');
+    // 船头撑篙人及竹篙。
+    const reach=sin(t*2.8),tip=bx-42+9*reach;
+    line(c,bx-23+reach*3,by-14,tip,by+3,'#ecac69');
+    rect(c,tip-4,by+3,9,1,'#ffebad');
+    line(c,bx-24,by-5,bx-28,by-11,'#121728',3);
+    oval(c,bx-29,by-13,2,2,'#301824');
+    poly(c,[bx-34,by-14,bx-29,by-18,bx-24,by-14],'#e7a540');
+    rect(c,bx+20,by-17,2,14,'#3d2024');
+    oval(c,bx+21,by-11,3,4,'#ff5a25');
+    pixelGlow(c,bx+20,by-11,22,19,'#ffb343bb');
+    const shift=round(amount*149);
+    c.drawImage(door.canvas,330,143,150,136,330-shift,143,150,136);
+    c.drawImage(door.canvas,480,143,150,136,480+shift,143,150,136);
+    c.restore();
+    rect(c,321,276,318,4,'#221d25');
+    rect(c,324,276,310,1,'#cb8454');
+    for(const x of [322,630]){
+      rect(c,x,145,9,134,'#231822');
+      rect(c,x+2,145,4,132,'#793327');
+      rect(c,x+5,145,1,132,'#f2aa65');
+    }
+    pixelGlow(c,477,204,122,91,'#ffac4933',7,1.7,1-amount);
+  }
+  // 湿瓦与梁底木作，宫灯投下的暖光和檐外冷光分开。
+  const e=art.eaves;
+  e.save();e.globalCompositeOperation='source-atop';
+  for(let x=123;x<840;x++){
+    const a=(x-427)/307,b=sin(x*.24)*1.8;
+    for(let k=0;k<6;k++){
+      const y=69+9*k-5*a*a;
+      const spec=clamp(.35+.3*cos(x*.21)+.26*sin(x*.04+k*.3)+.19*sin(x*.08));
+      e.globalAlpha=spec*.48;
+      rect(e,x,y+b*.4,1,r.I(1,2),'#79bac4');
+      rect(e,x,y+3,1,2,'#317585');
+    }
+  }
+  e.globalAlpha=1;
+  glow(e,474,81,238,60,'#72e7ea3a');
+  for(const x of [227,737])glow(e,x,131,118,50,'#f780426e');
+  e.restore();
+  for(let i=0;i<18;i++){
+    let x=215+i*31;
+    rect(e,x,133,30,13,'#301825');
+    rect(e,x,135,30,1,'#bc7044');
+    rect(e,x,145,30,1,'#ac673e');
+    for(let k=0;k<29;k++){
+      dot(e,x+k,140+3*sin(k*PI/14),'#dda457');
+      dot(e,x+k,140-3*sin(k*PI/14),'#875635');
+    }
+    diamond(e,x+14,140,4,'#318383');diamond(e,x+14,140,2,'#ffdf8f');
+  }
+  for(const s of [-1,1]){
+    const x=480+s*286;
+    for(const y of [154,161,358,365,393]){
+      rect(e,x-10,y,20,4,'#34141c');
+      rect(e,x-9,y+1,18,2,'#b46a39');rect(e,x-3,y+1,7,1,'#ffd389');
+    }
+    for(let i=0;i<7;i++){
+      const a=x-s*(14+i*8);
+      rect(e,a-4,144,8,7+(6-i)*5,'#391b23');
+      rect(e,a-2,145,4,4+(6-i)*5,'#8a4329');
+      diamond(e,a,146+(6-i)*5,2,'#d59a57');
+    }
+    for(let q=0;q<14;q++){
+      const a=480+s*(184+r.I(-24,20)),h=r.I(8,50);
+      for(let j=0;j<h;j+=3){
+        const b=a+sin(j*.14+q)*5;
+        line(e,b,145+j,b-2,149+j,'#1d503f');
+        const l=r.I(4,10);
+        line(e,b,145+j,b+j%2*10-5,145+j+l,r.pick(green),3);
+        dot(e,b,145+j,'#97ac6b');
+      }
+    }
+  }
+  // 彩经与白经在边缘逐根换位。水中的花纹用水面蒙版扣掉石头和缸身。
+  // 始终保留瓦当旁的细水，点亮后让雨丝的颜色落在屋瓦上。
+  const glaze=card();
+  glaze.drawImage(e.canvas,0,0);
+  glaze.globalCompositeOperation='source-in';
+  const sheen=glaze.createLinearGradient(166,0,795,0);
+  ['#b92243','#ff426c','#ffb4ac','#2fa798','#23c5ab','#51cca6','#faabb1','#c92747','#841530'].forEach((v,i)=>sheen.addColorStop(i/8,v));
+  rect(glaze,92,57,789,365,sheen);
+  glaze.globalCompositeOperation='source-atop';
+  for(let i=0;i<2300;i++)rect(glaze,r.I(130,827),r.I(68,124),r.I(1,4),1,'#fbeeb365');
+  glaze.globalCompositeOperation='source-over';
+  const ribbon=['#ab284b','#cb2852','#e65773','#f1a4a7','#e9d1bb','#8bcec0','#32b291','#087468','#085451','#147963','#45b397','#b6e2c4','#dfc8af','#be4652','#9c1d36','#702039'];
+  for(let x=199;x<762;x++){
+    const i=clamp(floor((x-198)/35)+r.I(-1,1)*Number(r.rand()<.29),0,15);
+    const col=ribbon[i];
+    const y0=147+round(sin(x*.034)*5),h=163+round(sin(x*.053)*15);
+    const a=clamp((abs(x-480)-101)/74);
+    curtain.globalAlpha=(.06+.91*a)*r.R(.38,.9);
+    rect(curtain,x,y0,1,h,ramp(curtain,y0,h,[col,col+'c0',col+'60',col+'05']));
+    if(r.rand()<.16)rect(curtain,x,y0,1,h*r.R(.3,.92),'#f2efe6b4');
+  }
+  // 白纬花枝跨过彩经的分界，靠近绢面两侧时逐渐隐去。
+  curtain.globalAlpha=.76;
+  for(const d of [-1,1]){
+    const x=480+d*187;
+    path(curtain,[x-24*d,157,x-10*d,187,x,202,x+d*13,242,x+d*34,263],'#ffe1b4',1);
+    for(let j=0;j<7;j++){
+      const y=181+10*j,a=x-10*d+5*j*d;
+      line(curtain,a,y,a-14*d,y-8,'#ffd8b6',2);
+      line(curtain,a,y,a+13*d,y-9,'#ffe2bb');
+    }
+    for(const [k,y,n] of [[-13,186,13],[14,227,20],[42,255,8]]){
+      for(let j=0;j<26;j++){
+        const a=j*tau/26,b=n*(.84+.18*sin(j*5));
+        const u=x+k*d;
+        path(curtain,[u,y,u+b*cos(a+.25)*.7,y+b*sin(a+.25)*.7,u+b*cos(a),y+b*sin(a)],j%3?'#ffe9d3':'#ffe1a1');
+      }
+    }
+  }
+  for(let y=286;y<410;y++){
+    for(let x=252;x<=690;x++){
+      const u=x+sin(y*.12+x*.023)*11+18*sin(y*.17)+(x-474)*.32;
+      const k=clamp(floor((u-198)/35),0,15);
+      const col=ribbon[k],v=sin(.042*x+y*.24+sin(.1*y)),b=(x%3?1:.78)*(.74+.19*v);
+      weft.globalAlpha=b;
+      dot(weft,x,y,col);
+      if(v>.86)dot(weft,x,y,'#ffe1bf52');
+      if(y%3===0)dot(weft,x,y,'#170d283d');
+      if(r.rand()<.03)rect(weft,x,y,r.I(1,4),1,'#fff5d44e');
+    }
+  }
+  weft.globalAlpha=1;
+  for(let x=281;x<667;x++){
+    const y=365+9*sin(x*.037);
+    rect(weft,x,y,2,1,'#f6d394');
+    if(x%16===0){
+      const h=x%32===0?1:-1;
+      line(weft,x,y,x+10,y-h*6,'#fae4ac',2);line(weft,x+3,y,x+13,y-h*4,'#fff7cd');
+    }
+  }
+  for(const [x,y,w] of [[329,346,22],[382,361,18],[468,369,47],[554,347,21],[608,357,26]]){
+    night.broider(weft,x,y,w,.45,x*.03,w<22);
+  }
+  for(let j=0;j<1700;j++){
+    const x=r.I(254,693),y=r.I(294,401);
+    const dist=abs(x-475+sin(y*.4)*9);
+    const warm=dist<r.R(22,62)||abs(x-300)<16||abs(x-661)<25;
+    mirror.globalAlpha=r.R(.16,.55);
+    rect(mirror,x,y,r.I(2,12),1,warm?r.pick(['#ff8949','#ffda86','#ff9961']):r.pick(['#0a2733','#47adac','#349192','#7acecb']));
+  }
+  for(const c of [mirror,weft]){
+    c.globalAlpha=1;c.globalCompositeOperation='destination-in';c.drawImage(art.puddleMask.canvas,0,0);c.globalCompositeOperation='source-over';
+  }
+  function pool(c,a,time){
+    c.save();c.globalAlpha=.9-.67*a;c.drawImage(mirror.canvas,0,0);
+    if(a>0){
+      c.globalAlpha=.84*a;
+      for(let j=291;j<410;j+=2){
+        const dx=round(1.6*sin(j*.49+time*2.3)+sin(time+j*.12));
+        c.drawImage(weft.canvas,250,j,450,2,250+dx,j,450,2);
+      }
+    }
+    c.restore();
+  }
+  return {open,curtain,pool,glaze};
+}
+</script>
+<script>
+'use strict';
+// 卷六《锦城听雨》· 按住荷缸接雨，令白经与红翠绛彩经雨丝由疏至密织成雨帘，落入天井水洼。
 function createRain(audio, onChange, quiet = false) {
   const scroll = rainScroll(), art = createRainArt(), rng = createRng(66821);
+  const night=createRainNight(art,quiet);
+  const loom=createRainLoom(art,night);
+  let press=0,boatAt=-99;
+  function listen(u){
+    for(let i=floor(press*3);i<floor(u*3);i++){
+      audio?.playInteraction('catchDrop',0);
+      ring(468,322,.76+i*.17);
+      addSplash(468,306,'#fff3b1');
+    }
+    press=u;
+  }
   const anchors = [
     ['eaves',   '轻点青瓦飞檐，引雨丝由疏至密',     478, 126,  0.34, 96],
     ['bamboo',  '轻点雨竹翠影，看墨翠经线入雨',     274, 244, -0.10, 64],
     ['chrys',   '轻点雨中白菊，看缎地纬花浮现',     660, 282,  0.12, 68],
-    ['basin',   '轻点天井荷缸，听雨落水洼起涟漪',   468, 324,  0.04, 78],
+    ['basin',   '按住荷缸接三滴雨，推窗见锦江',   468, 324,  0.04, 78],
     ['lantern', '轻点廊下纱灯，暖照漫天雨丝',       248, 174,  0.34, 52]
   ];
   const stages = [
@@ -46038,8 +46829,8 @@ function createRain(audio, onChange, quiet = false) {
   const ambientRings = [];
   const splashes = [];
 
-  function ring(x, y, scale = 0.8) {
-    rings.push({ x, y, scale, born: age });
+  function ring(x, y, scale = 0.8, flower=false) {
+    rings.push({ x, y, scale, flower, born: age });
     if (rings.length > 10) rings.shift();
   }
 
@@ -46072,28 +46863,40 @@ function createRain(audio, onChange, quiet = false) {
   }
 
   function activate(id, wx, wy) {
-    if (id === 'eaves') {
+    if(id==='boat'){
+      if(age-boatAt>4.5){boatAt=age;audio?.playInteraction('rainLoom',.24)}
+      return;
+    }
+    if(id==='listen'||id==='eaves'){
+      if(completed&&id==='listen'){
+        ring(468,324,1.3);audio?.playInteraction('rainLoom',0);return;
+      }
       eavesAt = age;
       audio?.playStar(4, 0.59);
-      audio?.playInteraction('eavesDrip', 0);
+      if(!press)audio?.playInteraction('eavesDrip',0);
       ring(468, 336, 0.82);
       if (!weaveState.running || weaveState.u >= 0.98) {
         weaveState.running = true;
-        weaveState.u = completed ? 0.02 : 0;
+        if(!completed)weaveState.u=0;
       }
     } else if (id === 'lantern') {
       lampOn = !lampOn;
       audio?.playInteraction('lamp', -0.52);
     } else if (id === 'pond' && Number.isFinite(wx) && Number.isFinite(wy)) {
-      ring(wx, wy, 0.72);
+      ring(wx, wy, 0.72, completed && !quiet);
       addSplash(wx, wy, '#eef8fa');
       audio?.playInteraction('lake', clamp((wx - 480) / 340, -1, 1));
     } else {
       const i = ['bamboo', 'chrys', 'basin'].indexOf(id);
-      if (i < 0) return;
+      if(i<0)return;
+      if(!completed && i>0 && !activated[i-1]){
+        if(!weaveState.running)activate('listen');
+        else ring(stages[i].x,stages[i].y);
+        return;
+      }
       playStep(i);
       if (weaveState.u < stages[i].u) weaveState.u = stages[i].u;
-      if (i < 2) weaveState.running = true;
+      if(i<2&&!completed)weaveState.running=true;
     }
   }
 
@@ -46120,16 +46923,16 @@ function createRain(audio, onChange, quiet = false) {
 
   // Luminous vertical "雨丝锦" rain-silk curtain (silky translucent 晕裥 warp veil + crisp individual silk rain threads!)
   function drawRainCurtain(c, time, energy, study) {
-    const s0 = study ? 1 : activated[0] ? smooth((age - times[0]) / 0.65) : max(0, smooth(weaveState.u / 0.28) * 0.72);
-    const s1 = study ? 1 : activated[1] ? smooth((age - times[1]) / 0.75) : max(0, smooth((weaveState.u - 0.28) / 0.32) * 0.68);
-    const s2 = study ? 1 : activated[2] ? smooth((age - times[2]) / 0.75) : max(0, smooth((weaveState.u - 0.60) / 0.32) * 0.68);
+    const s0 = study ? 1 : activated[0] ? 0.72 + 0.28 * smooth((age - times[0]) / 0.65) : max(0, smooth(weaveState.u / 0.28) * 0.72);
+    const s1 = study ? 1 : activated[1] ? 0.68 + 0.32 * smooth((age - times[1]) / 0.75) : max(0, smooth((weaveState.u - 0.28) / 0.32) * 0.68);
+    const s2 = study ? 1 : activated[2] ? 0.68 + 0.32 * smooth((age - times[2]) / 0.75) : max(0, smooth((weaveState.u - 0.60) / 0.32) * 0.68);
     const colorAmt = clamp(s1 * 0.80 + s2 * 0.38 + (focus === 0 || focus === 1 || focus === 3 ? 0.65 : 0));
 
     // Delicate vertical proportional-fade warp mist veil (晕裥彩经光幕) tapering softly from eaves down to courtyard wall base!
     if (colorAmt > 0.02) {
       for (const st of STRIPES) {
         const boost = focus === st.idx ? 1.55 : 1;
-        const baseAlpha = clamp(0.14 * colorAmt * boost);
+        const baseAlpha = clamp(0.073 * colorAmt * boost);
         for (let dx = -24; dx <= (st.x1 - st.x0) + 24; dx += 4) {
           const x = st.x0 + dx;
           const fade = dx < 0 ? clamp(1 + dx / 24) : dx > st.x1 - st.x0 ? clamp(1 - (dx - (st.x1 - st.x0)) / 24) : 1;
@@ -46147,16 +46950,16 @@ function createRain(audio, onChange, quiet = false) {
     for (const th of threads) {
       const visible = th.tier === 0 ? 1 : th.tier === 1 ? s0 : s1;
       if (visible < 0.05) continue;
-      if (th.colored && colorAmt < 0.06) continue;
+      const white=th.colored && colorAmt<.06;
       const isFocused = focus >= 0 && focus === th.hueIdx;
-      const yTop = 132, span = th.landY - yTop;
+      const yTop = 145, span = th.landY - yTop;
       const y = yTop + ((th.offset + time * th.speed) % span);
       const len = th.len * (0.70 + 0.42 * s2);
       const yEnd = min(th.landY, y + len);
       const baseA = th.colored ? (0.34 + 0.46 * colorAmt) : (0.20 + 0.38 * s0 + 0.20 * s2);
-      const alpha = baseA * (th.fine ? 0.65 : 1.0) * visible * (isFocused ? 1.38 : 1) + energy * 0.07;
+      const alpha = (.88-.65*s1+(.12+.65*s1)*smooth((abs(th.x-480)-82)/110))*baseA * (th.fine ? 0.65 : 1.0) * visible * (isFocused ? 1.38 : 1) + energy * 0.07;
       c.globalAlpha = clamp(alpha, 0, 0.90);
-      rect(c, th.x, y, isFocused ? 2 : 1, max(2, yEnd - y), th.col);
+      rect(c, th.x, y, isFocused ? 2 : 1, max(2, yEnd - y), white?'#d0edff':th.col);
       if (!th.colored || isFocused) dot(c, th.x, yEnd - 1, '#f4fcfd', 1);
     }
 
@@ -46179,11 +46982,13 @@ function createRain(audio, onChange, quiet = false) {
 
   function render({ ctx, onCard, clipContours, hover, guides, study = false, audioEnergy = 0 }) {
     const time = quiet ? 0 : age;
-    const layer = (d, base, g) => onCard(d, base, c => c.drawImage(g.canvas, 0, 0));
+
 
     ctx.save();
     clipContours(ctx);
-    layer(-0.32, 232, art.courtyardWall);
+    const slide=smooth((weaveState.u-.09)/.58);
+    const travel=quiet?slide:smooth((weaveState.u-.25)/.72)-sin(PI*clamp((age-boatAt)/4.5))**2;
+    onCard(-.32,278,c=>loom.open(c,slide,time,travel));
 
     // Rain-heavy swaying Sichuan bamboo grove (d = -0.10)
     onCard(-0.10, 258, c => {
@@ -46198,32 +47003,14 @@ function createRain(audio, onChange, quiet = false) {
     onCard(0.04, 344, c => {
       c.drawImage(art.courtyard.canvas, 0, 0);
       const s0 = study ? 1 : activated[0] ? smooth((age - times[0]) / 0.7) : 0;
-      const s1 = study ? 1 : activated[1] ? smooth((age - times[1]) / 0.7) : 0;
-      const s2 = study ? 1 : activated[2] ? smooth((age - times[2]) / 0.7) : 0;
 
-      // Soft horizontal silk stripe reflections shimmering organically inside the rainwater puddle!
-      if (s1 > 0.05 || s2 > 0.05 || focus >= 0) {
-        const reflAmt = max(s1 * 0.55 + s2 * 0.35, focus >= 0 ? 0.5 : 0);
-        for (const st of STRIPES) {
-          const boost = focus === st.idx ? 1.65 : 1;
-          c.globalAlpha = clamp(0.18 * reflAmt * boost);
-          for (let y = 304; y <= 386; y += 3) {
-            const x0 = max(274, st.x0), x1 = min(678, st.x1);
-            if (x1 <= x0) continue;
-            const sh = round(sin(y * 0.42 + time * 2.5) * 4);
-            rect(c, x0 + sh, y, x1 - x0, 1, st.col);
-            if (y % 6 === 0) rect(c, x0 - 12 + sh, y, 12, 1, st.soft);
-            if (y % 6 === 0) rect(c, x1 + sh, y, 12, 1, st.soft);
-          }
-        }
-        c.globalAlpha = clamp(0.22 * reflAmt);
-        for (const rx of [328, 344, 360, 558, 574, 590]) {
-          for (let y = 308; y <= 384; y += 5) {
-            dot(c, rx + round(sin(y * 0.35 + time * 3.1) * 2), y, '#e8f7fa', 1);
-          }
-        }
-        c.globalAlpha = 1;
+      loom.pool(c,max(study ? .76 : 0,smooth((weaveState.u-.49)/.46)),time);
+      if(lampOn){
+        pixelGlow(c,281,324,62,34,'#ff562937',6,1.52);
+        pixelGlow(c,674,323,65,39,'#ff703335',6,1.62);
       }
+      night.pond(c,time,weaveState.u,rings,age);
+      night.lotus(c,time,weaveState.u,press,lampOn,(guides&&!completed&&!weaveState.running)||hover==='basin');
 
       // Concentric water-puddle ripples (ambient raindrop rings + interactive pond tap rings)
       for (const rp of [...ambientRings, ...rings]) {
@@ -46273,10 +47060,15 @@ function createRain(audio, onChange, quiet = false) {
     });
 
     // The hero vertical "雨丝锦" rain-silk curtain descending through the courtyard!
-    onCard(0.18, 270, c => drawRainCurtain(c, time, audioEnergy, study));
+    onCard(.18,270,c=>{
+      c.save();c.globalAlpha*=smooth((weaveState.u-.19)/.74);
+      if(c.globalAlpha>.01)c.drawImage(loom.curtain.canvas,0,0);
+      c.restore();drawRainCurtain(c,time,audioEnergy,study);
+      night.floss(c,time,weaveState.u,completed?age-lastAt:0);
+    });
 
     // Foreground veranda stone threshold & carved corner railings (strictly inside scroll borders!)
-    layer(0.44, 438, art.frontRail);
+    onCard(.44,438,c=>{c.drawImage(art.frontRail.canvas,0,0);night.beds(c,time,weaveState.u)});
     ctx.restore();
 
     // Foreground sweeping upturned Sichuan blue-tile eaves, inset lacquered columns, water beads & glowing palace lanterns!
@@ -46284,6 +47076,13 @@ function createRain(audio, onChange, quiet = false) {
       const et = age - eavesAt;
       const dy = !quiet && et < 0.75 ? round(sin(et * 22) * 1.5 * Math.exp(-et * 4)) : 0;
       c.drawImage(art.eaves.canvas, 0, dy);
+      if(slide>0){
+        c.save();c.globalCompositeOperation='screen';
+        c.globalAlpha=.31*slide;
+        c.drawImage(loom.glaze.canvas,0,dy);
+        c.restore();
+      }
+      night.roof(c,time,weaveState.u);
       if (focus === 3) pixelGlow(c, 194, 260, 42, 130, '#a8424648', 4, 1.7);
 
       // Rhythmic silver water droplets swelling & falling from each roof drip-tile (瓦当滴水)
@@ -46291,11 +47090,11 @@ function createRain(audio, onChange, quiet = false) {
         const cyc = ((time + dr.phase) % dr.period) / dr.period;
         if (cyc < 0.66) {
           const r = 1 + (cyc / 0.66) * 1.35;
-          oval(c, dr.x, 128 + dy, r * 0.75, r, '#c8e6ee');
-          dot(c, dr.x, 127 + dy, '#ffffff', 1);
+          oval(c, dr.x, 146 + dy, r * 0.75, r, '#c8e6ee');
+          dot(c, dr.x, 145 + dy, '#ffffff', 1);
         } else {
           const f = (cyc - 0.66) / 0.34;
-          const dropY = 128 + f * f * 185;
+          const dropY = 145 + f * f * 175;
           c.globalAlpha = clamp(1 - f * 0.45);
           rect(c, dr.x, dropY, 1, 7, '#e2f4f8');
           c.globalAlpha = 1;
@@ -46313,7 +47112,7 @@ function createRain(audio, onChange, quiet = false) {
       }
       if (focus === 0) pixelGlow(c, 258, 210, 68, 72, '#e8486c58', 4, 1.6);
 
-      if ((guides && !completed && !weaveState.running) || hover === 'eaves') {
+      if(hover==='eaves'){
         const f = 0.58 + 0.28 * sin(time * 2.8);
         pixelGlow(c, 478, 126, 34, 18, '#ffdf92a8', 4, 1.5, f);
         gleam(c, 478, 126, hover === 'eaves' ? 5 : 3, '#fff9ce');
@@ -46332,6 +47131,10 @@ function createRain(audio, onChange, quiet = false) {
   }
 
   function hit(local) {
+    const [dx,dy]=local(-.32);
+    if(completed&&abs(dx-547)<48&&abs(dy-251)<22)return 'boat';
+    const [px,py]=local(.04);
+    if(hypot(px-468,(py-324)*1.35)<41)return 'basin';
     const [ex, ey] = local(0.34);
     if (hypot(ex - 248, ey - 174) < 28 || hypot(ex - 712, ey - 176) < 24) return 'lantern';
     if (ex >= 120 && ex <= 840 && ey >= 58 && ey <= 138) return 'eaves';
@@ -46391,7 +47194,7 @@ function createRain(audio, onChange, quiet = false) {
   }
 
   function reset() {
-    completed = false; focus = -1; age = 0; lampOn = true;
+    press=0;boatAt=-99;completed = false; focus = -1; age = 0; lampOn = true;
     eavesAt = bambooAt = chrysAt = lastAt = -30;
     activated.fill(false); times.fill(-90);
     weaveState.running = false; weaveState.u = 0;
@@ -46406,13 +47209,14 @@ function createRain(audio, onChange, quiet = false) {
     win: RAIN_WINDOW, backY: RAIN_BACK, frontY: RAIN_FRONT, border: RAIN_BORDER, motifs: RAIN_MOTIFS,
     verse: RAIN_VERSE, photo: RAIN_PHOTO, alt: '晚清三绝之雨丝锦，成都博物馆刊载', bg: '#06121b',
     num: '卷六', title: '锦城听雨', docTitle: '纹生 · 卷六 锦城听雨', caption: '晚清三绝之雨丝锦　·　成都博物馆刊载',
-    skip: '轻触画卷，入檐听雨', hint: '点青瓦飞檐、翠竹、白菊、水洼或纱灯',
-    sound: '锦城雨声与五音', soundOn: '已开启锦城雨声与五音', place: '雨院', lead: 'eaves',
+    skip: '轻触画卷，入檐听雨', hint: '按住荷缸接雨，也可轻点飞檐、翠竹、白菊或纱灯',
+    sound: '锦城雨声与五音', soundOn: '已开启锦城雨声与五音', place: '雨院', lead: 'basin',
     exportTitle: '卷六  ·  锦城听雨', exportSub: '取意《晚清三绝之雨丝锦》', file: '纹生·锦城听雨.png'
   };
 
   return {
-    scroll, sky: art.sky, anchors, rings, cfg, render, mask, tick, activate, reset, hit, reveal, lift, unfold,
+    skyline(c){night.skyline(c,quiet?0:age,weaveState.u)},
+    listen,scroll, sky: art.sky, anchors, rings, cfg, render, mask, tick, activate, reset, hit, reveal, lift, unfold,
     get light() {
       return lampOn
         ? { x: 248, y: 174, d: 0.34, amt: 0.65 }
@@ -46427,7 +47231,7 @@ function createRain(audio, onChange, quiet = false) {
       return {
         activated: [...activated], completed,
         weaving: weaveState.running, rainU: weaveState.u,
-        rippleCount: rings.length, lampOn, focus, age
+        rippleCount: rings.length, flowerCount:rings.filter(r=>r.flower).length, drops:floor(press*3), lampOn, focus, age
       };
     }
   };
@@ -46496,7 +47300,7 @@ function createRainStudy(drawer, overlay, image, onColorChange) {
       </div>
       <div class="v-split">
         <div class="v-card fact"><h3>锦上所见</h3><p>属「彩条晕裥锦」系，采用二重纬、八枚缎地纬浮花结构。装造时严格调控不同颜色经线的根数比例，让彩经与白经在交界处渐次递减，形成纵向「雨丝」过渡。</p></div>
-        <div class="v-card art"><h3>画中想象</h3><p>我们取川西青瓦挑檐望雨的视角：轻触瓦当，白经雨丝先自檐下垂落，再逐层染入玫红、墨翠与绛红彩带，庭院白菊与水洼倒影随之如纬花浮现。</p></div>
+        <div class="v-card art"><h3>画中想象</h3><p>我们取川西青瓦挑檐望雨的视角：荷缸接雨，花窗推开，灯舟如梭。檐外的竖雨是经，舟后的水线是纬，白菊在庭院倒影里跨过几道彩条。</p></div>
       </div>
       <p class="g-collected">卷六《锦城听雨》已入锦谱</p>
     </section>
@@ -47781,11 +48585,12 @@ function createAudioEngine() {
         o.start(n); o.stop(n + len + 0.04);
       }
       setTimeout(() => p.disconnect(), 1600);
-    } else if (kind === 'eavesDrip') {
+    } else if (kind === 'eavesDrip' || kind === 'catchDrop') {
       // Crisp stone-basin eaves water plunk (three staggered drops).
       const p = makePanner(ac, clamp(posNorm, -0.65, 0.65));
       p.connect(dryBus); p.connect(wetBus);
-      [[0, 760, 1380], [0.14, 880, 1520], [0.31, 690, 1260]].forEach(([at, f0, f1]) => {
+      const notes=kind==='catchDrop'?[[0,760,1380]]:[[0,760,1380],[.14,880,1520],[.31,690,1260]];
+      notes.forEach(([at, f0, f1]) => {
         const st = n + at;
         const o = ac.createOscillator(), g = ac.createGain();
         o.type = 'sine';
@@ -52584,7 +53389,7 @@ function createWorkshop(opts) {
     {
       num: '卷六', id: 6, title: '锦城听雨', artifact: '晚清三绝之雨丝锦', era: '成都博物馆刊载 · 晚清三绝',
       ready: true, colors: RAIN_HUES.map(h=>h.hex),
-      action: '轻触青瓦飞檐令彩经与白经雨丝由疏至密，细读彩条晕裥与纬浮白菊。',
+      action: '按住荷缸听三滴雨，推窗看灯舟穿过彩经，细读彩条晕裥与纬浮白菊。',
       quote: RAIN_VERSE
     }
   ];
@@ -55710,6 +56515,7 @@ function createStarArt() {
       if (P.skyDepth !== undefined) ctx.transform(stretch, slant, 0, 1, X + sdx, Y + sdy);
       else ctx.translate(X, Y);
       ctx.drawImage(P.sky.canvas, -720, -160);
+      if(isRain()) P.skyline(ctx);
       ctx.setTransform(backing, 0, 0, backing, 0, 0);
     } else if (spring) {
       ctx.drawImage(garden.sky.canvas, X - 720, Y - 160);
@@ -55956,6 +56762,7 @@ function createStarArt() {
   function center() {
     if (hold && hold.owner.hasPointerCapture(hold.id)) hold.owner.releasePointerCapture(hold.id);
     if(hold?.brush)snow.setBrush(0);
+    if(hold?.listen)rain.listen(0);
     hold = null;
     aimX = aimY = 0;
   }
@@ -55968,12 +56775,12 @@ function createStarArt() {
         e.hidden = i > 2;
         e.classList.toggle('lit', !!on[i]);
       });
-      view.setAttribute('aria-label', '锦城听雨，青瓦挑檐外粉墙漏窗、翠竹白菊与天井水洼相映。' +
-        (rain.completed ? '彩经如细雨，夜落锦官城。' : '轻触青瓦飞檐，令白经与彩经雨丝由疏至密。'));
+      view.setAttribute('aria-label', '锦城听雨，青瓦挑檐下，月窗、翠竹、白菊与天井积水相映。' +
+        (rain.completed ? '彩经如细雨，夜落锦官城。' : '按住荷缸接雨，推窗看锦江。'));
       $('status').textContent = rain.completed ? '彩经如细雨，夜落锦官城'
         : done ? (on[0] && done === 1 ? '白经初滴，雨打翠竹  ·  1 / 3'
           : on[0] && on[1] && done === 2 ? '彩帘分带，白菊浮光  ·  2 / 3' : `已织就 ${done} / 3 层雨丝`)
-        : st.weaving ? '细雨自青瓦垂落，彩经渐次晕开' : '轻触青瓦飞檐，令细雨由疏至密';
+        : st.weaving ? '花窗渐开，灯舟穿过檐雨' : '按住荷缸，接三滴檐雨';
       $('again').hidden = done === 0 && !st.weaving;
       return;
     }
@@ -56089,7 +56896,7 @@ function createStarArt() {
   function activate(id) {
     if (!sceneEnabled()) return;
     if (isPlate()) {
-      if (id===plate().cfg.lead) { targets.classList.remove('show');label('hint','显示互动提示',false); }
+      if (id===plate().cfg.lead||id==='listen') { targets.classList.remove('show');label('hint','显示互动提示',false); }
       untip();
       plate().activate(id);
       progress();
@@ -56578,6 +57385,13 @@ function createStarArt() {
       const b=main.getBoundingClientRect();
       hold.brush=hold.button?.id==='plum'||snow.hit(d=>screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,d))==='plum';
     }
+    if(isRain()&&!rain.completed&&!rain.state.weaving){
+      const b=main.getBoundingClientRect();
+      if(hold.button?.id==='basin'||rain.hit(d=>screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,d))==='basin'){
+        hold.listen=true;hold.pressedAt=performance.now();
+        rain.listen(.001);untip();
+      }
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function drag(e) {
@@ -56585,6 +57399,11 @@ function createStarArt() {
     if (hold && e.pointerId === hold.id) {
       const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
       if (hypot(dx, dy) > 5) hold.moved = true;
+      if(hold.listen){
+        if(hold.triggered||hypot(dx,dy)<max(18,30*kx))return;
+        hold.listen=false;
+        rain.listen(0);
+      }
       if(hold.brush&&hold.moved){
         untip();
         const f=clamp(abs(dx)/clamp(75*kx,25,94));
@@ -56606,6 +57425,12 @@ function createStarArt() {
   }
   function end(e) {
     if (!sceneEnabled() || !hold || e.pointerId !== hold.id) return;
+    if(hold.listen){
+      if(!hold.triggered&&performance.now()-hold.pressedAt>=1280){rain.listen(1);hold.triggered=true;activate('listen')}
+      if(!hold.triggered)spawnLakeRipple(468,322);
+      center();
+      return;
+    }
     if (!hold.moved) {
       const rectBox = main.getBoundingClientRect();
       const cx = (e.clientX - rectBox.left) / kx;
@@ -56752,6 +57577,14 @@ function createStarArt() {
       || (lightStudy.active && lightStudy.mode === 'scene')
       || (infoVis.active && infoVis.studyMode === 'scene');
     if (isSpring() && sceneLive) garden.tick(dt);
+    if(hold?.listen&&!hold.triggered&&isRain()&&sceneEnabled()){
+      const f=clamp((now-hold.pressedAt)/1280);
+      rain.listen(f);
+      if(f>=1){
+        hold.triggered=true;
+        activate('listen');rain.listen(0);
+      }
+    }
     if (isPlate() && sceneEnabled()) plate().tick(dt);
     lastTelemetry = audio.getTelemetry(dt);
     draw();

@@ -128,6 +128,25 @@ function rainScroll() {
     }
   }
   rect(silk, 24, 22, 752, 408, '#0b1821');
+  // 前缘沿卷轴的透视纵向压缩，双股金线把锦上的团花串起来。
+  rect(silk,10,431,780,27,'#0b3941');
+  for(const y of [431,434,456,458])rect(silk,10,y,780,1,'#c48445');
+  for(let x=16;x<795;x+=48){
+    for(let i=0;i<48;i++){
+      const dy=sin(i*PI/24)*6;
+      for(const sign of [-1,1]){
+        rect(silk,x+i,445+dy*sign,1,2,sign<0?'#eab866':'#98604a');
+      }
+      if(i%6===3)dot(silk,x+i,445,'#edb561');
+    }
+    diamond(silk,x+24,445,4,'#ffba62');
+    diamond(silk,x+24,445,2,'#b34040');
+    for(let i=0;i<12;i++){
+      const a=i*tau/12;
+      line(silk,x,445,x+7*cos(a),445+7*sin(a),i%2?'#f5e7c7':'#89beb0',2);
+    }
+    diamond(silk,x,445,3,'#ffa954');
+  }
   const image = new Image();
   const scroll = { silk, brocade2D: mount, image, onImageReady: null };
   image.onload = () => {
@@ -340,6 +359,8 @@ function createRainArt() {
       }
     }
 
+    // 临水屋檐退向远景，保留两边留白。
+    for(const x of [0,960])glow(sky,x,270,242,218,'#061624cd');
     // 46 subtle volumetric diagonal night-rain mist shafts
     for (let j = 0; j < 46; j++) {
       const sx = r.I(-140, 1060), ww = r.R(4, 28);
@@ -716,6 +737,10 @@ function createRainArt() {
     rect(courtyard, slx - 6, sly - 18, 4, 2, '#2d6e56');
   }
 
+  // 湿青石上的树荫与灯影。
+  for(const [x,y,w,h] of [[272,314,92,64],[704,324,108,82],[447,285,140,40]]){
+    pixelGlow(courtyard,x,y,w,h,'#ff8e393b',9,1.38);
+  }
   // 5) Lush Rain-Washed White Weft-Float Chrysanthemum Beds with Varied Tilts & Buds (d = 0.12)
   {
     const r = createRng(6605);
@@ -884,8 +909,8 @@ function createRainArt() {
       line(c, lx - 2, ly + h + 5, lx - 3, ly + h + round(14 * scale), '#eab462', 1);
       line(c, lx + 2, ly + h + 5, lx + 3, ly + h + round(14 * scale), '#eab462', 1);
     }
-    drawPalaceLantern(lantern, 248, 174, 1.08);
-    drawPalaceLantern(lantern, 712, 176, 0.90);
+    drawPalaceLantern(lantern, 248, 174, 1.53);
+    drawPalaceLantern(lantern, 712, 176, 1.28);
   }
 
   // 8) Foreground Veranda Wet Stone Threshold & Carved Corner Railings Strictly Inside Scroll Frame (d = 0.44)
@@ -906,6 +931,27 @@ function createRainArt() {
       rect(frontRail, nx - 3, 392, 6, 30, '#361218');
       rect(frontRail, nx - 2, 392, 3, 28, '#7a2b30');
       diamond(frontRail, nx, 390, 3, '#dca858');
+    }
+    // 雨打菊丛，两侧疏密错开，前排伸出廊柱。
+    for(const [x,y,w,h,n] of [[156,385,37,26,18],[229,395,44,23,13],[739,381,87,28,40],[813,395,35,21,20]]){
+      for(let i=0;i<n;i++){
+        const u=x+r.R(-w,w),v=y+r.R(-h,h);
+        foliage(frontRail,r,u,v,r.I(10,26),r.I(10,17),i%3?jade:deep,.6);
+        tuft(frontRail,r,u,v,r.I(14,36),jade,10);
+      }
+    }
+    for(const [x,y,w,f] of [[139,363,18,0],[156,397,12,0],[211,379,12,1],[258,404,9,0],
+      [687,357,16,1],[715,375,20,0],[718,324,28,0],[791,375,22,1],[824,386,14,0],[770,400,16,0],[744,293,15,1],[677,388,11,0]]){
+      path(frontRail,[x+6,y+19,x-5,y+12,x,y],'#457d58',3);
+      leaf(frontRail,x,y+17,-19,-10,'#236349','#64a367');
+      rainChrysanthemum(frontRail,x,y,w,.54,!!f,.9,r.R(0,tau));
+    }
+    for(const x of [147,228,724,793,826]){
+      for(let k=0;k<7;k++){
+        const px=x+r.I(-19,19);
+        foliage(frontRail,r,px,414+r.I(-4,7),17,11,deep,.37);
+        tuft(frontRail,r,px,420,16,warmMoss);
+      }
     }
     // Delicate mossy rain-ferns tucked organically near the lower-left and lower-right stone corners
     tuft(frontRail, r, 146, 424, 14, jade, 8);

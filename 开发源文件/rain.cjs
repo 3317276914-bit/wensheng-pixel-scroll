@@ -176,6 +176,7 @@ async function check(label,touch,quiet=false){
       const before=(await state()).rippleCount;
       await spot(358,362);await spot(566,356);
       assert((await state()).rippleCount>=Math.min(10,before+2),'两处水洼空水面应当独立响应涟漪');
+      assert.equal((await state()).flowerCount,2,'成锦后点两处水面应展开两朵菊纹');
     }
     await press('#decode');await fold(0);
     await page.waitForTimeout(410);await lightLayout();

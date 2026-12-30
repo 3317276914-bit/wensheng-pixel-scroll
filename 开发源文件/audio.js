@@ -751,11 +751,12 @@ function createAudioEngine() {
         o.start(n); o.stop(n + len + 0.04);
       }
       setTimeout(() => p.disconnect(), 1600);
-    } else if (kind === 'eavesDrip') {
+    } else if (kind === 'eavesDrip' || kind === 'catchDrop') {
       // Crisp stone-basin eaves water plunk (three staggered drops).
       const p = makePanner(ac, clamp(posNorm, -0.65, 0.65));
       p.connect(dryBus); p.connect(wetBus);
-      [[0, 760, 1380], [0.14, 880, 1520], [0.31, 690, 1260]].forEach(([at, f0, f1]) => {
+      const notes=kind==='catchDrop'?[[0,760,1380]]:[[0,760,1380],[.14,880,1520],[.31,690,1260]];
+      notes.forEach(([at, f0, f1]) => {
         const st = n + at;
         const o = ac.createOscillator(), g = ac.createGain();
         o.type = 'sine';

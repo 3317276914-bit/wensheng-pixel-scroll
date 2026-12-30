@@ -47,7 +47,7 @@ function createWorkshop(opts) {
     {
       num: '卷六', id: 6, title: '锦城听雨', artifact: '晚清三绝之雨丝锦', era: '成都博物馆刊载 · 晚清三绝',
       ready: true, colors: RAIN_HUES.map(h=>h.hex),
-      action: '轻触青瓦飞檐令彩经与白经雨丝由疏至密，细读彩条晕裥与纬浮白菊。',
+      action: '按住荷缸听三滴雨，推窗看灯舟穿过彩经，细读彩条晕裥与纬浮白菊。',
       quote: RAIN_VERSE
     }
   ];

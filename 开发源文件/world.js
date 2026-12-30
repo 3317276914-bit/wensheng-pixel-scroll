@@ -877,6 +877,7 @@
       if (P.skyDepth !== undefined) ctx.transform(stretch, slant, 0, 1, X + sdx, Y + sdy);
       else ctx.translate(X, Y);
       ctx.drawImage(P.sky.canvas, -720, -160);
+      if(isRain()) P.skyline(ctx);
       ctx.setTransform(backing, 0, 0, backing, 0, 0);
     } else if (spring) {
       ctx.drawImage(garden.sky.canvas, X - 720, Y - 160);
@@ -1123,6 +1124,7 @@
   function center() {
     if (hold && hold.owner.hasPointerCapture(hold.id)) hold.owner.releasePointerCapture(hold.id);
     if(hold?.brush)snow.setBrush(0);
+    if(hold?.listen)rain.listen(0);
     hold = null;
     aimX = aimY = 0;
   }
@@ -1135,12 +1137,12 @@
         e.hidden = i > 2;
         e.classList.toggle('lit', !!on[i]);
       });
-      view.setAttribute('aria-label', '锦城听雨，青瓦挑檐外粉墙漏窗、翠竹白菊与天井水洼相映。' +
-        (rain.completed ? '彩经如细雨，夜落锦官城。' : '轻触青瓦飞檐，令白经与彩经雨丝由疏至密。'));
+      view.setAttribute('aria-label', '锦城听雨，青瓦挑檐下，月窗、翠竹、白菊与天井积水相映。' +
+        (rain.completed ? '彩经如细雨，夜落锦官城。' : '按住荷缸接雨，推窗看锦江。'));
       $('status').textContent = rain.completed ? '彩经如细雨，夜落锦官城'
         : done ? (on[0] && done === 1 ? '白经初滴，雨打翠竹  ·  1 / 3'
           : on[0] && on[1] && done === 2 ? '彩帘分带，白菊浮光  ·  2 / 3' : `已织就 ${done} / 3 层雨丝`)
-        : st.weaving ? '细雨自青瓦垂落，彩经渐次晕开' : '轻触青瓦飞檐，令细雨由疏至密';
+        : st.weaving ? '花窗渐开，灯舟穿过檐雨' : '按住荷缸，接三滴檐雨';
       $('again').hidden = done === 0 && !st.weaving;
       return;
     }
@@ -1256,7 +1258,7 @@
   function activate(id) {
     if (!sceneEnabled()) return;
     if (isPlate()) {
-      if (id===plate().cfg.lead) { targets.classList.remove('show');label('hint','显示互动提示',false); }
+      if (id===plate().cfg.lead||id==='listen') { targets.classList.remove('show');label('hint','显示互动提示',false); }
       untip();
       plate().activate(id);
       progress();
@@ -1745,6 +1747,13 @@
       const b=main.getBoundingClientRect();
       hold.brush=hold.button?.id==='plum'||snow.hit(d=>screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,d))==='plum';
     }
+    if(isRain()&&!rain.completed&&!rain.state.weaving){
+      const b=main.getBoundingClientRect();
+      if(hold.button?.id==='basin'||rain.hit(d=>screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,d))==='basin'){
+        hold.listen=true;hold.pressedAt=performance.now();
+        rain.listen(.001);untip();
+      }
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function drag(e) {
@@ -1752,6 +1761,11 @@
     if (hold && e.pointerId === hold.id) {
       const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
       if (hypot(dx, dy) > 5) hold.moved = true;
+      if(hold.listen){
+        if(hold.triggered||hypot(dx,dy)<max(18,30*kx))return;
+        hold.listen=false;
+        rain.listen(0);
+      }
       if(hold.brush&&hold.moved){
         untip();
         const f=clamp(abs(dx)/clamp(75*kx,25,94));
@@ -1773,6 +1787,12 @@
   }
   function end(e) {
     if (!sceneEnabled() || !hold || e.pointerId !== hold.id) return;
+    if(hold.listen){
+      if(!hold.triggered&&performance.now()-hold.pressedAt>=1280){rain.listen(1);hold.triggered=true;activate('listen')}
+      if(!hold.triggered)spawnLakeRipple(468,322);
+      center();
+      return;
+    }
     if (!hold.moved) {
       const rectBox = main.getBoundingClientRect();
       const cx = (e.clientX - rectBox.left) / kx;
@@ -1919,6 +1939,14 @@
       || (lightStudy.active && lightStudy.mode === 'scene')
       || (infoVis.active && infoVis.studyMode === 'scene');
     if (isSpring() && sceneLive) garden.tick(dt);
+    if(hold?.listen&&!hold.triggered&&isRain()&&sceneEnabled()){
+      const f=clamp((now-hold.pressedAt)/1280);
+      rain.listen(f);
+      if(f>=1){
+        hold.triggered=true;
+        activate('listen');rain.listen(0);
+      }
+    }
     if (isPlate() && sceneEnabled()) plate().tick(dt);
     lastTelemetry = audio.getTelemetry(dt);
     draw();

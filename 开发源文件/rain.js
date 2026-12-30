@@ -1,12 +1,23 @@
 'use strict';
-// 卷六《锦城听雨》· 轻触青瓦飞檐，令白经与红翠绛彩经雨丝由疏至密织成雨帘，落入天井水洼。
+// 卷六《锦城听雨》· 按住荷缸接雨，令白经与红翠绛彩经雨丝由疏至密织成雨帘，落入天井水洼。
 function createRain(audio, onChange, quiet = false) {
   const scroll = rainScroll(), art = createRainArt(), rng = createRng(66821);
+  const night=createRainNight(art,quiet);
+  const loom=createRainLoom(art,night);
+  let press=0,boatAt=-99;
+  function listen(u){
+    for(let i=floor(press*3);i<floor(u*3);i++){
+      audio?.playInteraction('catchDrop',0);
+      ring(468,322,.76+i*.17);
+      addSplash(468,306,'#fff3b1');
+    }
+    press=u;
+  }
   const anchors = [
     ['eaves',   '轻点青瓦飞檐，引雨丝由疏至密',     478, 126,  0.34, 96],
     ['bamboo',  '轻点雨竹翠影，看墨翠经线入雨',     274, 244, -0.10, 64],
     ['chrys',   '轻点雨中白菊，看缎地纬花浮现',     660, 282,  0.12, 68],
-    ['basin',   '轻点天井荷缸，听雨落水洼起涟漪',   468, 324,  0.04, 78],
+    ['basin',   '按住荷缸接三滴雨，推窗见锦江',   468, 324,  0.04, 78],
     ['lantern', '轻点廊下纱灯，暖照漫天雨丝',       248, 174,  0.34, 52]
   ];
   const stages = [
@@ -69,8 +80,8 @@ function createRain(audio, onChange, quiet = false) {
   const ambientRings = [];
   const splashes = [];
 
-  function ring(x, y, scale = 0.8) {
-    rings.push({ x, y, scale, born: age });
+  function ring(x, y, scale = 0.8, flower=false) {
+    rings.push({ x, y, scale, flower, born: age });
     if (rings.length > 10) rings.shift();
   }
 
@@ -103,28 +114,40 @@ function createRain(audio, onChange, quiet = false) {
   }
 
   function activate(id, wx, wy) {
-    if (id === 'eaves') {
+    if(id==='boat'){
+      if(age-boatAt>4.5){boatAt=age;audio?.playInteraction('rainLoom',.24)}
+      return;
+    }
+    if(id==='listen'||id==='eaves'){
+      if(completed&&id==='listen'){
+        ring(468,324,1.3);audio?.playInteraction('rainLoom',0);return;
+      }
       eavesAt = age;
       audio?.playStar(4, 0.59);
-      audio?.playInteraction('eavesDrip', 0);
+      if(!press)audio?.playInteraction('eavesDrip',0);
       ring(468, 336, 0.82);
       if (!weaveState.running || weaveState.u >= 0.98) {
         weaveState.running = true;
-        weaveState.u = completed ? 0.02 : 0;
+        if(!completed)weaveState.u=0;
       }
     } else if (id === 'lantern') {
       lampOn = !lampOn;
       audio?.playInteraction('lamp', -0.52);
     } else if (id === 'pond' && Number.isFinite(wx) && Number.isFinite(wy)) {
-      ring(wx, wy, 0.72);
+      ring(wx, wy, 0.72, completed && !quiet);
       addSplash(wx, wy, '#eef8fa');
       audio?.playInteraction('lake', clamp((wx - 480) / 340, -1, 1));
     } else {
       const i = ['bamboo', 'chrys', 'basin'].indexOf(id);
-      if (i < 0) return;
+      if(i<0)return;
+      if(!completed && i>0 && !activated[i-1]){
+        if(!weaveState.running)activate('listen');
+        else ring(stages[i].x,stages[i].y);
+        return;
+      }
       playStep(i);
       if (weaveState.u < stages[i].u) weaveState.u = stages[i].u;
-      if (i < 2) weaveState.running = true;
+      if(i<2&&!completed)weaveState.running=true;
     }
   }
 
@@ -151,16 +174,16 @@ function createRain(audio, onChange, quiet = false) {
 
   // Luminous vertical "雨丝锦" rain-silk curtain (silky translucent 晕裥 warp veil + crisp individual silk rain threads!)
   function drawRainCurtain(c, time, energy, study) {
-    const s0 = study ? 1 : activated[0] ? smooth((age - times[0]) / 0.65) : max(0, smooth(weaveState.u / 0.28) * 0.72);
-    const s1 = study ? 1 : activated[1] ? smooth((age - times[1]) / 0.75) : max(0, smooth((weaveState.u - 0.28) / 0.32) * 0.68);
-    const s2 = study ? 1 : activated[2] ? smooth((age - times[2]) / 0.75) : max(0, smooth((weaveState.u - 0.60) / 0.32) * 0.68);
+    const s0 = study ? 1 : activated[0] ? 0.72 + 0.28 * smooth((age - times[0]) / 0.65) : max(0, smooth(weaveState.u / 0.28) * 0.72);
+    const s1 = study ? 1 : activated[1] ? 0.68 + 0.32 * smooth((age - times[1]) / 0.75) : max(0, smooth((weaveState.u - 0.28) / 0.32) * 0.68);
+    const s2 = study ? 1 : activated[2] ? 0.68 + 0.32 * smooth((age - times[2]) / 0.75) : max(0, smooth((weaveState.u - 0.60) / 0.32) * 0.68);
     const colorAmt = clamp(s1 * 0.80 + s2 * 0.38 + (focus === 0 || focus === 1 || focus === 3 ? 0.65 : 0));
 
     // Delicate vertical proportional-fade warp mist veil (晕裥彩经光幕) tapering softly from eaves down to courtyard wall base!
     if (colorAmt > 0.02) {
       for (const st of STRIPES) {
         const boost = focus === st.idx ? 1.55 : 1;
-        const baseAlpha = clamp(0.14 * colorAmt * boost);
+        const baseAlpha = clamp(0.073 * colorAmt * boost);
         for (let dx = -24; dx <= (st.x1 - st.x0) + 24; dx += 4) {
           const x = st.x0 + dx;
           const fade = dx < 0 ? clamp(1 + dx / 24) : dx > st.x1 - st.x0 ? clamp(1 - (dx - (st.x1 - st.x0)) / 24) : 1;
@@ -178,16 +201,16 @@ function createRain(audio, onChange, quiet = false) {
     for (const th of threads) {
       const visible = th.tier === 0 ? 1 : th.tier === 1 ? s0 : s1;
       if (visible < 0.05) continue;
-      if (th.colored && colorAmt < 0.06) continue;
+      const white=th.colored && colorAmt<.06;
       const isFocused = focus >= 0 && focus === th.hueIdx;
-      const yTop = 132, span = th.landY - yTop;
+      const yTop = 145, span = th.landY - yTop;
       const y = yTop + ((th.offset + time * th.speed) % span);
       const len = th.len * (0.70 + 0.42 * s2);
       const yEnd = min(th.landY, y + len);
       const baseA = th.colored ? (0.34 + 0.46 * colorAmt) : (0.20 + 0.38 * s0 + 0.20 * s2);
-      const alpha = baseA * (th.fine ? 0.65 : 1.0) * visible * (isFocused ? 1.38 : 1) + energy * 0.07;
+      const alpha = (.88-.65*s1+(.12+.65*s1)*smooth((abs(th.x-480)-82)/110))*baseA * (th.fine ? 0.65 : 1.0) * visible * (isFocused ? 1.38 : 1) + energy * 0.07;
       c.globalAlpha = clamp(alpha, 0, 0.90);
-      rect(c, th.x, y, isFocused ? 2 : 1, max(2, yEnd - y), th.col);
+      rect(c, th.x, y, isFocused ? 2 : 1, max(2, yEnd - y), white?'#d0edff':th.col);
       if (!th.colored || isFocused) dot(c, th.x, yEnd - 1, '#f4fcfd', 1);
     }
 
@@ -210,11 +233,13 @@ function createRain(audio, onChange, quiet = false) {
 
   function render({ ctx, onCard, clipContours, hover, guides, study = false, audioEnergy = 0 }) {
     const time = quiet ? 0 : age;
-    const layer = (d, base, g) => onCard(d, base, c => c.drawImage(g.canvas, 0, 0));
+
 
     ctx.save();
     clipContours(ctx);
-    layer(-0.32, 232, art.courtyardWall);
+    const slide=smooth((weaveState.u-.09)/.58);
+    const travel=quiet?slide:smooth((weaveState.u-.25)/.72)-sin(PI*clamp((age-boatAt)/4.5))**2;
+    onCard(-.32,278,c=>loom.open(c,slide,time,travel));
 
     // Rain-heavy swaying Sichuan bamboo grove (d = -0.10)
     onCard(-0.10, 258, c => {
@@ -229,32 +254,14 @@ function createRain(audio, onChange, quiet = false) {
     onCard(0.04, 344, c => {
       c.drawImage(art.courtyard.canvas, 0, 0);
       const s0 = study ? 1 : activated[0] ? smooth((age - times[0]) / 0.7) : 0;
-      const s1 = study ? 1 : activated[1] ? smooth((age - times[1]) / 0.7) : 0;
-      const s2 = study ? 1 : activated[2] ? smooth((age - times[2]) / 0.7) : 0;
 
-      // Soft horizontal silk stripe reflections shimmering organically inside the rainwater puddle!
-      if (s1 > 0.05 || s2 > 0.05 || focus >= 0) {
-        const reflAmt = max(s1 * 0.55 + s2 * 0.35, focus >= 0 ? 0.5 : 0);
-        for (const st of STRIPES) {
-          const boost = focus === st.idx ? 1.65 : 1;
-          c.globalAlpha = clamp(0.18 * reflAmt * boost);
-          for (let y = 304; y <= 386; y += 3) {
-            const x0 = max(274, st.x0), x1 = min(678, st.x1);
-            if (x1 <= x0) continue;
-            const sh = round(sin(y * 0.42 + time * 2.5) * 4);
-            rect(c, x0 + sh, y, x1 - x0, 1, st.col);
-            if (y % 6 === 0) rect(c, x0 - 12 + sh, y, 12, 1, st.soft);
-            if (y % 6 === 0) rect(c, x1 + sh, y, 12, 1, st.soft);
-          }
-        }
-        c.globalAlpha = clamp(0.22 * reflAmt);
-        for (const rx of [328, 344, 360, 558, 574, 590]) {
-          for (let y = 308; y <= 384; y += 5) {
-            dot(c, rx + round(sin(y * 0.35 + time * 3.1) * 2), y, '#e8f7fa', 1);
-          }
-        }
-        c.globalAlpha = 1;
+      loom.pool(c,max(study ? .76 : 0,smooth((weaveState.u-.49)/.46)),time);
+      if(lampOn){
+        pixelGlow(c,281,324,62,34,'#ff562937',6,1.52);
+        pixelGlow(c,674,323,65,39,'#ff703335',6,1.62);
       }
+      night.pond(c,time,weaveState.u,rings,age);
+      night.lotus(c,time,weaveState.u,press,lampOn,(guides&&!completed&&!weaveState.running)||hover==='basin');
 
       // Concentric water-puddle ripples (ambient raindrop rings + interactive pond tap rings)
       for (const rp of [...ambientRings, ...rings]) {
@@ -304,10 +311,15 @@ function createRain(audio, onChange, quiet = false) {
     });
 
     // The hero vertical "雨丝锦" rain-silk curtain descending through the courtyard!
-    onCard(0.18, 270, c => drawRainCurtain(c, time, audioEnergy, study));
+    onCard(.18,270,c=>{
+      c.save();c.globalAlpha*=smooth((weaveState.u-.19)/.74);
+      if(c.globalAlpha>.01)c.drawImage(loom.curtain.canvas,0,0);
+      c.restore();drawRainCurtain(c,time,audioEnergy,study);
+      night.floss(c,time,weaveState.u,completed?age-lastAt:0);
+    });
 
     // Foreground veranda stone threshold & carved corner railings (strictly inside scroll borders!)
-    layer(0.44, 438, art.frontRail);
+    onCard(.44,438,c=>{c.drawImage(art.frontRail.canvas,0,0);night.beds(c,time,weaveState.u)});
     ctx.restore();
 
     // Foreground sweeping upturned Sichuan blue-tile eaves, inset lacquered columns, water beads & glowing palace lanterns!
@@ -315,6 +327,13 @@ function createRain(audio, onChange, quiet = false) {
       const et = age - eavesAt;
       const dy = !quiet && et < 0.75 ? round(sin(et * 22) * 1.5 * Math.exp(-et * 4)) : 0;
       c.drawImage(art.eaves.canvas, 0, dy);
+      if(slide>0){
+        c.save();c.globalCompositeOperation='screen';
+        c.globalAlpha=.31*slide;
+        c.drawImage(loom.glaze.canvas,0,dy);
+        c.restore();
+      }
+      night.roof(c,time,weaveState.u);
       if (focus === 3) pixelGlow(c, 194, 260, 42, 130, '#a8424648', 4, 1.7);
 
       // Rhythmic silver water droplets swelling & falling from each roof drip-tile (瓦当滴水)
@@ -322,11 +341,11 @@ function createRain(audio, onChange, quiet = false) {
         const cyc = ((time + dr.phase) % dr.period) / dr.period;
         if (cyc < 0.66) {
           const r = 1 + (cyc / 0.66) * 1.35;
-          oval(c, dr.x, 128 + dy, r * 0.75, r, '#c8e6ee');
-          dot(c, dr.x, 127 + dy, '#ffffff', 1);
+          oval(c, dr.x, 146 + dy, r * 0.75, r, '#c8e6ee');
+          dot(c, dr.x, 145 + dy, '#ffffff', 1);
         } else {
           const f = (cyc - 0.66) / 0.34;
-          const dropY = 128 + f * f * 185;
+          const dropY = 145 + f * f * 175;
           c.globalAlpha = clamp(1 - f * 0.45);
           rect(c, dr.x, dropY, 1, 7, '#e2f4f8');
           c.globalAlpha = 1;
@@ -344,7 +363,7 @@ function createRain(audio, onChange, quiet = false) {
       }
       if (focus === 0) pixelGlow(c, 258, 210, 68, 72, '#e8486c58', 4, 1.6);
 
-      if ((guides && !completed && !weaveState.running) || hover === 'eaves') {
+      if(hover==='eaves'){
         const f = 0.58 + 0.28 * sin(time * 2.8);
         pixelGlow(c, 478, 126, 34, 18, '#ffdf92a8', 4, 1.5, f);
         gleam(c, 478, 126, hover === 'eaves' ? 5 : 3, '#fff9ce');
@@ -363,6 +382,10 @@ function createRain(audio, onChange, quiet = false) {
   }
 
   function hit(local) {
+    const [dx,dy]=local(-.32);
+    if(completed&&abs(dx-547)<48&&abs(dy-251)<22)return 'boat';
+    const [px,py]=local(.04);
+    if(hypot(px-468,(py-324)*1.35)<41)return 'basin';
     const [ex, ey] = local(0.34);
     if (hypot(ex - 248, ey - 174) < 28 || hypot(ex - 712, ey - 176) < 24) return 'lantern';
     if (ex >= 120 && ex <= 840 && ey >= 58 && ey <= 138) return 'eaves';
@@ -422,7 +445,7 @@ function createRain(audio, onChange, quiet = false) {
   }
 
   function reset() {
-    completed = false; focus = -1; age = 0; lampOn = true;
+    press=0;boatAt=-99;completed = false; focus = -1; age = 0; lampOn = true;
     eavesAt = bambooAt = chrysAt = lastAt = -30;
     activated.fill(false); times.fill(-90);
     weaveState.running = false; weaveState.u = 0;
@@ -437,13 +460,14 @@ function createRain(audio, onChange, quiet = false) {
     win: RAIN_WINDOW, backY: RAIN_BACK, frontY: RAIN_FRONT, border: RAIN_BORDER, motifs: RAIN_MOTIFS,
     verse: RAIN_VERSE, photo: RAIN_PHOTO, alt: '晚清三绝之雨丝锦，成都博物馆刊载', bg: '#06121b',
     num: '卷六', title: '锦城听雨', docTitle: '纹生 · 卷六 锦城听雨', caption: '晚清三绝之雨丝锦　·　成都博物馆刊载',
-    skip: '轻触画卷，入檐听雨', hint: '点青瓦飞檐、翠竹、白菊、水洼或纱灯',
-    sound: '锦城雨声与五音', soundOn: '已开启锦城雨声与五音', place: '雨院', lead: 'eaves',
+    skip: '轻触画卷，入檐听雨', hint: '按住荷缸接雨，也可轻点飞檐、翠竹、白菊或纱灯',
+    sound: '锦城雨声与五音', soundOn: '已开启锦城雨声与五音', place: '雨院', lead: 'basin',
     exportTitle: '卷六  ·  锦城听雨', exportSub: '取意《晚清三绝之雨丝锦》', file: '纹生·锦城听雨.png'
   };
 
   return {
-    scroll, sky: art.sky, anchors, rings, cfg, render, mask, tick, activate, reset, hit, reveal, lift, unfold,
+    skyline(c){night.skyline(c,quiet?0:age,weaveState.u)},
+    listen,scroll, sky: art.sky, anchors, rings, cfg, render, mask, tick, activate, reset, hit, reveal, lift, unfold,
     get light() {
       return lampOn
         ? { x: 248, y: 174, d: 0.34, amt: 0.65 }
@@ -458,7 +482,7 @@ function createRain(audio, onChange, quiet = false) {
       return {
         activated: [...activated], completed,
         weaving: weaveState.running, rainU: weaveState.u,
-        rippleCount: rings.length, lampOn, focus, age
+        rippleCount: rings.length, flowerCount:rings.filter(r=>r.flower).length, drops:floor(press*3), lampOn, focus, age
       };
     }
   };
