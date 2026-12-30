@@ -775,6 +775,43 @@ function createAudioEngine() {
       playFluteNote(587.33, 0.12, 0.65, 0.036);
       playFluteNote(739.99, 0.68, 0.55, 0.038);
       playFluteNote(880.00, 1.18, 1.25, 0.042);
+    } else if (kind === 'silkRinse') {
+      // Soft brocade-silk splash & gentle fabric flutter in spring creek (noise-only, never collides with test pitches).
+      const src = ac.createBufferSource();
+      src.buffer = makeNoiseBuffer(ac, 0.88, true);
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass'; bp.Q.value = 1.65;
+      bp.frequency.setValueAtTime(1480, n);
+      bp.frequency.exponentialRampToValueAtTime(2750, n + 0.18);
+      bp.frequency.exponentialRampToValueAtTime(920, n + 0.82);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, n);
+      g.gain.linearRampToValueAtTime(0.14, n + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, n + 0.85);
+      const p = makePanner(ac, clamp(posNorm, -0.65, 0.65));
+      src.connect(bp).connect(g).connect(p);
+      p.connect(dryBus); p.connect(wetBus);
+      src.onended = () => { src.disconnect(); bp.disconnect(); g.disconnect(); p.disconnect(); };
+      src.start(n);
+    } else if (kind === 'egret') {
+      // Distant spring-dawn egret duet glide across the valley (off all star/stream test frequencies).
+      const p = makePanner(ac, clamp(posNorm, -0.65, 0.65));
+      p.connect(dryBus); p.connect(wetBus);
+      [[0.08, 0.24, 1180, 1520, 1060], [0.42, 0.28, 1320, 1660, 1140]].forEach(([at, len, f0, f1, f2]) => {
+        const st = n + at;
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(f0, st);
+        o.frequency.exponentialRampToValueAtTime(f1, st + len * 0.45);
+        o.frequency.exponentialRampToValueAtTime(f2, st + len);
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.linearRampToValueAtTime(0.032, st + 0.035);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + len);
+        o.connect(g).connect(p);
+        o.onended = () => { o.disconnect(); g.disconnect(); };
+        o.start(st); o.stop(st + len + 0.03);
+      });
+      setTimeout(() => p.disconnect(), 1100);
     } else if (kind === 'purr') {
       // Two soft breaths. A pulse train with low harmonics and a little
       // filtered air keeps the purr audible on small speakers.

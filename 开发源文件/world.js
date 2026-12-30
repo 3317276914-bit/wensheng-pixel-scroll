@@ -68,7 +68,8 @@
   const kunlun = new URLSearchParams(location.search).get('classic') === '1'
       || typeof createStarArt !== 'function' ? null : createStarArt();
   const isKunlun = () => volume === 1 && kunlun?.ready;
-  const waitingForScroll = () => volume === 1 && kunlun && !kunlun.ready && !kunlun.failed;
+  const waitingForScroll = () => (volume === 1 && kunlun && !kunlun.ready && !kunlun.failed)
+    || (volume === 3 && stream && !stream.ready && !stream.failed);
   const firstDescription = view.getAttribute('aria-label');
   let portrait = null, portraitKey = '', resizeTimer = null;
 
@@ -163,11 +164,12 @@
     // Slightly gentler vertical parallax (6.5) preserves depth without pulling mountain/lake horizons apart
     if (isLantern()) return [-16 * d * pan, 3.8 * d * pitch];
     if (isKunlun()) return [-23 * d * pan, 5.8 * d * pitch];
+    if (isStream()) return [-20 * d * pan, 5.2 * d * pitch];
     return [-round(28 * d * pan), round(6.5 * d * pitch)];
   }
   function point(x, y, d) {
     const [dx, dy] = shift(d);
-    if (isLantern() || isKunlun()) return [X + stageShiftX + (x - 480) * stretch + dx, Y + y + dy + slant * (x - 480)];
+    if (isLantern() || isKunlun() || isStream()) return [X + stageShiftX + (x - 480) * stretch + dx, Y + y + dy + slant * (x - 480)];
     return [X + stageShiftX + round((x - 480) * stretch) + dx, Y + round(y + dy + slant * (x - 480))];
   }
   function screenToCard(cx, cy, d) {
@@ -221,13 +223,13 @@
     const unroll = easeOutCubic(introTime / UNROLL_END);
     const introLay = easeInOutCubic((introTime - HOLD_END) / (LAY_END - HOLD_END));
     // Symmetric study fold: once landscape folds down (studyFold 0..0.38), brocade stands cleanly back up into 2D!
-    const folded = isKunlun() ? .44 : .34;
+    const folded = isKunlun() ? .44 : isStream() ? .42 : .34;
     const studyStand = easeInOutCubic((studyFold - folded) / (1-folded));
     const lay = introLay * (1 - studyStand);
     const curBackY = lerp(66, isPlate()?plate().cfg.backY:backY, lay);
     const curFrontY = lerp(474, isPlate()?plate().cfg.frontY:frontY, lay);
-    const fullTopW = lerp(300, isLantern() ? LA_BACK_HALF : isKunlun() ? kunlun.scroll.rearHalf : 306, lay);
-    const fullBotW = lerp(300, isLantern() ? LA_HALF : isKunlun() ? kunlun.scroll.frontHalf : 414, lay);
+    const fullTopW = lerp(300, isLantern() ? LA_BACK_HALF : isKunlun() ? kunlun.scroll.rearHalf : isStream() ? STREAM_REAR_HALF : 306, lay);
+    const fullBotW = lerp(300, isLantern() ? LA_HALF : isKunlun() ? kunlun.scroll.frontHalf : isStream() ? STREAM_FRONT_HALF : 414, lay);
     const curTopW = lerp(28, fullTopW, unroll);
     const curBotW = lerp(28, fullBotW, unroll);
     return { unroll, lay, studyStand, curBackY, curFrontY, fullTopW, fullBotW, curTopW, curBotW };
@@ -242,6 +244,7 @@
 
   function frame(finale, g) {
     if (isLantern()) return lantern.drawScroll(ctx, point, g, opening, rod.canvas);
+    if (isStream()) return stream.drawScroll(ctx, point, g, opening, introTime, studyFold);
     if (isKunlun()) return kunlun.draw({ctx,point,g,print:hanScroll.brocade2D.canvas,
       introTime,studyFold,onCard,waterLight,flame,fire,leaves:leafFall,effects,t});
     const {flatFrame, silk, brocade2D} = isPlate() ? plate().scroll : isSpring() ? garden.scroll : hanScroll;
@@ -839,10 +842,11 @@
   function draw() {
     if (waitingForScroll()) return;
     const g = introGeom();
-    const riseAt = isKunlun() ? LAY_END : SPROUT_START;
+    const riseAt = (isKunlun() || isStream()) ? LAY_END : SPROUT_START;
     const introOpen = clamp((introTime - riseAt) / (INTRO_END - riseAt));
-    // 卷四按同一组角度回折。最远的纸片收平以后才立起原锦面。
+    // 卷四与卷三按同一组折角回折。最远的纸片收平以后才立起原锦面。
     const studyHide = isLantern() ? 1 - clamp(studyFold / .416)
+      : isStream() ? 1 - clamp(studyFold / .42)
       : isKunlun() ? 1 - clamp(studyFold/.44) : 1 - smooth(studyFold / 0.46);
     opening = introOpen * studyHide;
     // 较高的横屏给下方云纹与操作提示多留一点距离，收卷时仍按图版中心定位。
@@ -871,13 +875,15 @@
     if (isLantern()) {
       // 画外天幕用屏幕坐标，独立于视差、开合、收卷和研习缩放。
       P.drawSky(ctx,X-480,H/2-270-marketLift,undefined,quiet?0:P.age+(introTime-INTRO_END));
+    } else if (isStream()) {
+      P.drawSky(ctx, X, Y, point, opening, isStudyActive());
     } else if (creek) {
       // 远天跟随最远一层，画外留足拖动余量。
       const [sdx, sdy] = P.skyDepth === undefined ? [0, 0] : shift(P.skyDepth);
       if (P.skyDepth !== undefined) ctx.transform(stretch, slant, 0, 1, X + sdx, Y + sdy);
       else ctx.translate(X, Y);
       ctx.drawImage(P.sky.canvas, -720, -160);
-      if(isRain()) P.skyline(ctx);
+      if(P.skyline) P.skyline(ctx, isStudyActive());
       ctx.setTransform(backing, 0, 0, backing, 0, 0);
     } else if (spring) {
       ctx.drawImage(garden.sky.canvas, X - 720, Y - 160);
@@ -975,13 +981,13 @@
       ctx.scale(displayZoom, displayZoom);
       ctx.translate(-X + artPanX, -(Y + 270) + artPanY);
     }
-    if (!isLantern() && !isKunlun()) edges(g, behindWillow ? [-1] : undefined);
+    if (!isLantern() && !isKunlun() && !isStream()) edges(g, behindWillow ? [-1] : undefined);
     if (zActive) ctx.restore();
 
     if (creek && P.renderFront && opening > 0.002) {
       ctx.save();
       if (opening < 1) P.reveal(ctx, point, opening);
-      P.renderFront({ ctx, onCard, hover, study: isStudyActive(), guides: !exporting && sceneEnabled() });
+      P.renderFront({ ctx, onCard, point, opening, hover, study: isStudyActive(), guides: !exporting && sceneEnabled() });
       ctx.restore();
     }
 
@@ -1124,6 +1130,8 @@
   function center() {
     if (hold && hold.owner.hasPointerCapture(hold.id)) hold.owner.releasePointerCapture(hold.id);
     if(hold?.brush)snow.setBrush(0);
+    if(hold?.streamBrush)stream.setBrush(0);
+    if(hold?.streamWater)stream.releaseWater();
     if(hold?.listen)rain.listen(0);
     if(hold?.instrument||hold?.pool)rain.music.release();
     hold = null;
@@ -1189,7 +1197,7 @@
       });
       view.setAttribute('aria-label', '浣花春晓，红花从右上枝头落下，沿溪过石、穿过木桥，漂向左下回水湾。' +
         (stream.completed ? '一瓣牵水线，满溪落花锦。' : '轻点右上花枝，跟着落花看水纹。'));
-      $('status').textContent = stream.completed ? '一瓣牵水线，满溪落花锦' : done ? (stream.activated[0]&&done===1?'花过青石，浪花初卷  ·  1 / 3':stream.activated[0]&&stream.activated[1]?'水线穿桥，红花入湾  ·  2 / 3':`已点亮 ${done} / 3 段水纹`) : stream.state.heroCount ? '花落溪中，随水穿桥' : '轻点右上花枝，让一朵花顺水而下';
+      $('status').textContent = stream.completed ? '一瓣牵水线，满溪落花锦 · 划水引鱼' : done ? (stream.activated[0]&&done===1?'花过青石，浪花初卷  ·  1 / 3':stream.activated[0]&&stream.activated[1]?'水线穿桥，春晓破云  ·  2 / 3':`已点亮 ${done} / 3 段水纹`) : stream.state.heroCount ? '花落溪中，随水穿桥' : '轻拂或点右上花枝，看落花顺溪织锦';
       $('again').hidden = done === 0 && !stream.state.heroCount;
       return;
     }
@@ -1424,9 +1432,10 @@
       if (done) workshop?.markCollected(3);
       progress();
     }, quiet);
-    stream.scroll.flatFrame = bakeFrame(stream.scroll.silk, STREAM_BACK, STREAM_FRONT);
+    stream.onReady = () => {
+      if (isStream() && !inWorkshop) draw();
+    };
     stream.scroll.onImageReady = () => {
-      stream.scroll.flatFrame = bakeFrame(stream.scroll.silk, STREAM_BACK, STREAM_FRONT);
       if (isStream() && !inWorkshop) draw();
     };
   }
@@ -1754,6 +1763,16 @@
       const b=main.getBoundingClientRect();
       hold.brush=hold.button?.id==='plum'||snow.hit(d=>screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,d))==='plum';
     }
+    if(isStream()){
+      const b=main.getBoundingClientRect();
+      const cx=(e.clientX-b.left)/kx, cy=(e.clientY-b.top)/ky;
+      const hitItem=stream.hit(d=>screenToCard(cx,cy,d));
+      if(hold.button?.id==='bough'||hitItem==='bough'){
+        hold.streamBrush=true;
+      }else if(stream.completed&&(!hold.button||hold.button.id==='pool')&&!hitItem&&isOnLakeScreen(cx,cy)){
+        hold.streamWater=true;
+      }
+    }
     if(isRain()){
       const key=hold.button?.id;
       if(key?.startsWith('pearl')){
@@ -1806,6 +1825,22 @@
         }
         return;
       }
+      if(hold.streamBrush&&hold.moved){
+        untip();
+        const f=clamp(hypot(dx,dy)/clamp(70*kx,24,88));
+        if(!hold.triggered){
+          stream.setBrush(f);
+          if(f>=1){hold.triggered=true;activate('bough')}
+        }
+        return;
+      }
+      if(hold.streamWater&&hold.moved){
+        untip();
+        const b=main.getBoundingClientRect();
+        const cx=(e.clientX-b.left)/kx, cy=(e.clientY-b.top)/ky;
+        if(isOnLakeScreen(cx,cy))stream.traceWater(...screenToWater(cx,cy));
+        return;
+      }
       if (hold.moved) {
         untip();
         aimX = clamp(hold.a - dx / (kx * 13), -15, 15);
@@ -1819,6 +1854,8 @@
   function end(e) {
     if (!sceneEnabled() || !hold || e.pointerId !== hold.id) return;
     if(hold.instrument){center();return}
+    if(hold.streamBrush&&hold.triggered){center();return}
+    if(hold.streamWater&&hold.moved){center();return}
     if(hold.listen){
       if(!hold.triggered&&performance.now()-hold.pressedAt>=1280){rain.listen(1);hold.triggered=true;activate('listen')}
       if(!hold.triggered)spawnLakeRipple(468,322);
@@ -1894,8 +1931,8 @@
   }
 
   function resize(immediate = false) {
-    // 保存卷四时采用完整的正面构图，屏幕上多出的留白不进入成图。
-    const captureMarket = exporting && isLantern();
+    // 保存卷三/卷四时采用完整的正面构图，屏幕上多出的留白不进入成图。
+    const captureMarket = exporting && (isLantern() || isStream());
     const vw = captureMarket ? 960 : max(1, view.clientWidth);
     const vh = captureMarket ? 540 : max(1, view.clientHeight);
     const scale = min(vw / 960, vh / 540);
@@ -1905,7 +1942,7 @@
     Y = H / 2 - 270;
     kx = vw / W;
     ky = vh / H;
-    // 场景原格仍是 704 × 396。为双狮面谱、人物和联字保留一倍细分，长竖屏限制纹理面积。
+    // 卷一原稿为 1672 细格，桌面采用 1.5 倍细分；卷三为 836 真像素格，960×540 恰好 1:1 且导出 1920×1080 整倍锐利！
     backing = isLantern() ? LA_GRID * (W*H <= 1250000 ? 2 : 1) : isKunlun() && W*H < 1100000 ? 1.5 : 1;
     view.width = 2*round(W*backing/2);
     view.height = 2*round(H*backing/2);
@@ -1938,7 +1975,7 @@
     const studyTarget = (lightStudy.active && lightStudy.mode === 'artifact')
       || (infoVis.active && infoVis.studyMode === 'artifact') ? 1 : 0;
     const foldStep = (quiet && isPlate()) ? 1 : dt / (isLantern() && studyFold < .35 ? 1.85
-      : isKunlun() && studyFold < .44 ? 2.25 : 1.1);
+      : (isKunlun() || isStream()) && studyFold < .44 ? 2.15 : 1.1);
     if (studyFold < studyTarget) studyFold = min(studyTarget, studyFold + foldStep);
     else if (studyFold > studyTarget) studyFold = max(studyTarget, studyFold - foldStep);
 
@@ -1996,7 +2033,7 @@
     stageShiftX = 0;
     hover = '';
     yaw = tilt = 0;
-    const reframe = isLantern() && (W!==960 || H!==540);
+    const reframe = (isLantern() || isStream()) && (W!==960 || H!==540);
     if (reframe) resize(true); else draw();
     const captureSrc = hd2d ? glCanvas : view;
     const c = sheet(1920, 1080);
@@ -2005,9 +2042,9 @@
     c.shadowBlur = 10;
     c.fillStyle = '#ffdfad';
     c.font = '46px "STKaiti","KaiTi","Songti SC","SimSun",serif';
-    c.fillText(creek ? cfg.exportTitle : spring ? '卷二  ·  花树双禽' : '卷一  ·  星汉长明', 115, isLantern() ? 64 : 118);
+    c.fillText(creek ? cfg.exportTitle : spring ? '卷二  ·  花树双禽' : '卷一  ·  星汉长明', 115, isLantern() ? 64 : isStream() ? 78 : 118);
     c.font = '26px "Songti SC","SimSun","STKaiti",serif';
-    c.fillText(creek ? cfg.exportSub : spring ? '唐黄地花树对鸟纹锦' : '“五星出东方利中国”锦', 108, isLantern() ? 104 : 169);
+    c.fillText(creek ? cfg.exportSub : spring ? '唐黄地花树对鸟纹锦' : '“五星出东方利中国”锦', 108, isLantern() ? 104 : isStream() ? 118 : 169);
     c.textAlign = 'center';
     c.font = '28px "STKaiti","KaiTi","Songti SC","SimSun",serif';
     c.fillText(creek ? cfg.verse : spring ? GARDEN_VERSE : '湖心收星火，万里照归途。', 960, 1013);

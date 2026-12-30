@@ -131,7 +131,7 @@ async function check(label,touch,quiet=false){
     assert.equal(await page.locator('#targets .target:not([hidden])').count(),1,'主交互完成前仅显示花枝主交互点');
     assert.equal(await page.locator('#star0,#branch').count(),0);
     // 未点击花枝前，提前点击桥面不应触发水纹或轨迹
-    await spot(452,270);
+    await spot(469,320);
     assert.deepEqual((await state()).activated,[false,false,false]);
     assert.equal((await state()).heroCount,0);
     assert.deepEqual(await saved(),[]);
@@ -188,7 +188,7 @@ async function check(label,touch,quiet=false){
     console.log('PASS',label,'三段进度、声音调度、动效和导出');
     if(!quiet){
       await page.waitForFunction(()=>window.__WENSHENG__.state.stream.rippleCount===0);
-      await spot(366,303);await spot(355,326);
+      await spot(258,382);await spot(562,306);
       assert((await state()).rippleCount>=2,'两处空水面应当独立响应');
     }
     await press('#decode');await fold(0);
