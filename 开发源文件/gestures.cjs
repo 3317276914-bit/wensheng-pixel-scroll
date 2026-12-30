@@ -68,7 +68,33 @@ async function check(browser, v, viewport) {
     assert.equal(again.printCount,settled.printCount,'重演时白羊不再迈步');
     assert.equal(again.trailPower,0,'重演花火时不出现拖尾');
   }
-  else assert(s.rainU>=.92);
+  else {
+    assert(s.rainU>=.92);
+    const pearl=async i=>{
+      const b=await p.locator('#pearl'+i).boundingBox();
+      return {x:b.x+b.width/2,y:b.y+b.height/2};
+    };
+    const first=await pearl(0),last=await pearl(4),middle=await pearl(2);
+    const stroke=(type,pt)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pt?[pt]:[]});
+    await stroke('touchStart',first);
+    await stroke('touchMove',last);
+    await p.waitForTimeout(110);
+    await stroke('touchMove',middle);
+    await stroke('touchEnd');
+    assert.deepEqual((await state()).phrase,[0,1,2,3,4,3,2],'快速拨雨与折返不能漏音');
+    await p.touchscreen.tap(x,y);
+    assert((await state()).echo,'点莲花重听刚才的雨曲');
+    const k=(last.x-first.x)/336;
+    await stroke('touchStart',{x:x-120*k,y:y+26*k});
+    await stroke('touchMove',{x:x+124*k,y:y+37*k});
+    assert((await state()).luring,'划过水面可以引鱼');
+    assert(Math.abs(await p.evaluate(()=>window.__WENSHENG__.state.yaw))<.1,'引鱼时不旋转画卷');
+    await stroke('touchCancel');
+    await p.waitForFunction(()=>!window.__WENSHENG__.state.rain.luring);
+    await p.locator('#again').click();
+    assert.deepEqual((await state()).phrase,[]);
+    assert(!(await state()).echo);
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS',v,viewport.width, snow?'横拂红梅':'按住荷缸', '中断、完成、离线');
   await p.close();

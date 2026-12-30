@@ -1,6 +1,7 @@
 'use strict';
 // 《锦城听雨》· 从《晚清三绝之雨丝锦》图版到川西青瓦挑檐夜雨庭院。
 // 图版原尺寸 576×385，放入 600×408 装裱内窗 504×336.875（等比 1.4961），所有纹样与取色坐标使用原图像素。
+const RAIN_LAMPS = {xs:[248,712], y:174, scale:1.53};
 const RAIN_VERSE = '彩经如细雨，夜落锦官城。';
 const RAIN_WINDOW = { x: 48, y: 35.5625, w: 504, h: 336.875, sourceW: 576, sourceH: 385 };
 const RAIN_BACK = 144, RAIN_FRONT = 448;
@@ -888,7 +889,7 @@ function createRainArt() {
     }
   }
 
-  // 7) Hanging Sichuan Rose-Crimson Silk Palace Lanterns (left hero at 248,174 + right companion at 712,176)
+  // 7) 同一根横梁上的两盏廊灯共用尺寸和悬挂高度。
   {
     function drawPalaceLantern(c, lx, ly, scale = 1) {
       const w = round(10 * scale), h = round(13 * scale);
@@ -909,8 +910,7 @@ function createRainArt() {
       line(c, lx - 2, ly + h + 5, lx - 3, ly + h + round(14 * scale), '#eab462', 1);
       line(c, lx + 2, ly + h + 5, lx + 3, ly + h + round(14 * scale), '#eab462', 1);
     }
-    drawPalaceLantern(lantern, 248, 174, 1.53);
-    drawPalaceLantern(lantern, 712, 176, 1.28);
+    for(const x of RAIN_LAMPS.xs)drawPalaceLantern(lantern,x,RAIN_LAMPS.y,RAIN_LAMPS.scale);
   }
 
   // 8) Foreground Veranda Wet Stone Threshold & Carved Corner Railings Strictly Inside Scroll Frame (d = 0.44)

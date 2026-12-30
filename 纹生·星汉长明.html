@@ -45052,6 +45052,7 @@ const RAIN_PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAkAAAAGBCAYAAA
 'use strict';
 // 《锦城听雨》· 从《晚清三绝之雨丝锦》图版到川西青瓦挑檐夜雨庭院。
 // 图版原尺寸 576×385，放入 600×408 装裱内窗 504×336.875（等比 1.4961），所有纹样与取色坐标使用原图像素。
+const RAIN_LAMPS = {xs:[248,712], y:174, scale:1.53};
 const RAIN_VERSE = '彩经如细雨，夜落锦官城。';
 const RAIN_WINDOW = { x: 48, y: 35.5625, w: 504, h: 336.875, sourceW: 576, sourceH: 385 };
 const RAIN_BACK = 144, RAIN_FRONT = 448;
@@ -45939,7 +45940,7 @@ function createRainArt() {
     }
   }
 
-  // 7) Hanging Sichuan Rose-Crimson Silk Palace Lanterns (left hero at 248,174 + right companion at 712,176)
+  // 7) 同一根横梁上的两盏廊灯共用尺寸和悬挂高度。
   {
     function drawPalaceLantern(c, lx, ly, scale = 1) {
       const w = round(10 * scale), h = round(13 * scale);
@@ -45960,8 +45961,7 @@ function createRainArt() {
       line(c, lx - 2, ly + h + 5, lx - 3, ly + h + round(14 * scale), '#eab462', 1);
       line(c, lx + 2, ly + h + 5, lx + 3, ly + h + round(14 * scale), '#eab462', 1);
     }
-    drawPalaceLantern(lantern, 248, 174, 1.53);
-    drawPalaceLantern(lantern, 712, 176, 1.28);
+    for(const x of RAIN_LAMPS.xs)drawPalaceLantern(lantern,x,RAIN_LAMPS.y,RAIN_LAMPS.scale);
   }
 
   // 8) Foreground Veranda Wet Stone Threshold & Carved Corner Railings Strictly Inside Scroll Frame (d = 0.44)
@@ -46237,18 +46237,46 @@ function createRainNight(art,quiet) {
   poolMask.drawImage(art.puddleMask.canvas,-243,-283);
   poolMask.globalCompositeOperation='destination-out';
   oval(poolMask,225,46,38,21,'#000');
-  // 一对鱼在同一条椭圆水路上错身。鱼脊由行进切线向后逐节弯曲，尾鳍振幅逐渐变大。
-  function koi(c,t,phase,scale,dye){
-    const a=t*.39+phase,beat=t*5.3+phase;
-    const cx=474+154*cos(a),cy=343+37*sin(a);
-    const angle=atan2(86*cos(a),-154*sin(a));
+  // 用水面空间计算朝向再压缩纵深。追逐时两鱼分列左右，松手后平滑游回原水路。
+  const fish=[.39,3.63].map(phase=>({phase,path:[]}));
+  function resetFish(){
+    for(const f of fish){
+      const a=f.phase;
+      f.x=474+154*cos(a);f.y=343+37*sin(a);f.angle=atan2(37*cos(a)/.55,-154*sin(a));
+      f.speed=48;f.path.length=0;f.beat=a;
+    }
+  }
+  resetFish();
+  function swim(t,dt,bait){
+    for(const f of fish){
+      f.chasing=!!bait;
+      const side=f.phase>1?1:-1,a=t*.39+f.phase+.34;
+      const x=bait?bait.x+side*22:474+154*cos(a);
+      const y=bait?bait.y+side*10:343+37*sin(a);
+      const dx=x-f.x,dy=(y-f.y)/.55,dist=hypot(dx,dy);
+      const delta=atan2(dy,dx)-f.angle;
+      f.angle+=clamp(atan2(sin(delta),cos(delta)),-6.8*dt,6.8*dt);
+      const speed=clamp(dist*(bait?3.6:1.22),bait?4:23,bait?212:122);
+      f.speed+=(speed-f.speed)*min(1,dt*7);
+      const step=min(f.speed*dt,dist)*clamp(cos(delta)*.68+.5);
+      f.x=clamp(f.x+step*cos(f.angle),276,670);
+      f.y=clamp(f.y+step*.55*sin(f.angle),303,391);
+      f.beat+=dt*(3.7+.033*f.speed);
+      const last=f.path[f.path.length-1];
+      if(!last||hypot(last.x-f.x,last.y-f.y)>4)f.path.push({x:f.x,y:f.y,t});
+      while(f.path.length>9||f.path.length&&t-f.path[0].t>.55)f.path.shift();
+    }
+  }
+  function koi(c,t,f,scale,dye){
+    const {phase,beat,x:cx,y:cy,angle}=f;
+    const a=phase+t*.39;
     const k=scale*(1+.15*sin(a));
     c.save();c.translate(round(cx),round(cy));c.scale(k,k*.55);c.rotate(angle);
     const bend=(d)=>sin(beat-d*.11)*d*d*.008+d*d*.002;
     const pt=(d,y)=>[11-d,bend(d)+y];
     const snow=phase>1;
     const shade=snow?'#37677e':'#8c2531',mid=snow?'#86daca':'#ec481e',hi=snow?'#f3feeb':'#ffbe43';
-    c.globalAlpha=.69;
+    c.globalAlpha=f.chasing ? .99 : .78;
     for(let i=-1;i<=1;i+=2){
       path(c,[...pt(30,0),...pt(39,i*6),...pt(48,i*9),...pt(42,i*3),...pt(33,0)],hi,2);
       path(c,[...pt(10,3*i),...pt(15,11*i),...pt(20,13*i),...pt(18,8*i),...pt(14,4*i)],mid,2);
@@ -46272,13 +46300,13 @@ function createRainNight(art,quiet) {
     }
     c.restore();
     pixelGlow(c,cx,cy,39,18,snow?'#55fff490':'#ff8c2270',5,1.8,.51+.47*dye);
-    for(let j=1;j<=7;j++){
-      const b=a-j*.046;
-      rect(c,474+154*cos(b),342+37*sin(b)+sin(beat+j*.56)*3,2+(j%3),1,'#c3fffc88');
+    for(const p of f.path){
+      const d=(t-p.t)/.55;
+      rect(c,p.x,p.y+sin(beat+d*4)*2,3,1,'#c3fffc80');
     }
   }
   const glitter=Array.from({length:260},()=>[rng.I(262,682),rng.I(294,403),rng.R(0,tau),rng.I(1,9)]);
-  function pond(c,t,u,rings,age){
+  function pond(c,t,u,rings,age,music){
     const dye=smooth((u-.42)/.49);
     water.clearRect(0,0,462,133);water.save();water.translate(-243,-283);
     for(const [x,y,f,w] of glitter){
@@ -46289,8 +46317,7 @@ function createRainNight(art,quiet) {
       if(shine>.96&&w>7)gleam(water,x,y,2,'#fff4b3');
     }
     water.globalAlpha=1;
-    koi(water,t,.39,1.13,dye);
-    koi(water,t,3.63,.93,dye);
+    music.surface(water);
     // 落点开花。已成锦后，点到哪儿，白色花纬就从那一点展开再融回水面。
     for(const event of rings){
       if(!event.flower)continue;
@@ -46308,6 +46335,9 @@ function createRainNight(art,quiet) {
         if(i%17===0)gleam(water,x,y,3,'#fffcff');
       }
     }
+    water.globalAlpha=1;
+    koi(water,t,fish[0],1.13,dye);
+    koi(water,t,fish[1],.93,dye);
     water.restore();water.globalCompositeOperation='destination-in';
     water.drawImage(poolMask.canvas,0,0);water.globalCompositeOperation='source-over';
     c.drawImage(water.canvas,243,283);
@@ -46423,7 +46453,7 @@ function createRainNight(art,quiet) {
     }
     c.restore();
   }
-  return {skyline,roof,pond,lotus,broider,floss,beds};
+  return {skyline,roof,pond,lotus,broider,floss,beds,swim,resetFish};
 }
 </script>
 <script>
@@ -46748,11 +46778,151 @@ function createRainLoom(art,night) {
 </script>
 <script>
 'use strict';
+// 五滴檐雨共用一条时钟。暂离画卷或打开纹谱时，落珠、音序与游鱼同时暂停。
+function createRainMusic(audio, quiet, splash) {
+  const notes = [392,440,493.88,587.33,659.25];
+  const colors = ['#ff7392','#ffc36a','#89ffe2','#8fddff','#ff9abb'];
+  const keys = notes.map((freq,i)=>({
+    freq, x:312+i*84, y:163+(i%2)*6, land:[342,353,365,353,342][i],
+    color:colors[i], at:-10
+  }));
+  const anchors = keys.map(({x,y},i)=>['pearl'+i,'拨雨珠 · '+'宫商角徵羽'[i],x,y,.34,43]);
+  const drops=[],phrase=[],queue=[],wake=[];
+  let clock=0, lastKey=-1, playingUntil=-1, bait=null;
+  function reset(){
+    clock=0;lastKey=-1;playingUntil=-1;bait=null;
+    drops.length=phrase.length=queue.length=wake.length=0;
+    keys.forEach(k=>k.at=-10);
+  }
+  function sound(i,echo){
+    const k=keys[i];
+    k.at=clock;
+    audio?.playStreamNote(k.freq,(k.x-480)/290,echo?'guqin':'chime',echo ? .045 : .053);
+    if(quiet)splash(k.x,k.land);
+    else drops.push({key:k,start:clock});
+  }
+  function pluck(i){
+    if(!keys[i]||clock-keys[i].at<.075)return;
+    playingUntil=-1;queue.length=0;
+    if(phrase.length && clock-phrase[phrase.length-1].at>2.4)phrase.length=0;
+    phrase.push({i,at:clock});
+    if(phrase.length>12)phrase.shift();
+    sound(i,false);
+  }
+  function replay(){
+    queue.length=0;
+    const tune=phrase.length?phrase:[0,2,1,3,4,2].map((i,n)=>({i,at:n*.28}));
+    for(const n of tune)queue.push({i:n.i,at:clock+n.at-tune[0].at});
+    playingUntil=queue[queue.length-1].at+.87;
+  }
+  function sweep(x,y){
+    if(y<125||y>211||x<276||x>684){lastKey=-1;return}
+    const i=clamp(round((x-312)/84),0,4);
+    if(i===lastKey)return;
+    // 快划时在相邻两次指针采样间补齐穿过的雨珠。
+    if(lastKey>=0){
+      const step=Math.sign(i-lastKey);
+      for(let j=lastKey+step;j!==i;j+=step)pluck(j);
+    }
+    pluck(i);
+    lastKey=i;
+  }
+  function attract(x,y){
+    bait={x:clamp(x,286,656),y:clamp(y,307,384),until:clock+1.55};
+    if(quiet)return;
+    const prev=wake[wake.length-1];
+    if(prev&&hypot(x-prev.x,y-prev.y)<4)return;
+    wake.push({x,y,at:clock});
+    if(wake.length>64)wake.shift();
+  }
+  function release(){
+    lastKey=-1;
+    if(bait)bait.until=clock+1.3;
+  }
+  function tick(dt){
+    clock+=dt;
+    while(queue.length&&queue[0].at<=clock)sound(queue.shift().i,true);
+    while(drops.length&&clock-drops[0].start>=.48){
+      const k=drops.shift().key;
+      splash(k.x,k.land,k.color);
+    }
+    while(wake.length&&clock-wake[0].at>.84)wake.shift();
+    if(bait&&clock>bait.until)bait=null;
+  }
+  function draw(c,t,hover){
+    c.save();
+    keys.forEach(({x,y,color,at},i)=>{
+      const age=clock-at, pulse=1-smooth(age/.68);
+      const active=hover==='pearl'+i||pulse>.2;
+      const py=round(y+(quiet?0:1.3*sin(t*2.4+i)+pulse*4*sin(age*20)));
+      if(!quiet&&pulse>0){
+        for(let j=0;j<9;j++){
+          const a=tau*j/9,rad=8+19*(1-pulse);
+          c.globalAlpha=pulse;
+          const px=x+rad*cos(a),sy=py+rad*sin(a);
+          line(c,px,sy,px+4*cos(a),sy+4*sin(a),color);
+          dot(c,px,sy,'#fffcd9',2);
+        }
+        c.globalAlpha=1;
+      }
+      line(c,x,145,x,py-5,'#bd884a');
+      diamond(c,x,147,2,'#ffce74');
+      pixelGlow(c,x,py,23,24,color+'c9',6,1.52,.39+.61*Number(active));
+      const w=active?6:5;
+      poly(c,[x,py-10,x-w,py,x+w,py],color);
+      oval(c,x,py+1,w,w,'#452337');
+      oval(c,x,py,w-1,w,color);
+      oval(c,x,py+1,w-2,w-2,'#fff9d2');
+      dot(c,x-1,py-4,'#ffffff',2);
+      if(active)gleam(c,x+3,py-3,3,'#ffffe0');
+    });
+    for(const {key:k,start} of drops){
+      const f=clamp((clock-start)/.48),y=k.y+(k.land-k.y)*f*f;
+      for(let j=0;j<20;j++){
+        const a=j/20;
+        c.globalAlpha=(1-a)**2;
+        rect(c,k.x+sin(a*8)*a*3,y-a*(y-k.y),1,2+f*8,k.color);
+      }
+      c.globalAlpha=1;
+      pixelGlow(c,k.x,y,22,29,k.color+'c5');
+      diamond(c,k.x,y,3,k.color);
+      gleam(c,k.x,y,2,'#fffedf');
+    }
+    c.restore();
+  }
+  function surface(c){
+    c.save();
+    for(let i=1;i<wake.length;i++){
+      const p=wake[i-1],q=wake[i];
+      if(hypot(q.x-p.x,q.y-p.y)>55)continue;
+      const f=clamp((clock-p.at)/.84);
+      c.globalAlpha=(1-f)**1.4;
+      for(const s of [-1,1])line(c,p.x,p.y+s*f*11,q.x,q.y+s*f*11,s<0?'#ffd187':'#82faff');
+      if(i%4===0)gleam(c,p.x,p.y,2,'#fff6bd');
+    }
+    if(bait&&!quiet){
+      c.globalAlpha=clamp((bait.until-clock)*2);
+      pixelGlow(c,bait.x,bait.y,39,18,'#ffbc439c');
+      gleam(c,bait.x,bait.y,3,'#fffcd4');
+    }
+    c.restore();
+  }
+  return {anchors,reset,pluck,replay,sweep,release,attract,tick,draw,surface,
+    get lure(){return quiet?null:bait},
+    get state(){return {phrase:phrase.map(n=>n.i),echo:clock<playingUntil,luring:!!bait}}};
+}
+</script>
+<script>
+'use strict';
 // 卷六《锦城听雨》· 按住荷缸接雨，令白经与红翠绛彩经雨丝由疏至密织成雨帘，落入天井水洼。
 function createRain(audio, onChange, quiet = false) {
   const scroll = rainScroll(), art = createRainArt(), rng = createRng(66821);
   const night=createRainNight(art,quiet);
   const loom=createRainLoom(art,night);
+  const music=createRainMusic(audio,quiet,(x,y,col)=>{
+    ring(x,y,1.12,true);
+    addSplash(x,y,col);
+  });
   let press=0,boatAt=-99;
   function listen(u){
     for(let i=floor(press*3);i<floor(u*3);i++){
@@ -46763,11 +46933,12 @@ function createRain(audio, onChange, quiet = false) {
     press=u;
   }
   const anchors = [
-    ['eaves',   '轻点青瓦飞檐，引雨丝由疏至密',     478, 126,  0.34, 96],
+    ['eaves',   '轻点青瓦飞檐，引雨丝由疏至密',     480, 99,   0.34, 64],
     ['bamboo',  '轻点雨竹翠影，看墨翠经线入雨',     274, 244, -0.10, 64],
     ['chrys',   '轻点雨中白菊，看缎地纬花浮现',     660, 282,  0.12, 68],
     ['basin',   '按住荷缸接三滴雨，推窗见锦江',   468, 324,  0.04, 78],
-    ['lantern', '轻点廊下纱灯，暖照漫天雨丝',       248, 174,  0.34, 52]
+    ['lantern', '轻点廊下纱灯，暖照漫天雨丝',       248, 174,  0.34, 52],
+    ...music.anchors
   ];
   const stages = [
     { u: 0.28, x: 278, y: 332, note: 3 },
@@ -46863,6 +47034,8 @@ function createRain(audio, onChange, quiet = false) {
   }
 
   function activate(id, wx, wy) {
+    if(id.startsWith('pearl')){music.pluck(Number(id.slice(5)));return}
+    if(completed&&id==='basin'){music.replay();ring(468,320,1.6);return}
     if(id==='boat'){
       if(age-boatAt>4.5){boatAt=age;audio?.playInteraction('rainLoom',.24)}
       return;
@@ -46884,6 +47057,7 @@ function createRain(audio, onChange, quiet = false) {
       audio?.playInteraction('lamp', -0.52);
     } else if (id === 'pond' && Number.isFinite(wx) && Number.isFinite(wy)) {
       ring(wx, wy, 0.72, completed && !quiet);
+      if(hypot(wx-468,wy-324)>36)music.attract(wx,wy);
       addSplash(wx, wy, '#eef8fa');
       audio?.playInteraction('lake', clamp((wx - 480) / 340, -1, 1));
     } else {
@@ -46902,6 +47076,8 @@ function createRain(audio, onChange, quiet = false) {
 
   function tick(dt) {
     age += dt;
+    music.tick(dt);
+    if(!quiet)night.swim(age,dt,music.lure);
     if (weaveState.running) {
       const prev = weaveState.u;
       const speed = quiet ? 0.55 : 0.155;
@@ -47009,7 +47185,7 @@ function createRain(audio, onChange, quiet = false) {
         pixelGlow(c,281,324,62,34,'#ff562937',6,1.52);
         pixelGlow(c,674,323,65,39,'#ff703335',6,1.62);
       }
-      night.pond(c,time,weaveState.u,rings,age);
+      night.pond(c,time,weaveState.u,rings,age,music);
       night.lotus(c,time,weaveState.u,press,lampOn,(guides&&!completed&&!weaveState.running)||hover==='basin');
 
       // Concentric water-puddle ripples (ambient raindrop rings + interactive pond tap rings)
@@ -47105,11 +47281,14 @@ function createRain(audio, onChange, quiet = false) {
       c.drawImage(art.lantern.canvas, 0, 0);
       if (lampOn) {
         const fl = 0.88 + 0.12 * sin(time * 6.4);
-        pixelGlow(c, 248, 174, 72, 54, '#ec5a6a72', 5, 1.75, fl);
-        pixelGlow(c, 248, 174, 28, 22, '#ffd89896', 4, 1.6, fl);
-        pixelGlow(c, 712, 176, 58, 44, '#e66e585e', 5, 1.7, fl * 0.88);
-        pixelGlow(c, 712, 176, 22, 17, '#ffd89882', 4, 1.6, fl * 0.88);
+        for(const x of RAIN_LAMPS.xs){
+          pixelGlow(c,x,RAIN_LAMPS.y,72,54,'#ec5a6a72',5,1.75,fl);
+          pixelGlow(c,x,RAIN_LAMPS.y,28,22,'#ffd89896',4,1.6,fl);
+        }
+      }else{
+        for(const x of RAIN_LAMPS.xs)oval(c,x,RAIN_LAMPS.y,15,19,'#380b28bc');
       }
+      music.draw(c,time,hover);
       if (focus === 0) pixelGlow(c, 258, 210, 68, 72, '#e8486c58', 4, 1.6);
 
       if(hover==='eaves'){
@@ -47136,7 +47315,7 @@ function createRain(audio, onChange, quiet = false) {
     const [px,py]=local(.04);
     if(hypot(px-468,(py-324)*1.35)<41)return 'basin';
     const [ex, ey] = local(0.34);
-    if (hypot(ex - 248, ey - 174) < 28 || hypot(ex - 712, ey - 176) < 24) return 'lantern';
+    if (RAIN_LAMPS.xs.some(x=>hypot(ex-x,ey-RAIN_LAMPS.y)<28)) return 'lantern';
     if (ex >= 120 && ex <= 840 && ey >= 58 && ey <= 138) return 'eaves';
     const [cx, cy] = local(0.12);
     if (cx >= 596 && cx <= 748 && cy >= 242 && cy <= 324) return 'chrys';
@@ -47194,6 +47373,7 @@ function createRain(audio, onChange, quiet = false) {
   }
 
   function reset() {
+    music.reset();night.resetFish();
     press=0;boatAt=-99;completed = false; focus = -1; age = 0; lampOn = true;
     eavesAt = bambooAt = chrysAt = lastAt = -30;
     activated.fill(false); times.fill(-90);
@@ -47209,17 +47389,17 @@ function createRain(audio, onChange, quiet = false) {
     win: RAIN_WINDOW, backY: RAIN_BACK, frontY: RAIN_FRONT, border: RAIN_BORDER, motifs: RAIN_MOTIFS,
     verse: RAIN_VERSE, photo: RAIN_PHOTO, alt: '晚清三绝之雨丝锦，成都博物馆刊载', bg: '#06121b',
     num: '卷六', title: '锦城听雨', docTitle: '纹生 · 卷六 锦城听雨', caption: '晚清三绝之雨丝锦　·　成都博物馆刊载',
-    skip: '轻触画卷，入檐听雨', hint: '按住荷缸接雨，也可轻点飞檐、翠竹、白菊或纱灯',
+    skip: '轻触画卷，入檐听雨', hint: '按住荷缸接雨，划过檐下雨珠弹奏，推窗后点莲花重听',
     sound: '锦城雨声与五音', soundOn: '已开启锦城雨声与五音', place: '雨院', lead: 'basin',
     exportTitle: '卷六  ·  锦城听雨', exportSub: '取意《晚清三绝之雨丝锦》', file: '纹生·锦城听雨.png'
   };
 
   return {
     skyline(c){night.skyline(c,quiet?0:age,weaveState.u)},
-    listen,scroll, sky: art.sky, anchors, rings, cfg, render, mask, tick, activate, reset, hit, reveal, lift, unfold,
+    music,listen,scroll, sky: art.sky, anchors, rings, cfg, render, mask, tick, activate, reset, hit, reveal, lift, unfold,
     get light() {
       return lampOn
-        ? { x: 248, y: 174, d: 0.34, amt: 0.65 }
+        ? { x: 480, y: 174, d: 0.34, amt: 0.38 }
         : { x: 480, y: 218, d: -0.32, amt: 0.36 };
     },
     setColorHighlight(i) { focus = i; },
@@ -47229,7 +47409,7 @@ function createRain(audio, onChange, quiet = false) {
     get progress() { return activated.filter(Boolean).length / 3; },
     get state() {
       return {
-        activated: [...activated], completed,
+        ...music.state, activated: [...activated], completed,
         weaving: weaveState.running, rainU: weaveState.u,
         rippleCount: rings.length, flowerCount:rings.filter(r=>r.flower).length, drops:floor(press*3), lampOn, focus, age
       };
@@ -47300,7 +47480,7 @@ function createRainStudy(drawer, overlay, image, onColorChange) {
       </div>
       <div class="v-split">
         <div class="v-card fact"><h3>锦上所见</h3><p>属「彩条晕裥锦」系，采用二重纬、八枚缎地纬浮花结构。装造时严格调控不同颜色经线的根数比例，让彩经与白经在交界处渐次递减，形成纵向「雨丝」过渡。</p></div>
-        <div class="v-card art"><h3>画中想象</h3><p>我们取川西青瓦挑檐望雨的视角：荷缸接雨，花窗推开，灯舟如梭。檐外的竖雨是经，舟后的水线是纬，白菊在庭院倒影里跨过几道彩条。</p></div>
+        <div class="v-card art"><h3>画中想象</h3><p>我们取川西青瓦挑檐望雨的视角：荷缸接雨，花窗推开，灯舟如梭。檐外的竖雨是经，舟后的水线是纬，白菊在庭院倒影里跨过几道彩条。拨过檐下的雨珠，宫、商、角、徵、羽五音各自落入水中，点莲花可重听刚才的节奏。</p></div>
       </div>
       <p class="g-collected">卷六《锦城听雨》已入锦谱</p>
     </section>
@@ -56763,6 +56943,7 @@ function createStarArt() {
     if (hold && hold.owner.hasPointerCapture(hold.id)) hold.owner.releasePointerCapture(hold.id);
     if(hold?.brush)snow.setBrush(0);
     if(hold?.listen)rain.listen(0);
+    if(hold?.instrument||hold?.pool)rain.music.release();
     hold = null;
     aimX = aimY = 0;
   }
@@ -56777,10 +56958,12 @@ function createStarArt() {
       });
       view.setAttribute('aria-label', '锦城听雨，青瓦挑檐下，月窗、翠竹、白菊与天井积水相映。' +
         (rain.completed ? '彩经如细雨，夜落锦官城。' : '按住荷缸接雨，推窗看锦江。'));
-      $('status').textContent = rain.completed ? '彩经如细雨，夜落锦官城'
+      const basin=$('basin');
+      if(basin)basin.setAttribute('aria-label',rain.completed?'点莲花重听雨曲':'按住荷缸接三滴雨，推窗见锦江');
+      $('status').textContent = rain.completed ? (st.phrase.length?'点莲花重听 · 划水引鱼':'拨檐下雨珠 · 划水引鱼')
         : done ? (on[0] && done === 1 ? '白经初滴，雨打翠竹  ·  1 / 3'
           : on[0] && on[1] && done === 2 ? '彩帘分带，白菊浮光  ·  2 / 3' : `已织就 ${done} / 3 层雨丝`)
-        : st.weaving ? '花窗渐开，灯舟穿过檐雨' : '按住荷缸，接三滴檐雨';
+        : st.weaving ? '推窗听雨 · 轻拨雨珠' : '按住荷缸接雨 · 拨雨珠';
       $('again').hidden = done === 0 && !st.weaving;
       return;
     }
@@ -57277,7 +57460,7 @@ function createStarArt() {
     if (isSpring() && garden.flying && p.id==='branch') return;
     hover = p.id;
     const b = $('bubble');
-    b.textContent = p.title;
+    b.textContent = isRain()&&p.id==='basin'&&rain.completed?'点莲花重听雨曲':p.title;
     b.style.left = p.b.style.left;
     b.style.top = (parseFloat(p.b.style.top) - p.b.offsetHeight / 2 - 4) + 'px';
     b.hidden = false;
@@ -57368,6 +57551,10 @@ function createStarArt() {
   window.addEventListener('pointerdown', unlockAudioOnGesture, { capture: true, passive: true });
   window.addEventListener('keydown', unlockAudioOnGesture, { capture: true, passive: true });
 
+  function rainPointer(e,depth){
+    const b=main.getBoundingClientRect();
+    return screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,depth);
+  }
   function start(e) {
     if (e.button !== 0 || !e.isPrimary || hold) return;
     if (inWorkshop || isStudyActive() || studyFold > 0) return;
@@ -57385,7 +57572,22 @@ function createStarArt() {
       const b=main.getBoundingClientRect();
       hold.brush=hold.button?.id==='plum'||snow.hit(d=>screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,d))==='plum';
     }
-    if(isRain()&&!rain.completed&&!rain.state.weaving){
+    if(isRain()){
+      const key=hold.button?.id;
+      if(key?.startsWith('pearl')){
+        hold.instrument=true;
+        rain.music.sweep(312+84*Number(key.slice(5)),166);
+        untip();progress();
+      }else if(!key){
+        const [wx,wy]=rainPointer(e,.04);
+        const b=main.getBoundingClientRect();
+        if(isOnLakeScreen((e.clientX-b.left)/kx,(e.clientY-b.top)/ky)&&hypot(wx-468,(wy-324)*1.35)>41){
+          hold.pool=true;
+          rain.music.attract(wx,wy);
+        }
+      }
+    }
+    if(isRain()&&!hold.instrument&&!hold.pool&&!rain.completed&&!rain.state.weaving){
       const b=main.getBoundingClientRect();
       if(hold.button?.id==='basin'||rain.hit(d=>screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,d))==='basin'){
         hold.listen=true;hold.pressedAt=performance.now();
@@ -57399,6 +57601,15 @@ function createStarArt() {
     if (hold && e.pointerId === hold.id) {
       const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
       if (hypot(dx, dy) > 5) hold.moved = true;
+      if(hold.instrument){
+        rain.music.sweep(...rainPointer(e,.34));
+        return;
+      }
+      if(hold.pool){
+        const [x,y]=rainPointer(e,.04);
+        if(y>=279&&y<=416&&x>=245&&x<=694)rain.music.attract(x,y);
+        return;
+      }
       if(hold.listen){
         if(hold.triggered||hypot(dx,dy)<max(18,30*kx))return;
         hold.listen=false;
@@ -57425,6 +57636,7 @@ function createStarArt() {
   }
   function end(e) {
     if (!sceneEnabled() || !hold || e.pointerId !== hold.id) return;
+    if(hold.instrument){center();return}
     if(hold.listen){
       if(!hold.triggered&&performance.now()-hold.pressedAt>=1280){rain.listen(1);hold.triggered=true;activate('listen')}
       if(!hold.triggered)spawnLakeRipple(468,322);

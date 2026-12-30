@@ -125,7 +125,8 @@ async function check(label,touch,quiet=false){
     await page.waitForFunction(()=>!document.querySelector('#stream-plate').hidden);
     await snap('开卷');
     await ready();
-    assert.equal(await page.locator('#targets .target').count(),5);
+    assert.equal(await page.locator('#targets .target').count(),10);
+    assert.equal(await page.locator('#targets [id^=pearl]').count(),5);
     assert.equal(await page.locator('#star0,#branch,#bough,#lamp,#plum').count(),0);
     assert.deepEqual(await saved(),[]);
     await snap('雨院初景');
@@ -178,6 +179,11 @@ async function check(label,touch,quiet=false){
       assert((await state()).rippleCount>=Math.min(10,before+2),'两处水洼空水面应当独立响应涟漪');
       assert.equal((await state()).flowerCount,2,'成锦后点两处水面应展开两朵菊纹');
     }
+    await page.focus('#pearl1');await page.keyboard.press('Enter');
+    await page.focus('#pearl3');await page.keyboard.press('Enter');
+    assert.deepEqual((await state()).phrase,[1,3]);
+    await page.focus('#basin');await page.keyboard.press('Enter');
+    assert((await state()).echo);
     await press('#decode');await fold(0);
     await page.waitForTimeout(410);await lightLayout();
     await snap('透纹对照');

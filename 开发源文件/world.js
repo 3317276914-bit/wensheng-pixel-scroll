@@ -1125,6 +1125,7 @@
     if (hold && hold.owner.hasPointerCapture(hold.id)) hold.owner.releasePointerCapture(hold.id);
     if(hold?.brush)snow.setBrush(0);
     if(hold?.listen)rain.listen(0);
+    if(hold?.instrument||hold?.pool)rain.music.release();
     hold = null;
     aimX = aimY = 0;
   }
@@ -1139,10 +1140,12 @@
       });
       view.setAttribute('aria-label', '锦城听雨，青瓦挑檐下，月窗、翠竹、白菊与天井积水相映。' +
         (rain.completed ? '彩经如细雨，夜落锦官城。' : '按住荷缸接雨，推窗看锦江。'));
-      $('status').textContent = rain.completed ? '彩经如细雨，夜落锦官城'
+      const basin=$('basin');
+      if(basin)basin.setAttribute('aria-label',rain.completed?'点莲花重听雨曲':'按住荷缸接三滴雨，推窗见锦江');
+      $('status').textContent = rain.completed ? (st.phrase.length?'点莲花重听 · 划水引鱼':'拨檐下雨珠 · 划水引鱼')
         : done ? (on[0] && done === 1 ? '白经初滴，雨打翠竹  ·  1 / 3'
           : on[0] && on[1] && done === 2 ? '彩帘分带，白菊浮光  ·  2 / 3' : `已织就 ${done} / 3 层雨丝`)
-        : st.weaving ? '花窗渐开，灯舟穿过檐雨' : '按住荷缸，接三滴檐雨';
+        : st.weaving ? '推窗听雨 · 轻拨雨珠' : '按住荷缸接雨 · 拨雨珠';
       $('again').hidden = done === 0 && !st.weaving;
       return;
     }
@@ -1639,7 +1642,7 @@
     if (isSpring() && garden.flying && p.id==='branch') return;
     hover = p.id;
     const b = $('bubble');
-    b.textContent = p.title;
+    b.textContent = isRain()&&p.id==='basin'&&rain.completed?'点莲花重听雨曲':p.title;
     b.style.left = p.b.style.left;
     b.style.top = (parseFloat(p.b.style.top) - p.b.offsetHeight / 2 - 4) + 'px';
     b.hidden = false;
@@ -1730,6 +1733,10 @@
   window.addEventListener('pointerdown', unlockAudioOnGesture, { capture: true, passive: true });
   window.addEventListener('keydown', unlockAudioOnGesture, { capture: true, passive: true });
 
+  function rainPointer(e,depth){
+    const b=main.getBoundingClientRect();
+    return screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,depth);
+  }
   function start(e) {
     if (e.button !== 0 || !e.isPrimary || hold) return;
     if (inWorkshop || isStudyActive() || studyFold > 0) return;
@@ -1747,7 +1754,22 @@
       const b=main.getBoundingClientRect();
       hold.brush=hold.button?.id==='plum'||snow.hit(d=>screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,d))==='plum';
     }
-    if(isRain()&&!rain.completed&&!rain.state.weaving){
+    if(isRain()){
+      const key=hold.button?.id;
+      if(key?.startsWith('pearl')){
+        hold.instrument=true;
+        rain.music.sweep(312+84*Number(key.slice(5)),166);
+        untip();progress();
+      }else if(!key){
+        const [wx,wy]=rainPointer(e,.04);
+        const b=main.getBoundingClientRect();
+        if(isOnLakeScreen((e.clientX-b.left)/kx,(e.clientY-b.top)/ky)&&hypot(wx-468,(wy-324)*1.35)>41){
+          hold.pool=true;
+          rain.music.attract(wx,wy);
+        }
+      }
+    }
+    if(isRain()&&!hold.instrument&&!hold.pool&&!rain.completed&&!rain.state.weaving){
       const b=main.getBoundingClientRect();
       if(hold.button?.id==='basin'||rain.hit(d=>screenToCard((e.clientX-b.left)/kx,(e.clientY-b.top)/ky,d))==='basin'){
         hold.listen=true;hold.pressedAt=performance.now();
@@ -1761,6 +1783,15 @@
     if (hold && e.pointerId === hold.id) {
       const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
       if (hypot(dx, dy) > 5) hold.moved = true;
+      if(hold.instrument){
+        rain.music.sweep(...rainPointer(e,.34));
+        return;
+      }
+      if(hold.pool){
+        const [x,y]=rainPointer(e,.04);
+        if(y>=279&&y<=416&&x>=245&&x<=694)rain.music.attract(x,y);
+        return;
+      }
       if(hold.listen){
         if(hold.triggered||hypot(dx,dy)<max(18,30*kx))return;
         hold.listen=false;
@@ -1787,6 +1818,7 @@
   }
   function end(e) {
     if (!sceneEnabled() || !hold || e.pointerId !== hold.id) return;
+    if(hold.instrument){center();return}
     if(hold.listen){
       if(!hold.triggered&&performance.now()-hold.pressedAt>=1280){rain.listen(1);hold.triggered=true;activate('listen')}
       if(!hold.triggered)spawnLakeRipple(468,322);

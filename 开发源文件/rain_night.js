@@ -222,18 +222,46 @@ function createRainNight(art,quiet) {
   poolMask.drawImage(art.puddleMask.canvas,-243,-283);
   poolMask.globalCompositeOperation='destination-out';
   oval(poolMask,225,46,38,21,'#000');
-  // 一对鱼在同一条椭圆水路上错身。鱼脊由行进切线向后逐节弯曲，尾鳍振幅逐渐变大。
-  function koi(c,t,phase,scale,dye){
-    const a=t*.39+phase,beat=t*5.3+phase;
-    const cx=474+154*cos(a),cy=343+37*sin(a);
-    const angle=atan2(86*cos(a),-154*sin(a));
+  // 用水面空间计算朝向再压缩纵深。追逐时两鱼分列左右，松手后平滑游回原水路。
+  const fish=[.39,3.63].map(phase=>({phase,path:[]}));
+  function resetFish(){
+    for(const f of fish){
+      const a=f.phase;
+      f.x=474+154*cos(a);f.y=343+37*sin(a);f.angle=atan2(37*cos(a)/.55,-154*sin(a));
+      f.speed=48;f.path.length=0;f.beat=a;
+    }
+  }
+  resetFish();
+  function swim(t,dt,bait){
+    for(const f of fish){
+      f.chasing=!!bait;
+      const side=f.phase>1?1:-1,a=t*.39+f.phase+.34;
+      const x=bait?bait.x+side*22:474+154*cos(a);
+      const y=bait?bait.y+side*10:343+37*sin(a);
+      const dx=x-f.x,dy=(y-f.y)/.55,dist=hypot(dx,dy);
+      const delta=atan2(dy,dx)-f.angle;
+      f.angle+=clamp(atan2(sin(delta),cos(delta)),-6.8*dt,6.8*dt);
+      const speed=clamp(dist*(bait?3.6:1.22),bait?4:23,bait?212:122);
+      f.speed+=(speed-f.speed)*min(1,dt*7);
+      const step=min(f.speed*dt,dist)*clamp(cos(delta)*.68+.5);
+      f.x=clamp(f.x+step*cos(f.angle),276,670);
+      f.y=clamp(f.y+step*.55*sin(f.angle),303,391);
+      f.beat+=dt*(3.7+.033*f.speed);
+      const last=f.path[f.path.length-1];
+      if(!last||hypot(last.x-f.x,last.y-f.y)>4)f.path.push({x:f.x,y:f.y,t});
+      while(f.path.length>9||f.path.length&&t-f.path[0].t>.55)f.path.shift();
+    }
+  }
+  function koi(c,t,f,scale,dye){
+    const {phase,beat,x:cx,y:cy,angle}=f;
+    const a=phase+t*.39;
     const k=scale*(1+.15*sin(a));
     c.save();c.translate(round(cx),round(cy));c.scale(k,k*.55);c.rotate(angle);
     const bend=(d)=>sin(beat-d*.11)*d*d*.008+d*d*.002;
     const pt=(d,y)=>[11-d,bend(d)+y];
     const snow=phase>1;
     const shade=snow?'#37677e':'#8c2531',mid=snow?'#86daca':'#ec481e',hi=snow?'#f3feeb':'#ffbe43';
-    c.globalAlpha=.69;
+    c.globalAlpha=f.chasing ? .99 : .78;
     for(let i=-1;i<=1;i+=2){
       path(c,[...pt(30,0),...pt(39,i*6),...pt(48,i*9),...pt(42,i*3),...pt(33,0)],hi,2);
       path(c,[...pt(10,3*i),...pt(15,11*i),...pt(20,13*i),...pt(18,8*i),...pt(14,4*i)],mid,2);
@@ -257,13 +285,13 @@ function createRainNight(art,quiet) {
     }
     c.restore();
     pixelGlow(c,cx,cy,39,18,snow?'#55fff490':'#ff8c2270',5,1.8,.51+.47*dye);
-    for(let j=1;j<=7;j++){
-      const b=a-j*.046;
-      rect(c,474+154*cos(b),342+37*sin(b)+sin(beat+j*.56)*3,2+(j%3),1,'#c3fffc88');
+    for(const p of f.path){
+      const d=(t-p.t)/.55;
+      rect(c,p.x,p.y+sin(beat+d*4)*2,3,1,'#c3fffc80');
     }
   }
   const glitter=Array.from({length:260},()=>[rng.I(262,682),rng.I(294,403),rng.R(0,tau),rng.I(1,9)]);
-  function pond(c,t,u,rings,age){
+  function pond(c,t,u,rings,age,music){
     const dye=smooth((u-.42)/.49);
     water.clearRect(0,0,462,133);water.save();water.translate(-243,-283);
     for(const [x,y,f,w] of glitter){
@@ -274,8 +302,7 @@ function createRainNight(art,quiet) {
       if(shine>.96&&w>7)gleam(water,x,y,2,'#fff4b3');
     }
     water.globalAlpha=1;
-    koi(water,t,.39,1.13,dye);
-    koi(water,t,3.63,.93,dye);
+    music.surface(water);
     // 落点开花。已成锦后，点到哪儿，白色花纬就从那一点展开再融回水面。
     for(const event of rings){
       if(!event.flower)continue;
@@ -293,6 +320,9 @@ function createRainNight(art,quiet) {
         if(i%17===0)gleam(water,x,y,3,'#fffcff');
       }
     }
+    water.globalAlpha=1;
+    koi(water,t,fish[0],1.13,dye);
+    koi(water,t,fish[1],.93,dye);
     water.restore();water.globalCompositeOperation='destination-in';
     water.drawImage(poolMask.canvas,0,0);water.globalCompositeOperation='source-over';
     c.drawImage(water.canvas,243,283);
@@ -408,5 +438,5 @@ function createRainNight(art,quiet) {
     }
     c.restore();
   }
-  return {skyline,roof,pond,lotus,broider,floss,beds};
+  return {skyline,roof,pond,lotus,broider,floss,beds,swim,resetFish};
 }
