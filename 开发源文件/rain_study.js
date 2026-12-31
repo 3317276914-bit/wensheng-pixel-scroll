@@ -6,7 +6,7 @@ function createRainStudy(drawer, overlay, image, onColorChange) {
   const markup = `
     <div class="v-head">
       <div><div class="v-kicker">纹生 · 卷六研习案</div><h2>晚清三绝之雨丝锦</h2></div>
-      <button type="button" class="v-close" id="vis-close" aria-label="收起研习案，重回雨院">✕</button>
+      <button type="button" class="v-close" id="vis-close" aria-label="收起研习案，重回雨巷">✕</button>
     </div>
     <div class="v-modebar">
       <div class="v-tabs" role="tablist" aria-label="研习四栏">
@@ -20,12 +20,12 @@ function createRainStudy(drawer, overlay, image, onColorChange) {
       <p class="v-inscription">${RAIN_VERSE}</p>
       <p class="g-copy">先看竖向排列的玫红、墨翠与绛红彩条，再把目光移到彩条与素白条的交界处：无数细密白经与彩经逐根交错递减，织出宛如细雨垂丝的柔和晕裥，其上再以素白纬线浮出清雅秋菊。</p>
       <div class="g-compare">
-        <div><em>院中</em>挑檐细雨，彩帘映菊</div><span>↔</span><div><em>锦上</em>白经雨丝，缎地浮花</div>
+        <div><em>巷中</em>檐下听雨，伞上织菊</div><span>↔</span><div><em>锦上</em>白经雨丝，缎地浮花</div>
       </div>
       <button class="v-return" id="g-look" type="button">贴近细看白经雨丝过渡　→</button>
       <div class="g-credits">
         <p>图版据成都博物馆 <a target="_blank" rel="noopener noreferrer" href="https://www.cdmuseum.com/xinwen/202011/1995.html">《蜀锦传承2000多年的秘密》</a>（2018 年 3 月 2 日），原图注为「晚清三绝之雨丝锦」。清末「月华、雨丝、方方」并称晚清蜀锦三绝。</p>
-        <p>图版展示成都博物馆刊载织物照片。青瓦挑檐、粉墙漏窗、翠竹、石盂水洼与卷边均为本作绘制。</p>
+        <p>图版展示成都博物馆刊载织物照片。织坊、朱伞、拱门、雨巷水影与卷边均为本作绘制。</p>
       </div>
     </section>
     <section class="v-panel" data-panel="xi">
@@ -40,13 +40,13 @@ function createRainStudy(drawer, overlay, image, onColorChange) {
       </div>
     </section>
     <section class="v-panel" data-panel="se">
-      <h3 class="g-title">从彩条晕裥到雨院夜色</h3>
+      <h3 class="g-title">从彩条晕裥到雨巷夜色</h3>
       <div id="g-swatch">
         <canvas width="620" height="288" role="img" aria-label="左为图版局部和取色点，右为选中的画卷用色"></canvas>
         <div class="s-dye-row">${hues.map((h, i) => '<button type="button" data-dye="' + i + '" aria-pressed="' + (!i) + '"><i style="background:' + h.hex + '"></i>' + h.name + '</button>').join('')}</div>
         <p id="g-dye-note" class="g-copy" aria-live="polite"></p>
       </div>
-      <p class="g-copy">切换四枚色签，看看彩条晕裥与素白纬花在川西雨院里的对应。点「留景对照」可看景中呼应部位。</p>
+      <p class="g-copy">切换四枚色签，看看彩条晕裥与素白纬花在川西雨巷里的对应。点「留景对照」可看景中呼应部位。</p>
       <p class="v-note">左侧读数取自原图圆心周围 5 × 5 像素的 RGB 均值，右侧为画卷配色。图版受拍摄与显示影响，不能据此确定织物的实际染色。</p>
     </section>
     <section class="v-panel" data-panel="yi">
@@ -60,13 +60,13 @@ function createRainStudy(drawer, overlay, image, onColorChange) {
       </div>
       <div class="v-split">
         <div class="v-card fact"><h3>锦上所见</h3><p>属「彩条晕裥锦」系，采用二重纬、八枚缎地纬浮花结构。装造时严格调控不同颜色经线的根数比例，让彩经与白经在交界处渐次递减，形成纵向「雨丝」过渡。</p></div>
-        <div class="v-card art"><h3>画中想象</h3><p>我们取川西青瓦挑檐望雨的视角：荷缸接雨，花窗推开，灯舟如梭。檐外的竖雨是经，舟后的水线是纬，白菊在庭院倒影里跨过几道彩条。拨过檐下的雨珠，宫、商、角、徵、羽五音各自落入水中，点莲花可重听刚才的节奏。</p></div>
+        <div class="v-card art"><h3>画中想象</h3><p>织坊檐下的雨丝落在青石路上，映出雨丝锦里的彩条与白菊。转动朱伞，菊纹从伞面铺入水中。点一匹彩锦，颜色顺着伞骨洇开。沿檐划出五音，再点拱门，听雨巷把旋律送回来。</p></div>
       </div>
       <p class="g-collected">卷六《锦城听雨》已入锦谱</p>
     </section>
     <div class="v-foot v-foot-split">
       <button class="v-return v-return-sub" id="vis-light" type="button">回到锦面</button>
-      <button class="v-return" id="vis-return" type="button">重回雨院</button>
+      <button class="v-return" id="vis-return" type="button">重回雨巷</button>
     </div>`;
 
   let current = motifs[0], mode = 'artifact', tab = 'guan', showRain = false, dye = 0;

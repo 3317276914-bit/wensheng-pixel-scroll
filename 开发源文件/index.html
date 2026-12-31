@@ -720,6 +720,15 @@ main[data-volume="6"] .stream-call:hover,main[data-volume="6"] .stream-call:focu
   main.plate-vol .lh-sw{min-height:31px}
   main.plate-vol .lh-tab,main.plate-vol .lh-deep,main.plate-vol .lh-zoom-back,main.plate-vol .lh-close{min-height:32px}
 }
+#season-view{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100%,177.77778dvh);height:auto;aspect-ratio:16/9;touch-action:none;cursor:grab;pointer-events:none}
+#season-view:active{cursor:grabbing}
+main.season-active{background:#030c20}
+main.season-active #scene,main.season-active #glscene{visibility:hidden}
+main.season-active .target{pointer-events:none}
+main.season-active #targets.turning{opacity:0}
+main.season-active .show .secret:before,main.season-active .show .secret:after{top:50%}
+main.season-active #status{overflow:hidden;text-overflow:ellipsis;max-width:55vw;text-align:center}
+@media(max-width:680px){main.season-active #status{max-width:85vw}}
 </style>
 </head>
 <body>
@@ -738,6 +747,7 @@ main[data-volume="6"] .stream-call:hover,main[data-volume="6"] .stream-call:focu
 <main class="intro-mode">
   <canvas id="scene" aria-label="星汉长明，东方五星连珠、昆仑雪峰、湖心倒影、胡杨、旅人孤灯与城头烽燧"></canvas>
   <canvas id="glscene" aria-hidden="true"></canvas>
+  <canvas id="season-view" width="1672" height="941" aria-hidden="true" hidden></canvas>
   <img id="stream-plate" hidden alt="落花流水锦，蜀锦织绣博物馆复原织造" draggable="false">
   <div id="vis-overlay" aria-hidden="true"></div>
   <div id="targets"></div>
@@ -846,6 +856,7 @@ main[data-volume="6"] .stream-call:hover,main[data-volume="6"] .stream-call:focu
 <script src="star_wind.js"></script>
 <script src="star_water.js"></script>
 <script src="star.js"></script>
+<script src="雪与雨/player.js"></script>
 <script src="world.js"></script>
 </body>
 </html>

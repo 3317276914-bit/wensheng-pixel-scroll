@@ -49,7 +49,7 @@ function droplet(i,delay=0){
  tone(1.32*f,delay,.088,.109,pan,f*3.01,.008);
  note(f,delay,.094,1.4,pan);tone(f*2,delay+.09,.014,1.2,pan)
 }
-$('sound').onclick=()=>{
+if(!host)$('sound').onclick=()=>{
  music=!music;$('sound').setAttribute('aria-pressed',music);
  if(!music)hush();else{awakenStreet();note(587);note(880,.15)}
 };

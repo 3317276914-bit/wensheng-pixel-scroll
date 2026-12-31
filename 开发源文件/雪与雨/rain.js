@@ -188,5 +188,8 @@ function rainFX(t,T){
    for(let i=0;i<5;i++)glow(487+39*i,544+28*i,35,clamp(1-3*Math.abs(d-i*.11)))
   }
  }
- drawCanopy(t);flyWater()
+ const background=c;
+ c=umbrella;c.clearRect(0,0,W,H);
+ drawCanopy(t);
+ c=background;flyWater()
 }

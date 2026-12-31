@@ -1,0 +1,72 @@
+// 合订页只取画卷和手势。标题、展卷、锦谱、存图和研习由 world.js 统一管理。
+function createSeasonPlayer(host) {
+  'use strict';
+  const art = /*season-art*/{};
+  /*season-runtime*/
+
+  let selectedHue = -1;
+  function center() {
+    if (drag) finish({pointerId:drag.id}, true);
+    target = theta = pitchGoal = pitchView = 0;
+    hover = '';
+  }
+  function stop() {
+    center();
+    hush();
+    ++loadId;
+    ready = false;
+    cv.hidden = true;
+    selectedHue = -1;
+  }
+  function present(progress, interactive, studying) {
+    const visible = ready && progress > .001;
+    cv.hidden = !visible;
+    if (!visible) return;
+    unfold = progress;
+    const k = smooth(progress/.24);
+    cv.style.opacity = k;
+    cv.style.pointerEvents = interactive ? 'auto' : 'none';
+    if (!interactive || studying) drawStill(studying);
+  }
+  function drawStill(studying=false) {
+    const t = age < 0 ? 0 : quiet ? 1 : clamp(age/(rain?4.35:5.25));
+    effects(t, false);
+    if (studying && selectedHue >= 0) {
+      const [x,y] = (rain ? [[1391,388],[1300,385],[1353,533],[1098,372]]
+                             : [[1142,501],[1087,577],[1211,501],[826,414]])[selectedHue];
+      c.save();glow(x,y,72,.45);c.strokeStyle='#ffecac';c.lineWidth=2;
+      c.beginPath();c.arc(x,y,34,0,2*PI);c.stroke();c.restore();
+    }
+    render(t);
+  }
+  function pins() {
+    return currentSites().map(([id,,x,y]) => [id,guidance(id),stageX(rain?x:W-x)*960/W,stageY(y)*540/H,0,42]);
+  }
+  return {
+    load(id,enabled) {
+      stop();
+      // 某些浏览器禁止 file: 页面将邻近 PNG 上传为纹理。只有双击分文件入口时，
+      // 通过同仓库的离线合订页打开指定卷，开发服务器仍读取独立原画。
+      if (location.protocol === 'file:' && art[names[0]][0].startsWith('雪与雨/画面/')) {
+        location.replace('../纹生·星汉长明.html' + location.search + '#v' + id);
+        return;
+      }
+      music = enabled;
+      select(id).catch(e => host.error(e));
+    },
+    stop, center, reset, present, pins, label,
+    get moving(){return Math.max(Math.abs(theta),Math.abs(pitchView))>.002},
+    highlight(i){selectedHue=i},
+    setSound(on){music=on;if(!on)hush();else if(rain)awakenStreet()},
+    pause(){center();hush()},
+    tick(now){tick(now)},
+    capture(){center();drawStill();return cv},
+    activate(id){const s=currentSites().find(s=>s[0]===id);if(s)keyboardAction(s)},
+    get ready(){return ready},
+    get state(){
+      return {ready,phase,completed:done,activated:[phase>=1,phase>=2,phase>=3],
+        sites:[...seen],dye,lit,birdOut,strokes:traces.length,notes:historyNotes.map(q=>q.i),
+        angle:cap.angle,droplets:beads.length,site5,tilt:theta,pitch:pitchView};
+    }
+  };
+}

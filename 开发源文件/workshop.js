@@ -41,13 +41,13 @@ function createWorkshop(opts) {
     {
       num: '卷五', id: 5, title: '踏雪寻梅', artifact: '明·太子绵羊锦（复制）', era: '成都蜀锦织绣博物馆藏',
       ready: true, colors: SNOW_HUES.map(h=>h.hex),
-      action: '横拂梅枝，看白羊踏雪、喜鹊报春，收景细读鞑帽、白羊与鸟笼。',
+      action: '把冰上的落梅送回枝头。看雪岭破晓，在冰面画梅，轻点金笼放鸟。',
       quote: SNOW_VERSE
     },
     {
       num: '卷六', id: 6, title: '锦城听雨', artifact: '晚清三绝之雨丝锦', era: '成都博物馆刊载 · 晚清三绝',
       ready: true, colors: RAIN_HUES.map(h=>h.hex),
-      action: '按住荷缸听三滴雨，推窗看灯舟穿过彩经，细读彩条晕裥与纬浮白菊。',
+      action: '转动朱伞，松手让雨落成锦。点彩锦给伞面染色，沿檐奏曲，在拱门听回音。',
       quote: RAIN_VERSE
     }
   ];

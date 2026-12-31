@@ -60,6 +60,38 @@
   const isLantern = () => volume === 4;
   const isSnow = () => volume === 5;
   const isRain = () => volume === 6;
+  // Only the scene layer changes in volumes five and six. The museum owns
+  // the scroll, controls, study overlays and collection for all six volumes.
+  let seasons;
+  const seasonActive = () => !inWorkshop && (isSnow() || isRain()) && !!seasons;
+  function loadSeason(id) {
+    if (typeof createSeasonPlayer !== 'function') return;
+    seasons ??= createSeasonPlayer({
+      canvas: $('season-view'),
+      pins: installPins,
+      collect: () => workshop?.markCollected(volume),
+      hideHints() {
+        targets.classList.remove('show');
+        label('hint','显示互动提示',false);
+        untip();
+      },
+      status(message,phase,explored) {
+        $('status').textContent=message;
+        view.setAttribute('aria-label',plate().cfg.title+'，'+message);
+        $('again').hidden=phase===0 && !explored;
+        document.querySelectorAll('#beads i').forEach((el,i)=>{
+          el.hidden=i>=3; el.classList.toggle('lit',i<phase);
+        });
+      },
+      error(err) {
+        console.error(err);
+        seasons.stop(); seasons=null;
+        installPins(); progress(); toast('画面加载失败，已切回原版画卷');
+      }
+    });
+    plate().cfg.place = id===5 ? '雪岭' : '雨巷';
+    seasons.load(id,audio.enabled);
+  }
   // 卷三至卷六以图版照片开卷，画景、研习与导出共用一套流程，差异放在各卷的 cfg 里。
   const isPlate = () => volume >= 3 && volume <= 6;
   const plate = () => volume === 6 ? rain : volume === 5 ? snow : volume === 4 ? lantern : stream;
@@ -168,6 +200,7 @@
     return [-round(28 * d * pan), round(6.5 * d * pitch)];
   }
   function point(x, y, d) {
+    if (seasonActive() && opening >= .9999) return [X+x-480, Y+y];
     const [dx, dy] = shift(d);
     if (isLantern() || isKunlun() || isStream()) return [X + stageShiftX + (x - 480) * stretch + dx, Y + y + dy + slant * (x - 480)];
     return [X + stageShiftX + round((x - 480) * stretch) + dx, Y + round(y + dy + slant * (x - 480))];
@@ -842,7 +875,7 @@
   function draw() {
     if (waitingForScroll()) return;
     const g = introGeom();
-    const riseAt = (isKunlun() || isStream()) ? LAY_END : SPROUT_START;
+    const riseAt = (isKunlun() || isStream() || seasonActive()) ? LAY_END : SPROUT_START;
     const introOpen = clamp((introTime - riseAt) / (INTRO_END - riseAt));
     // 卷四与卷三按同一组折角回折。最远的纸片收平以后才立起原锦面。
     const studyHide = isLantern() ? 1 - clamp(studyFold / .416)
@@ -853,6 +886,16 @@
     const marketLift = isLantern() ? min(24,max(0,H-540)*.39) : 0;
     if (isLantern()) Y = H/2 - 270 - marketLift * g.lay;
     syncSceneControls();
+    if (seasonActive()) {
+      const fullyOpen = seasons.ready && opening >= .9999;
+      main.classList.toggle('season-active',fullyOpen);
+      seasons.present(opening,sceneEnabled(),isStudyActive());
+      if (fullyOpen) {
+        plateView.hidden = true;
+        updateOverlays(g, (x,y)=>[x,y]);
+        return;
+      }
+    }
 
     const activeParallax = smooth((g.lay - 0.65) / 0.35) * (1 - smooth(studyFold / 0.35));
     pan = (yaw / 15) * activeParallax;
@@ -909,7 +952,7 @@
 
     // 卷二右侧卷杆的上端靠近后景，展卷时应在近岸垂柳后面。
     const behindWillow = spring && opening > .002 && !zActive;
-    if (creek && opening > 0.002) {
+    if (creek && opening > 0.002 && !seasonActive()) {
       ctx.save();
       if (opening < 1) P.reveal(ctx, point, opening);
       P.render({
@@ -925,7 +968,7 @@
       garden.render({ctx,onCard,onCardCtx,clipContours,hover,guides:!exporting && sceneEnabled(),
         beforeWillow:behindWillow ? ()=>edges(g, [1]) : null,
         study:lightStudy.active,arrival:clamp(1+(introTime-INTRO_END)/.62)});
-    } else if (!isKunlun() && opening > 0.002) {
+    } else if (!creek && !isKunlun() && opening > 0.002) {
       ctx.save();
       clipContours(ctx);
       // Draw the sky and the far ridge in one transform, including during
@@ -984,7 +1027,7 @@
     if (!isLantern() && !isKunlun() && !isStream()) edges(g, behindWillow ? [-1] : undefined);
     if (zActive) ctx.restore();
 
-    if (creek && P.renderFront && opening > 0.002) {
+    if (!seasonActive() && creek && P.renderFront && opening > 0.002) {
       ctx.save();
       if (opening < 1) P.reveal(ctx, point, opening);
       P.renderFront({ ctx, onCard, point, opening, hover, study: isStudyActive(), guides: !exporting && sceneEnabled() });
@@ -1037,6 +1080,11 @@
       });
     }
 
+    updateOverlays(g, zoomPt);
+  }
+
+  function updateOverlays(g,zoomPt) {
+    const creek=isPlate(),spring=isSpring(),P=creek?plate():null;
     updatePins();
     // Coordinates refer to the photo/woven field inside the mat, excluding its ornamental trim.
     const insetX = creek ? P.cfg.win.x : spring ? TANG_WINDOW.x : 24;
@@ -1086,6 +1134,7 @@
   function toggleSound() {
     const next = !audio.enabled;
     const ok = audio.setEnabled(next);
+    if(seasonActive())seasons.setSound(audio.enabled);
     $('sound').classList.remove('cta');
     if (next && !ok) {
       toast('当前浏览器暂不支持声音');
@@ -1114,7 +1163,9 @@
     if (!sceneEnabled()) return;
     const active = $('targets').classList.toggle('show');
     label('hint', active ? '收起互动提示' : '显示互动提示', active);
-    if (active) toast(isPlate() ? plate().cfg.hint : isSpring() ? '轻触枝头、花丛、团扇、池水或水榭' : '轻触星辰，也可探访四处微光');
+    if (active && seasonActive()) {
+      toast(isRain()?'拨动朱伞，沿檐奏曲，轻点彩锦换色':'拖动冰梅归枝，轻点金笼放鸟');
+    } else if (active) toast(isPlate() ? plate().cfg.hint : isSpring() ? '轻触枝头、花丛、团扇、池水或水榭' : '轻触星辰，也可探访四处微光');
   };
 
   $('full').onclick = async () => {
@@ -1128,6 +1179,7 @@
   document.onfullscreenchange = () => label('full', document.fullscreenElement ? '退出全屏' : '全屏');
 
   function center() {
+    if(seasonActive())seasons.center();
     if (hold && hold.owner.hasPointerCapture(hold.id)) hold.owner.releasePointerCapture(hold.id);
     if(hold?.brush)snow.setBrush(0);
     if(hold?.streamBrush)stream.setBrush(0);
@@ -1140,6 +1192,7 @@
   $('reset').onclick = center;
 
   function progress() {
+    if(seasonActive())return seasons.label();
     if (isRain()) {
       const on = rain.activated, done = on.filter(Boolean).length, st = rain.state;
       document.querySelectorAll('#beads i').forEach((e, i) => {
@@ -1268,6 +1321,7 @@
 
   function activate(id) {
     if (!sceneEnabled()) return;
+    if (seasonActive()) return seasons.activate(id.replace(/^season-/,''));
     if (isPlate()) {
       if (id===plate().cfg.lead||id==='listen') { targets.classList.remove('show');label('hint','显示互动提示',false); }
       untip();
@@ -1353,6 +1407,7 @@
       }
     },
     onStreamColor: idx => {
+      if (seasonActive()) seasons.highlight(idx);
       if (isPlate()) plate().setColorHighlight(idx);
     },
     onTabChange: tabId => {
@@ -1381,6 +1436,7 @@
       if (m === 'artifact' && !inWorkshop && !isPlate()) workshop?.markCollected(volume);
     },
     onSwatch: (vol, idx) => {
+      if (seasonActive()) seasons.highlight(idx);
       if (vol >= 3 && vol <= 6 && isPlate()) plate().setColorHighlight(idx);
     },
     onFocusMotif: m => {
@@ -1402,6 +1458,7 @@
     }
   });
   function toggleLightStudy(next) {
+    if (seasonActive() && next) seasons.pause();
     lightStudy.setActive(next);
     label('decode', next ? '复展画卷' : '透纹对照 · 收卷观锦', next);
     main.classList.toggle('light-studying', next);
@@ -1484,8 +1541,11 @@
     if (id === 4) prepareLantern();
     if (id === 5) prepareSnow();
     if (id === 6) prepareRain();
+    seasons?.stop();
+    main.classList.remove('season-active');
     volume = id;
     inWorkshop = false;
+    if(id===5 || id===6)loadSeason(id);
     workshop?.hide();
     main.dataset.volume = String(volume);
     main.classList.toggle('plate-vol', isPlate());
@@ -1540,6 +1600,8 @@
   }
 
   function openWorkshop(withPrologue = false) {
+    seasons?.stop();
+    main.classList.remove('season-active');
     inWorkshop = true;
     document.title = '纹生 · 蜀锦馆';
     // Leaving the valley silences its fire and chords. The collected stars
@@ -1579,6 +1641,7 @@
     label('decode', active ? (isPlate() ? '收起研习案，重回' + plate().cfg.place : isSpring() ? '收起研习案，重回春庭' : '收起研习案，复展山河') : (deskVol ? '透纹对照 · 收卷观锦' : '收景研习（观锦·析纹·识色·寻意）'), active);
     main.classList.toggle('garden-desk', active && deskVol);
     if (!active && isPlate()) plate().setColorHighlight(-1);
+    if (!active && seasonActive()) seasons.highlight(-1);
     if (active && deskVol) {
       clearTimeout(toastTimer);
       $('toast').classList.remove('on');
@@ -1610,6 +1673,8 @@
 
   $('again').onclick = () => {
     audio.reset();
+    clearTimeout(toastTimer);
+    $('toast').classList.remove('on');
     center();
     untip();
     if (infoVis.active) infoVis.setActive(false);
@@ -1617,7 +1682,8 @@
     if (isPlate()) {
       targets.classList.remove('show');
       label('hint','显示互动提示',false);
-      plate().reset();
+      if(seasonActive())seasons.reset();
+      else plate().reset();
       introTime = opening = 0;
       syncSceneControls();
       progress();
@@ -1680,7 +1746,7 @@
 
   function syncPinVisibility() {
     const visCheck = isPlate() && plate().isAnchorVisible;
-    if (!visCheck) return;
+    if (!visCheck || seasonActive()) return;
     for (const p of pins) {
       const shown = !!visCheck(p.id);
       if (p.b.hidden === shown) {
@@ -1693,6 +1759,10 @@
   function installPins() {
     targets.replaceChildren();
     pins = [];
+    if (seasonActive()) {
+      for (const [key,title,x,y,d,size] of seasons.pins()) pin('season-'+key,title,[x,y,d],size);
+      return;
+    }
     if (isPlate()) {
       for (const [key, title, x, y, d, size] of plate().anchors)
         pin(key, title, [x, y, d], size, false);
@@ -1718,6 +1788,8 @@
   function updatePins() {
     if (!sceneEnabled()) return;
     syncPinVisibility();
+    // 标记固定在正面位置，侧转期间暂隐，松手回正后恢复。
+    targets.classList.toggle('turning',seasonActive() && seasons.moving);
     for (const p of pins) {
       if (p.b.hidden) continue;
       const [x, y] = point(...p.loc), s = p.b.style;
@@ -1758,6 +1830,7 @@
       skipIntro();
       return;
     }
+    if (seasonActive())return;
     hold = { x: e.clientX, y: e.clientY, a: yaw, b: tilt, button: e.target.closest('.target'), moved: false, id: e.pointerId, owner: e.currentTarget };
     if(isSnow()){
       const b=main.getBoundingClientRect();
@@ -1798,7 +1871,7 @@
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function drag(e) {
-    if (!sceneEnabled()) return;
+    if (!sceneEnabled() || seasonActive()) return;
     if (hold && e.pointerId === hold.id) {
       const dx = e.clientX - hold.x, dy = e.clientY - hold.y;
       if (hypot(dx, dy) > 5) hold.moved = true;
@@ -2016,7 +2089,9 @@
         activate('listen');rain.listen(0);
       }
     }
-    if (isPlate() && sceneEnabled()) plate().tick(dt);
+    if (seasonActive()) {
+      if (sceneEnabled()) seasons.tick(now);
+    } else if (isPlate() && sceneEnabled()) plate().tick(dt);
     lastTelemetry = audio.getTelemetry(dt);
     draw();
   }
@@ -2035,9 +2110,10 @@
     yaw = tilt = 0;
     const reframe = (isLantern() || isStream()) && (W!==960 || H!==540);
     if (reframe) resize(true); else draw();
-    const captureSrc = hd2d ? glCanvas : view;
+    const captureSrc = seasonActive() ? seasons.capture() : hd2d ? glCanvas : view;
     const c = sheet(1920, 1080);
-    c.drawImage(captureSrc, (X - 480) * backing, Y * backing, 960 * backing, 540 * backing, 0, 0, 1920, 1080);
+    if (seasonActive()) c.drawImage(captureSrc,0,0,1920,1080);
+    else c.drawImage(captureSrc, (X - 480) * backing, Y * backing, 960 * backing, 540 * backing, 0, 0, 1920, 1080);
     c.shadowColor = '#070b1c';
     c.shadowBlur = 10;
     c.fillStyle = '#ffdfad';
@@ -2097,8 +2173,8 @@
         garden: isSpring() ? garden.state : null,
         stream: isStream() ? stream.state : null,
         lantern: isLantern() ? lantern.state : null,
-        snow: isSnow() ? snow.state : null,
-        rain: isRain() ? rain.state : null,
+        snow: isSnow() ? (seasonActive()?seasons.state:snow.state) : null,
+        rain: isRain() ? (seasonActive()?seasons.state:rain.state) : null,
         workshopMode: workshop ? workshop.mode : 'hidden',
         workshopRenderer: workshop?.renderer, mood: workshop?.moodName,
         collectedCount: workshop ? workshop.collectedCount : 0,

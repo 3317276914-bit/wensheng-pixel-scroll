@@ -36,17 +36,17 @@ const RAIN_MOTIFS = [
 ].map(m => ({ ...m, u: m.x / 576, v: m.y / 385 }));
 
 const RAIN_HUES = [
-  { name: '玫红', hex: '#c23654', note: '左侧玫红缎地经线，在雨院中化作廊下暖红纱灯与细雨里的绯红光带。' },
-  { name: '墨翠', hex: '#1d6854', note: '中央深邃的墨翠缎地，转译为雨打青竹、石苔与清冷的翠色雨帘。' },
+  { name: '玫红', hex: '#c23654', note: '左侧玫红缎地经线，在织坊中化作垂锦，点染伞面与水中倒影。' },
+  { name: '墨翠', hex: '#1d6854', note: '中央深邃的墨翠缎地，在画中化作垂挂的翠色锦缎和水中的碧影。' },
   { name: '雨白', hex: '#e2ecee', note: '过渡白经与纬浮白菊，在画卷里化成青瓦垂落的银白雨丝与湿润白菊。' },
   { name: '绛红', hex: '#6c2529', note: '右侧沉郁的绛红缎地，移作润湿的朱褐檐柱、木梁与青石水洼暗影。' }
 ];
 
 const RAIN_LABELS = [
-  { m: 0, x: 478, y: 126, d: 0.34, dx: -116, dy:  28, title: '檐下雨丝', sub: '白经渐染' },
-  { m: 3, x: 528, y: 214, d: -0.04, dx:  96, dy: -26, title: '彩帘分带', sub: '红翠绛晕裥' },
-  { m: 1, x: 660, y: 282, d: 0.12, dx:  78, dy:  28, title: '雨中白菊', sub: '缎地纬浮花' },
-  { m: 2, x: 274, y: 244, d: -0.10, dx: -92, dy:  26, title: '翠竹细菊', sub: '细瓣映雨' }
+  { m: 0, x: 635, y: 187, d: 0, dx:  -98, dy: -68, title: '檐下雨丝', sub: '白经渐染' },
+  { m: 3, x: 743, y: 233, d: 0, dx:   58, dy: -40, title: '织坊垂锦', sub: '彩条晕裥' },
+  { m: 1, x: 763, y: 318, d: 0, dx:  -84, dy:  48, title: '雨中白菊', sub: '缎地纬浮花' },
+  { m: 2, x: 490, y: 149, d: 0, dx: -100, dy:  14, title: '伞上菊纹', sub: '松针细菊' }
 ];
 
 // Sculpted pixel-art white weft-float chrysanthemum with natural tilt, buds, & layered celadon-to-ivory petals!
