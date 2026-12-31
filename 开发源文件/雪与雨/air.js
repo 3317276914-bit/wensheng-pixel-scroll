@@ -47,7 +47,7 @@ function craneDistance(x,y){
  return best
 }
 function drawCranes(T){
- const g=umbrella;
+ const g=cranes;
  g.clearRect(0,0,W,H);
  function bird({x,y,beat,scale,heading,lean}){
   g.save();g.translate(x,y);g.rotate(lean);g.scale(heading<0?-scale:scale,scale);
@@ -204,17 +204,17 @@ let stillAirKey='';
 function paintAir(t){
  veil.hidden=cv.hidden;
  if(veil.hidden)return;
+ if(rain){windowScene(airG,t,idleTime());stillAirKey="";return}
  // 减少动态时固定同一层雪雨，仍响应换卷、染色、风向和雨势的主动操作。
- const key=quiet?[+rain,t,dye,dropsCool,dropsWarm,Math.round(gust*50),Math.round(weather*50)].join('/'):'';
+ const key=quiet?[t].join('/'):'';
  if(key&&key===stillAirKey)return;
  stillAirKey=key;
  const T=idleTime(),g=airG;
  g.clearRect(0,0,W,H);g.save();
- if(rain)nearRain(g,T,t);
- else {g.translate(W,0);g.scale(-1,1);snowFall(g,T,t,true)}
+ g.translate(W,0);g.scale(-1,1);snowFall(g,T,t,true)
  g.restore()
 }
-// 每一层按固定雨滴落速积分。近景掠过镜前，中景受伞和檐口遮挡，远雨在城内形成轻雾。
+// 每一层按固定雨滴落速积分。近景掠过镜前，近雨在木窗与人物后方，远雨在城内形成轻雾。
 const rainField=Array.from({length:1824},(_,i)=>{
  const d=i<1056?0:i<1584?1:2;
  return {x:rng(i+713)*1910-143,y:rng(i+131)*792,
@@ -238,7 +238,6 @@ function sheets(g,T,depth,t){
    const x=p.x+(y-height*.37)*wind+11*sin(T*.64+i);
    if(x<1||x>W||depth!==0&&(x<48||x>W-48))continue;
    if(!depth&&(y>508&&i%3||y<63&&(x<576||x>1318)))continue;
-   if(depth===1&&(x>723&&x<1028&&y>262&&y<607||x>994&&x<1478&&y>eaveY(x)&&y<505))continue;
    if(depth===2&&(x<496||x>1320)&&y<105)continue;
    const len=p.len*(1+.39*weather)*clamp((height-y)/48);
    g.moveTo(x,y);g.lineTo(x+len*wind,y+len)
@@ -247,4 +246,3 @@ function sheets(g,T,depth,t){
  }
  g.restore()
 }
-function nearRain(g,T,t){sheets(g,T,2,t)}

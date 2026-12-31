@@ -47,7 +47,7 @@ function createWorkshop(opts) {
     {
       num: '卷六', id: 6, title: '锦城听雨', artifact: '晚清三绝之雨丝锦', era: '成都博物馆刊载 · 晚清三绝',
       ready: true, colors: RAIN_HUES.map(h=>h.hex),
-      action: '转动朱伞，松手让雨落成锦。点彩锦给伞面染色，沿檐奏曲，在拱门听回音。',
+      action: '在楼阁的窗边拨响风铎，看灯火沿桥渡江。划过拱桥奏曲，再拨风铎重听。点线轴换色，点倚窗人送一盏菊灯。',
       quote: RAIN_VERSE
     }
   ];

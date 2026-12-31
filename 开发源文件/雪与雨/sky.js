@@ -6,7 +6,6 @@ skyScreen.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointe
 cv.before(skyScreen);
 let skies=[],skyKey='';
 function makeSky(image,day){
- if(rain)return citySky(day);
  const sky=layer(),g=sky.getContext('2d'),colors=(day?['#112045','#393963','#955777','#ffbf8f','#524773','#0d172c']:['#101d41','#18284f','#3b4c83','#cd9cae','#395480','#09162b']);
  const grad=g.createLinearGradient(0,0,0,H),stops=[0,.18,.316,.43,.536,.74];
  colors.forEach((v,i)=>grad.addColorStop(stops[i],v));
@@ -83,11 +82,12 @@ function makeSky(image,day){
  return sky;
 }
 function paintSky(t){
+ if(rain){paintTown(t,idleTime());return}
  if(!skies.length)return;
- const mix=smooth((t-(rain?.36:.52))/(rain?.49:.34));
+ const mix=smooth((t-.52)/.34);
  const aspect=host?cv.parentElement.clientWidth/Math.max(1,cv.parentElement.clientHeight):W/H;
  const w=Math.min(3200,Math.max(W,Math.round(H*aspect))),h=Math.min(3800,Math.max(H,Math.round(W/aspect)));
- const key=[w,h,Math.round(mix*72),Math.round(flash*25),Math.floor(idleTime()*30),rain?Math.round(theta*268):0,rain?Math.round(pitchView*116):0].join('/');
+ const key=[w,h,Math.round(mix*72),Math.round(flash*25),Math.floor(idleTime()*30)].join('/');
  if(skyKey===key)return;
  skyKey=key;
  if(skyScreen.width!==w)skyScreen.width=w;
@@ -95,9 +95,9 @@ function paintSky(t){
  const g=skyG,top=Math.floor((h-H)*.5);
  g.save();
  if(h>H){
-  const v=g.createLinearGradient(0,0,0,h);v.addColorStop(0,'#081426');v.addColorStop(1,rain?'#071422':'#09162b');g.fillStyle=v;g.fillRect(0,0,w,h)
+  const v=g.createLinearGradient(0,0,0,h);v.addColorStop(0,'#081426');v.addColorStop(1,'#09162b');g.fillStyle=v;g.fillRect(0,0,w,h)
  }
- if(!rain){g.translate(w,0);g.scale(-1,1)}
+ g.translate(w,0);g.scale(-1,1);
  // 宽屏两侧仅延伸边缘的云色，月牙和远峰保持与 16∶9 画面一致的位置和比例。
  const left=Math.floor((w-W)*.5);
  function paint(img){
@@ -113,8 +113,7 @@ function paintSky(t){
  paint(skies[0]);
  if(mix>0){g.globalAlpha=mix;paint(skies[1]);g.globalAlpha=1}
  g.save();g.translate(left,top);
- if(rain)cityLife(g,idleTime(),mix);
- else {softClouds(g,idleTime());snowFall(g,idleTime(),mix,false)}
+ softClouds(g,idleTime());snowFall(g,idleTime(),mix,false)
  g.restore();
  if(top>0){
   const f=g.createLinearGradient(0,top,0,top+85);

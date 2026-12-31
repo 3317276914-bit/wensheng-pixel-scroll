@@ -5,22 +5,19 @@ const trimReady=Promise.all(Object.entries(borders).filter(([,s])=>s.kind==='bor
  im.src=s.png.endsWith('.png')?s.png:'data:image/png;base64,'+s.png;
  await im.decode();trim[key]={...s,im};
 }));
-// 卷六压低视线，缩短地面在画面上的纵深。屋檐、树冠不跟随地面斜切。
+// 卷六的近景以打开的窗台为基准。远端和窗外城景共享同一条视线。
 const front=755,frontHalf=701;
-const heightScale=()=>rain?.825:.94;
-const stageY=y=>(rain?156:73)+y*heightScale();
-const widthAt=y=>rain?.796+.159*clamp((y-510)/200):.873+.045*clamp((y-469)/244);
+const heightScale=()=>rain?1:.94;
+const stageY=y=>(rain?0:73)+y*heightScale();
+const widthAt=y=>rain?1:.873+.045*clamp((y-469)/244);
 const stageX=(x,y)=>836+(x-836)*widthAt(y);
 function uprightX(x,y,id){
- if(id==='石灯')return stageX(x,550);
- if(id==='持伞人'||id==='伞')return stageX(x,576);
- if(id==='织坊')return stageX(x,510);
  const dx=x-836;
  const outer=smooth((Math.abs(dx)-438)/191);
- const floor=rain?.796+.159*clamp((y-440)/270):.873+.045*clamp((y-419)/294);
+ const floor=.873+.045*clamp((y-419)/294);
  return stageX(x,y)+dx*outer*(floor-widthAt(y));
 }
-const back=()=>stageY(rain?440:419),rearHalf=()=>rain?523:572;
+const back=()=>stageY(rain?564:419),rearHalf=()=>rain?622:572;
 function frameOnSilk(g,mid,rear,near,a,z,lay,rearAlpha=1){
  if(!trim.capR||!trim.hemBot||!trim.finialR)return;
  g.save();g.translate(mid,0);g.imageSmoothingEnabled=false;
@@ -66,5 +63,5 @@ function makeMount(){
  g.closePath();g.fill();
  // 装裱只绘一次。远近景之后不会再叠加前沿或轴杆。
  frameOnSilk(g,836,far,front,a,z,1,0);
- if(gl)upload(4,mount);
+ if(gl&&!rain)upload(4,mount);
 }

@@ -8,22 +8,23 @@ const snowSites=[
  ['birds','云鹤',931,414,104,53,'轻唤远鹤，结伴越过雪山'],
  ['frost','冰纹',668,581,298,94,'在冰面上划一笔，画出梅枝']
 ], rainSites=[
- ['parasol','朱伞',876,278,173,99,'按住朱伞左右转动，松手甩开雨珠'],
- ['silk','彩锦',1318,371,140,113,'选一匹锦，给伞和雨丝染色'],
- ['roof','檐滴',1181,257,216,31,'沿檐滑动，奏一串雨音'],
- ['gate','桥音',606,289,97,71,'点拱桥，听雨声过桥'],
- ['spire','远塔',803,54,72,108,'点远塔，唤一阵急雨'],
- ['wind','垂柳',347,246,212,134,'轻拂柳梢，改变风向'],
- ['shop','织坊',1111,365,92,81,'轻点织机，收放坊中灯火'],
- ['chrys','白菊',1353,533,130,70,'轻触白菊，让花开进倒影'],
- ['lantern','石灯',368,511,80,85,'点亮或熄灭石灯'],
- ['street','五音',712,641,365,54,'横划积水，奏一段五音']
+ ['bell','风铎',364,248,79,151,'轻拨左窗风铎，听雨声点亮两岸'],
+ ['silk','彩经',553,655,110,52,'点一枚线轴，换江中的锦色'],
+ ['bridge','桥灯',825,422,207,59,'沿石桥划过五盏灯，奏一段檐雨'],
+ ['moon','云月',1138,139,76,55,'轻点月亮，拨开云雾'],
+ ['spire','远塔',536,221,75,115,'点远塔，唤一阵急雨'],
+ ['wind','垂柳',617,419,60,87,'轻拂柳梢，改变风向'],
+ ['windows','人家',472,531,121,86,'轻点水阁，明灭临江窗灯'],
+ ['chrys','白菊',332,581,105,103,'轻触白菊，让菊纹开进江中'],
+ ['watch','倚窗人',1248,577,126,151,'轻点倚窗人，送一盏菊灯过桥'],
+ ['river','江声',845,599,247,70,'横划江面，奏一段五音']
 ];
 const dialog=document.querySelector('dialog');
 let sites=[],traces=[],launch=ice,birdAt=-20,birdOut=false,historyNotes=[],queue=[],stormAt=-30,windOn=false,spin=1,rainClock=0,feedback='',expires=0,hover='',seen=new Set(),lastCode='',lastTap=-10;
 const isOpen=k=>k!=='frost'||done;
 function currentSites(){
  return sites.filter(s=>isOpen(s[0])&&!(s[0]==='ice'&&done)).map(s=>{
+  if(s[0]==='bell')return [s[0],s[1],...bellPoint(),s[4],s[5],s[6]];
   if(s[0]==='cage'){
    const [x,y]=posed(J.cage,1211,501);return [s[0],s[1],x,y,51,47,s[6]]
   }
@@ -35,8 +36,8 @@ function currentSites(){
 function guidance(k){
  if(k==='branch'&&done)return '轻拂梅枝，落一阵花雨';
  if(k==='cage'&&birdOut)return '轻唤枝上小鸟，飞回金笼';
- if(k==='parasol'&&done)return '左右转伞，用力一拨甩出雨珠';
- if(k==='gate'&&historyNotes.length)return '轻点拱桥，回放刚才的旋律';
+ if(k==='bell'&&done)return historyNotes.length?'再拨风铎，听刚才的旋律':'再拨风铎，听两岸相和';
+ if(k==='watch')return '轻点倚窗人，送一盏菊灯过桥';
  if(k==='wind'&&windOn)return '再拂柳梢，让斜雨归直';
  if(k==='spire'&&time-stormAt<7)return '再点远塔，让雨势渐缓';
  return sites.find(s=>s[0]===k)?.[6]
@@ -45,7 +46,7 @@ function announce(msg,duration=2){
  feedback=msg;expires=time+duration;label()
 }
 function label(){
- const cues=rain?['转动朱伞，松手让雨落成锦','伞沿飞雨，落地成珠','彩经随雨，白纬穿巷','秋菊入水，满城织锦','沿檐作曲，轻点拱桥听回音']:['轻点冰上红梅，看它飞回枝头','落梅归枝，雪落无声','金丝沿枝，万蕊迎春','冬至阳生，雪岭初明','在冰面画梅，轻点金笼放鸟'];
+ const cues=rain?['轻拨左窗风铎，听雨声点亮两岸','一声铎响，雨过石桥','万家灯火，次第照江','彩经如雨，白菊浮江','划过石桥奏曲，再拨风铎重听']:['轻点冰上红梅，看它飞回枝头','落梅归枝，雪落无声','金丝沿枝，万蕊迎春','冬至阳生，雪岭初明','在冰面画梅，轻点金笼放鸟'];
  let msg=cues[phase];
  if(phase===0||phase===4||rain&&expires>time){
   if(hints) msg='轻触标记探索画卷　·　'+seen.size+' / '+currentSites().length;
@@ -75,23 +76,22 @@ async function select(volume){
  reset();let pair=await Promise.all(art[title].map(async src=>{let i=new Image();i.src=src;await i.decode();return i}));
  if(id!==loadId)return;
  await trimReady;if(id!==loadId)return;
- pics=rain?pair.slice(0,2):pair.map(openMountainPass);
- if(rain)prepareCity(pair[2],pair[3]);
- prepareLayers();if(gl){makeMesh();pics.forEach((p,i)=>upload(i,p))}
+ pics=rain?pair:pair.map(openMountainPass);
+ prepareLayers();if(gl&&!rain){makeMesh();pics.forEach((p,i)=>upload(i,p))}
  ready=true;effects(0);render(0);
 }
 function begin(start=ice){
  if(!ready||age>=0)return;
  if(host)host.hideHints();
  launch=start;age=gesture=hints=expires=0;phase=1;hover='';label();note(rain?659:523);updateAccess();
- if(rain){awakenStreet();seen.add('parasol');cast();[0,2,4,3,1].forEach((b,i)=>droplet(b,.6+i*.106))}
+ if(rain){awakenStreet();seen.add('bell');queue=[];initiateBell(bell.v);if(!quiet)for(let i=0;i<5;i++)queue.push({i,at:time+.73+.161*i,instrument:'bridge'})}
  else {pulse('chime',706,602);note(1046,.21,.054);duration5=clamp(hypot(bud[0]-start[0],bud[1]-start[1])/365,.16,1.05);if(!quiet)note(1318,duration5)}
 }
 function nextPhase(i){
  phase=i;if(i===4){done=true;host?.collect();hover='';updateAccess();note(587.33);note(rain?880:1046,.17)}
  label();
  if(quiet||i===4)return;
- if(i===2){if(rain){wet=0;strokeX=874;strokeY=667}note(rain?493.88:659);if(!rain){shakeAt=time;pulse('powder',bud[0],bud[1]);pulse('branch',clamp(bud[0]+88,270,914),bud[1],{},.38)}}
+ if(i===2){if(rain){echoAt=time;rustle(1120,2.6,.077,.052,-.47)}note(rain?493.88:659);if(!rain){shakeAt=time;pulse('powder',bud[0],bud[1]);pulse('branch',clamp(bud[0]+88,270,914),bud[1],{},.38)}}
  if(i===3){if(rain){echoAt=time;rustle(2330,1.5,.059)}note(rain?392:784);if(!rain){pulse('branch',372,193);twitter(.23,.54);pulse('flock',935,415)}}
 }
 function keep(i,instrument){
@@ -103,15 +103,12 @@ function extra(k,x,y){
  if(!ready||(!rain&&age>=0&&!done)||!k)return;
  seen.add(k);expires=0;
  if(k==='ice'){seen.delete('ice');begin();return}
- if(k==='parasol'){
-  if(age<0)return begin();
-  cast();note(783.99);announce('雨珠沿伞骨飞散');return
- }
+ if(rain)return townAction(k,x,y);
  switch(k){
-  case 'house':case 'shop':
-   lit=!lit;if(rain)loomAt=time;note(lit?493.88:293.66,.02,.066,2,.6);
+  case 'house':
+   lit=!lit;note(lit?493.88:293.66,.02,.066,2,.6);
    if(!rain&&lit)pulse('lantern',1374,286);
-   announce(rain?(lit?'窗灯映入雨巷':'一窗灯息，雨声更近'):(lit?'雪亭掌灯':'静候月色入亭'));break;
+   announce(lit?'雪亭掌灯':'静候月色入亭');break;
   case 'cage':
    if(time-birdAt<2.55)break;
    birdAt=time-(quiet?2.6:0);birdOut=!birdOut;pulse('chime',1211,500);
@@ -128,18 +125,6 @@ function extra(k,x,y){
    shakeAt=time;pulse(done?'branch':'powder',clamp(x,286,966),clamp(y,120,302));
    rustle(done?3150:1930,1.26,.11,0,-.44);if(done){note(880);note(659,.15)}
    announce(done?'梅香落雪':'积雪簌簌，枝上露红');break;
-  case 'lantern':pathLight=!pathLight;note(pathLight?392:293.66);if(pathLight)pulse('lume',366,510);announce(pathLight?'一盏石灯照亮青石路':'灯火藏入雨声');break;
-  case 'silk':chooseDye(x);break;
-  case 'gate':replay();break;
-  case 'wind':
-   windOn=!windOn;rustle(1030,1.9,.124,0,.64);announce(windOn?'柳风起，雨脚斜':'风定，檐雨垂直');break;
-  case 'chrys':
-   pulse('chrys',1284,535,{size:36});pulse('chrys',1351,496,{size:43},.19);pulse('chrys',1414,573,{size:49},.41);
-   [659,880,1108].forEach((n,i)=>note(n,i*.24,.072,2,.43));announce('三朵秋菊，三重水影');break;
-  case 'spire':
-   stormAt=time-stormAt<7?-30:time;
-   if(stormAt>=0){rustle(118,2.9,.44,.19,.16);rustle(79,3.9,.36,.64);rustle(4600,6.2,.095,.08)}
-   announce(stormAt<0?'雨势渐收':'塔后远雷，急雨入巷');break;
  }
  label()
 }
@@ -161,14 +146,14 @@ function paintFrost(x,y,newLine=false){
  }
 }
 function strike(key,x,y,force=false){
- const roof=key==='roof',i=clamp(Math.floor(roof?(x-979)/97:(x-429)/157),0,4);
+ const roof=key==='bridge',i=clamp(Math.floor(roof?(x-669)/62:(x-624)/88),0,4);
  if(!force&&active===i)return;
  let a=force?i:active+Math.sign(i-active);queue=[];seen.add(key);
  for(;;){
-  if(roof)playRoof(a);else playRoad(a,true,a===i?x:undefined,y);
+  if(roof)playBridge(a);else playRiver(a,true,a===i?x:undefined,y);
   if(a===i)break;a+=Math.sign(i-a)
  }
- active=i;announce(tones[i]+'　·　点拱桥重听',1.35)
+ active=i;announce(tones[i]+'　·　再拨风铎重听',1.35)
 }
 function atSite(x,y){
  if(!rain&&age>=0&&!done)return '';
@@ -181,14 +166,14 @@ function atSite(x,y){
  if(!rain&&done&&x>396&&x<989&&y>=517&&y<697)return 'frost';
 
  if(rain){
-  if(x>=977&&x<=1466&&Math.abs(y-eaveY(x))<26)return 'roof';
-  if(x>1218&&x<1436&&y>268&&y<484)return 'silk';
-  if(x>1041&&x<=1218&&y>294&&y<480)return 'shop';
-  if(x>532&&x<704&&y>226&&y<371)return 'gate';
-  if(x>430&&x<1220&&y>624&&y<708||x>489&&x<847&&y>498&&y<650)return 'street';
+  if(x>=450&&x<=657&&y>594&&y<706)return 'silk';
+  if(x>657&&x<1018&&Math.abs(y-townY(bridgeDeck((x-ox)/sx)))<48)return 'bridge';
+  if(x>609&&x<1098&&y>536&&y<655&&x>679-(y-542)*1.05)return 'river';
+  if(x>1054&&x<1140&&y>421&&y<539)return 'wind';
+  if(x>1110&&x<1376&&y>519&&y<740)return 'watch';
  }
  for(const [k,,cx,cy,rx,ry] of currentSites()){
-  if(k==='frost'||k==='street'||k==='roof'||k==='silk')continue;
+  if(k==='frost'||k==='river'||k==='bridge'||k==='silk')continue;
   if(hypot((x-cx)/rx,(y-cy)/ry)<=1)return k
  }
 
@@ -209,10 +194,10 @@ cv.onpointerdown=e=>{
  hover='';expires=0;
  drag={x,y,id:e.pointerId,key,move:0,px:x,py:y,fired:false,stamp:performance.now()};
  cv.setPointerCapture(e.pointerId);
- if(key==='street'||key==='roof')strike(key,x,y,true);
+ if(key==='river'||key==='bridge')strike(key,x,y,true);
  if(key==='frost')paintFrost(x,y,true);
  if(key==='ice'){resetPlum();announce('松手，梅花就会自己飞回枝头',2)}
- if(key==='parasol'){cap.omega=0;spin=1;announce('左右转伞，松手甩开雨珠')}
+ if(key==='bell'){bell.v=0;announce(done?'松手，让江上再响起刚才的曲子':'松手，一声风铎唤醒锦江')}
  label()
 }
 cv.onpointermove=e=>{
@@ -227,9 +212,9 @@ cv.onpointermove=e=>{
  const d=drag,k=d.key,dx=x-d.x,dy=y-d.y;d.move=Math.max(d.move,hypot(dx,dy));
  if(k==='ice'){
   if(d.move>18&&d.y>493)holdPlum(d,x,y);
- }else if(k==='parasol'){
-  shakeParasol(dx,dy);
- }else if(k==='street'||k==='roof')strike(k,x,y);
+ }else if(k==='bell'){
+  moveBell(d,dx,dy);
+ }else if(k==='river'||k==='bridge')strike(k,x,y);
  else if(k==='frost')paintFrost(x,y);
  else if((k==='wind'||k==='branch')&&d.move>28){
   extra(k,d.x,d.y);d.fired=true
@@ -242,17 +227,18 @@ function finish(e,cancel){
  if(!drag||drag.id!==e.pointerId)return;
  const d=drag,k=d.key;
  drag=null;target=pitchGoal=gesture=0;
- if(cancel){if(k==='ice')resetPlum();if(k==='parasol')cap.omega=0;expires=0;label();return}
- if(d.fired||k==='street'||k==='roof'||k==='frost')return;
+ if(cancel){if(k==='ice')resetPlum();if(k==='bell')bell.v=0;expires=0;label();return}
+ if(d.fired||k==='river'||k==='bridge'||k==='frost')return;
  if(k==='ice'){if(d.move>18&&d.y>493)begin([d.px,d.py]);else begin();return}
- if(k&&(d.move<32||k==='parasol'||k==='silk'))extra(k,k==='silk'?pos(e)[0]:d.x,d.y);
- else if(!k&&d.move<12&&!done&&age<0)announce(rain?'拨动画中的红伞，或点「探景」':'试试冰上的红梅，或点「探景」')
+ if(k==='bell')bell.v=clamp((d.v||0)*-.5-bell.angle*1.9,-2.6,2.6);
+ if(k&&(d.move<32||k==='bell'||k==='silk'))extra(k,k==='silk'?pos(e)[0]:d.x,d.y);
+ else if(!k&&d.move<12&&!done&&age<0)announce(rain?'拨一拨左窗的风铎，或点「探景」':'试试冰上的红梅，或点「探景」')
 }
 cv.onpointerup=e=>finish(e,false);cv.onpointercancel=cv.onlostpointercapture=e=>finish(e,true);
 cv.onpointerleave=()=>{hover='';if(!drag)label()};
 function keyboardAction(s){
  const [k,,x,y]=s;
- if(k==='roof'||k==='street'){strike(k,x,y,true);return}
+ if(k==='bridge'||k==='river'){strike(k,x,y,true);return}
  if(k==='frost'){for(let i=0;i<6;i++)paintFrost(507+i*52,603+25*sin(i),!i);return}
  extra(k,x,y)
 }
@@ -268,7 +254,7 @@ function updateAccess(){
 if(!host){
 $('go').onclick=()=>{
  if(hover){let s=sites.find(q=>q[0]===hover);if(s)keyboardAction(s);return}
- if(!done)begin();else if(rain){awakenStreet();replay()}else keyboardAction(snowSites[6])
+ if(!done)begin();else if(rain){awakenStreet();initiateBell();replay()}else keyboardAction(snowSites[6])
 };
 $('again').onclick=reset;
 $('hint').onclick=()=>{hints=+!hints;hover='';expires=0;label()};
@@ -282,7 +268,7 @@ $('origin').onclick=()=>{
  const ps=dialog.querySelectorAll('p');
  ps[0].textContent=rain?'晚清三绝之雨丝锦　·　成都博物馆刊载':'明 · 太子绵羊锦（复制）　·　成都蜀锦织绣博物馆藏';
  dialog.querySelector('img').src=silk[+rain];
- ps[1].textContent=rain?'彩经与白经宽窄相间，像密密疏疏的雨脚。横拨朱伞，石板路上渐渐映出原锦里的玫红、墨翠、绛红和白菊。沿屋檐或路面划出五音，点拱桥重听最近十二音。':'冬至过后，白昼渐长。借羊与阳的谐音，骑羊太子寄托着冬至阳生的祝愿。送落梅回枝，细看骑羊纹如何顺着枝干织成。冰上可以画梅，金笼里的小鸟也能在枝头和笼间往返。';
+ ps[1].textContent=rain?'彩经与白经宽窄相间，像密密疏疏的雨脚。轻拨风铎，让锦江两岸渐次亮灯。点窗台上的线轴换色，沿石桥或江面划出五音，再拨风铎重听最近十二音。':'冬至过后，白昼渐长。借羊与阳的谐音，骑羊太子寄托着冬至阳生的祝愿。送落梅回枝，细看骑羊纹如何顺着枝干织成。冰上可以画梅，金笼里的小鸟也能在枝头和笼间往返。';
  dialog.showModal()
 };
 }
@@ -290,9 +276,9 @@ function guideText(k,x,y){
  let dy=cv.clientWidth<570?45:33,dx=0;
  if(k==='cage'){dx=49;dy=34}
  if(k==='ram')dy=-42;
- if(k==='street')dy=37;
- if(k==='silk')dy=-49;
- if(k==='shop')dx=14;if(k==='parasol')dy=45;if(k==='roof'){dx=-41;dy=-43}if(k==='silk'){dy=-47}if(k==='gate')dy=43;
+ if(k==='river')dy=-48;
+ if(k==='silk')dy=56;if(k==='watch')dx=-35;
+ if(k==='bell')dx=74;if(k==='bridge')dy=60;if(k==='moon')dy=-58;
  return [x+dx,y-dy]
 }
 function drawGuide(){
@@ -300,9 +286,9 @@ function drawGuide(){
  c.save();c.textAlign='center';c.textBaseline='middle';
  let tiny=cv.clientWidth<570;
  for(const s of currentSites()){
-  const [k,title,x,y]=s,over=hover===k,main=(k==='ice'||k==='parasol')&&!done;
-  if(main&&rain&&!hints&&age<0){spark(883,216,7,.68+.25*sin(3*time));continue}if(main&&rain&&!hints)continue;
-  if(main&&!hints&&!over&&!drag){spark(x,y-6,7+1.4*sin(time*3),.57);continue}
+  const [k,title,x,y]=s,over=hover===k,main=(k==='ice'||k==='bell')&&!done;
+  if(main&&rain&&!hints&&age<0){spark(x+32,y-21,7,.68+.25*sin(3*idleTime()));continue}if(main&&rain&&!hints)continue;
+  if(main&&!hints&&!over&&!drag){spark(x,y-6,7+1.4*sin(idleTime()*3),.57);continue}
   if(!hints&&!over)continue;
   if(over&&!hints){glow(x,y,27,.29);spark(x+7,y-10,4,.84);continue}
   const r=tiny?16:10;
@@ -327,15 +313,15 @@ function effects(t,guides=true){
  poseScene(idleTime());
  c.clearRect(0,0,W,H);c.save();c.beginPath();
  // These paths lie just inside the upper edges of the physical rollers.
- if(rain){c.moveTo(155,63);c.lineTo(1517,63);c.lineTo(1440,356);c.lineTo(1533,708);c.lineTo(139,708);c.lineTo(232,356)}
+ if(rain){c.rect(112,42,1448,729)}
  else{c.moveTo(225,34);c.lineTo(1447,34);c.lineTo(1447,415);c.lineTo(1555,709);c.lineTo(117,709);c.lineTo(225,415)}
  c.closePath();c.clip();
  events=events.filter(e=>time-e.at<(e.kind==='flock'?6.1:4.5));
  traces=traces.filter(e=>time-e.at<7.2);
- if(rain)rainFX(t,idleTime());else snowFX(t,idleTime());
+ if(!rain)snowFX(t,idleTime());
  c.globalAlpha=1;if(guides&&!drag)drawGuide();c.restore()
 }
-const sceneTime=()=>age<0?0:quiet?1:clamp(age/(rain?4.35:5.25));
+const sceneTime=()=>age<0?0:quiet?1:clamp(age/(rain?5.42:5.25));
 let last=0;
 function advanceSky(ts){
  if(!last||document.hidden){last=ts;return}
@@ -362,7 +348,7 @@ function tick(ts){
  if(age>=0)age+=dt;stormTick(dt);
  if(expires>0&&time>expires){expires=0;label()}
  while(queue.length&&queue[0].at<=time){
-  const q=queue.shift();if(q.instrument==='roof')playRoof(q.i,false);else playRoad(q.i,false);
+  const q=queue.shift();if(q.instrument==='bridge')playBridge(q.i,false);else playRiver(q.i,false);
  }
  const t=sceneTime();
  if(age>=0){let desired=t>=1?4:t>=.62?3:t>=(rain?.3:.212)?2:1;while(phase<desired)nextPhase(phase+1)}

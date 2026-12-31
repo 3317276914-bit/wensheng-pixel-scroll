@@ -1,8 +1,7 @@
 // 关节的局部旋转与父级相乘。脚底、树根和石头固定在卷面，檐下的挂件有自己的摆长。
 const J={base:0,back:1,neck:2,rider:3,face:4,pole:5,cage:6,ear:7,tail:8,
  plum:9,tip:10,blossom:11,twig:12,pine:13,spruce:14,lBamboo:15,rBamboo:16,
- berries:17,fruit:18,reed:19,willow:20,wisp:21,willowR:22,lotus:23,
- chrys:24,hem:25,ribbon:26,awning:27,shoulder:28,tress:29,lamp:30,flag:31};
+ berries:17,fruit:18,reed:19};
 const joints=new Float32Array(4*Object.keys(J).length);
 let breeze=0,squall=0,nod=0,breath=0,ramTap=-30,shakeAt=-30;
 function joint(i,x,y,angle,dx=0,dy=0,parent=0){
@@ -24,7 +23,7 @@ function poseScene(T){
  if(quiet){joints.fill(0);breeze=squall=nod=breath=0;return}
  squall=gustAt(T);
  breeze=.62*windWave(T)+1.38*squall;
- if(rain){poseStreet(T);return}
+ if(rain)return;
  const start=time-ramTap,click=start<2.7?sin(start*4.7)*exp(-1.9*start):0;
  // 羊嗅雪、侧耳，眼睛与鼻息跟着头的转轴。骑者的重心跟随羊背，手和笼子再依次接在身体上。
  const sniff=bellCurve(((T+.73)%7.7-2.42)/.69);
@@ -83,12 +82,12 @@ function skin(id,x,y){
   case '南天竹':return base(J.berries,Math.min((694-y)/67,(325-x)/84));
   case '红果':return base(J.fruit,Math.min((696-y)/77,(x-1332)/47));
   case '雪坡':return base(J.reed,Math.min((975-x)/42,(700-y)/39));
-  default:return rain?streetSkin(id,x,y):[0,0,0];
+  default:return [0,0,0];
  }
 }
 function skinSize(id){
- return id==='骑羊太子'||id==='持伞人'?4:
- ['柳梢','梅枝','低枝','亭后松','小松','左竹','右竹','南天竹','红果','雪坡','灯前荷叶','菊花','织坊'].includes(id)?16:0
+ return id==='骑羊太子'?4:
+ ['梅枝','低枝','亭后松','小松','左竹','右竹','南天竹','红果','雪坡'].includes(id)?16:0
 }
 
 // Canvas 2D 下对人物和压在卷边的小幅花木做逐像素反向投影，沿用同一套骨骼。
@@ -124,46 +123,9 @@ function posedCanvas(id,box,tiles){
 function flatMotion(id,l,a,r,b){
  const x=(l+r)/2,y=a+(b-a)*.31;
  const [i,j,w]=skin(id,x,y),bone=w>.45?j:i;
- const jointId=id==='梅枝'?J.plum:id==='柳梢'?J.willow:bone;
+ const jointId=id==='梅枝'?J.plum:bone;
  if(!jointId)return;
  const [u,v]=posed(jointId,x,y),s=joints[jointId*4+1];
  flat.translate(uprightX(u,v,id),stageY(v));
  flat.rotate(s);flat.translate(-uprightX(x,y,id),-stageY(y));
-}
-function poseStreet(T){
- const breezeL=.71*windWave(T-.46)+squall,side=gust-.17;
- joint(J.willow,287,377,-.018*breeze-.047*side);
- joint(J.wisp,248,204,.076*breeze+.136*side,0,0,J.willow);
- joint(J.willowR,423,236,.082*breezeL+.119*side,0,0,J.willow);
- joint(J.lotus,286,682,-.046*breeze-.072*gust);
- joint(J.chrys,1390,601,-.044*breezeL-.052*gust);
- joint(J.shoulder,909,492,.011*cos(T*1.57),0,1.65*sin(1.62*T));
- joint(J.tress,922,390,.064*sin(T*1.58)+.032*sin(T*.77),0,0,J.shoulder);
- joint(J.ribbon,931,373,.18*breezeL+.14*gust,0,0,J.tress);
- joint(J.hem,932,436,-.029*windWave(T-.75)+.024*gust);
- joint(J.awning,1291,290,-.017*breezeL+.019*gust);
- joint(J.flag,1406,271,-.024*windWave(T-.92)+.024*gust);
- joint(J.lamp,1046,298,.057*breeze+.06*gust)
-}
-function streetSkin(id,x,y){
- const mix=(a,b,k)=>[a,b,smooth(k)],base=(i,k)=>mix(0,i,k);
- switch(id){
-  case '柳梢':{
-   const droop=(y-178-Math.abs(x-305)*.24)/124;
-   if(x>342)return mix(J.willow,J.willowR,Math.min((x-342)/70,droop+.07));
-   return mix(J.willow,J.wisp,Math.max((274-x)/95,Math.min((x-244)/80,droop)))
-  }
-  case '灯前荷叶':return base(J.lotus,Math.min((661-y)/100,(x-156)/67,(355-x)/62));
-  case '菊花':return base(J.chrys,Math.min((592-y)/95,(1454-x)/57));
-  case '持伞人':
-   if(y<381&&x<941)return mix(J.shoulder,J.tress,(388-y)/14);
-   if(x>934&&y<438)return mix(J.shoulder,J.ribbon,(x-934)/15);
-   if(y<492)return base(J.shoulder,Math.min((x-879)/26,(492-y)/48));
-   if(x>936)return base(J.hem,Math.min((x-936)/35,(613-y)/34,(y-490)/47));
-   break;
-  case '织坊':
-   if(x>1228&&x<1436)return base(x>1356?J.flag:J.awning,Math.min((y-297)/147,(522-y)/28,(1438-x)/25,(x-1228)/23));
-   if(x<1100)return base(J.lamp,Math.min((y-285)/28,(389-y)/37,(x-1020)/26,(1100-x)/20));
- }
- return [0,0,0]
 }

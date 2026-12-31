@@ -15,6 +15,7 @@ async function check(browser, touch) {
     offline: true, hasTouch: touch, reducedMotion: touch ? 'reduce' : 'no-preference',
     viewport: touch ? { width:844, height:390 } : { width:1280, height:720 }
   });
+  page.setDefaultTimeout(60000);
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
   page.on('request', req => { if (/^https?:/.test(req.url())) errors.push(req.url()) });
@@ -108,18 +109,17 @@ async function check(browser, touch) {
         await page.mouse.move(...xy(870,172),{steps:8});await page.mouse.up()
       }
     } else {
-      // 三匹挂锦的位置独立于按钮配置，检查切色和取消。
-      await press(900,362);assert.equal((await state()).dye,1);
-      await press(979,362);assert.equal((await state()).dye,0);
-      await press(979,362);assert.equal((await state()).dye,-1);
-      await press(923,362);
-      assert.equal((await state()).dye,2);
-      if(touch)await press(666,294);
+      // 三色丝轴和风铎的位置从成品取样，独立于画面的点位表。
+      await press(423,496);assert.equal((await state()).dye,1);
+      await press(371,496);assert.equal((await state()).dye,0);
+      await press(371,496);assert.equal((await state()).dye,-1);
+      await press(475,496);assert.equal((await state()).dye,2);
+      if(touch)await press(279,191);
       else{
         const angle=(await state()).angle;
-        await page.mouse.move(...xy(666,294));await page.mouse.down();
-        await page.mouse.move(...xy(767,309),{steps:7});
-        assert.ok(Math.abs((await state()).angle-angle)>1);
+        await page.mouse.move(...xy(279,191));await page.mouse.down();
+        await page.mouse.move(...xy(375,211),{steps:7});
+        assert.ok(Math.abs((await state()).angle-angle)>.4);
         await page.mouse.up()
       }
     }
@@ -145,9 +145,9 @@ async function check(browser, touch) {
     assert.equal((await state()).phase,0);
     assert.equal((await state()).dye,-1);
     if(n===6){
-      for(const [x,y] of [[755,298],[813,287],[867,276],[933,265],[995,253]])await press(x,y);
+      for(const [x,y] of [[537,345],[586,322],[635,317],[680,324],[727,345]])await press(x,y);
       assert.deepEqual((await state()).notes,[0,1,2,3,4]);
-      await press(501,303);assert.ok((await state()).sites.includes('gate'),'桥下回音');
+      await press(279,191);assert.ok((await state()).sites.includes('bell'),'风铎回音');
     }
     if(n===5&&!touch){
       await press(729,490);

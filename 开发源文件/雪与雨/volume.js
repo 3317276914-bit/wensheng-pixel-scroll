@@ -38,7 +38,7 @@ function createSeasonPlayer(host) {
     const t = sceneTime();
     effects(t, false);
     if (studying && selectedHue >= 0) {
-      const [x,y] = (rain ? [[1391,388],[1300,385],[1353,533],[1098,372]]
+      const [x,y] = (rain ? [[485,654],[1280,609],[317,565],[1428,455]]
                              : [[1142,501],[1087,577],[1211,501],[826,414]])[selectedHue];
       c.save();glow(x,y,72,.45);c.strokeStyle='#ffecac';c.lineWidth=2;
       c.beginPath();c.arc(x,y,34,0,2*PI);c.stroke();c.restore();
@@ -65,6 +65,7 @@ function createSeasonPlayer(host) {
     },
     stop, center, reset, present, pins, label,
     tracking(id) {
+      if(rain&&id==='season-bell'){const [x,y]=bellPoint();return [x*960/W,y*540/H,0]}
       if(rain||!(id==='season-birds'||id==='season-cage'))return;
       const site=currentSites().find(s=>id==='season-'+s[0]);
       if(site)return [stageX(W-site[2],site[3])*960/W,stageY(site[3])*540/H,0]
@@ -86,9 +87,9 @@ function createSeasonPlayer(host) {
     activate(id){const s=currentSites().find(s=>s[0]===id);if(s)keyboardAction(s)},
     get ready(){return ready},
     get state(){
-      return {ready,phase,completed:done,layerCount:cards.length+(rain?cityLayers.length:0),activated:[phase>=1,phase>=2,phase>=3],
+      return {ready,phase,completed:done,layerCount:rain?cityLayers.length+paneLayers.length:cards.length,activated:[phase>=1,phase>=2,phase>=3],
         sites:[...seen],dye,lit,birdOut,strokes:traces.length,notes:historyNotes.map(q=>q.i),
-        angle:cap.angle,droplets:beads.length,site5,tilt:theta,pitch:pitchView};
+        angle:bell.angle,droplets:riverLamps.length,site5,tilt:theta,pitch:pitchView};
     }
   };
 }

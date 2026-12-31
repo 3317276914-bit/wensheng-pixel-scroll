@@ -90,7 +90,7 @@
         installPins(); progress(); toast('画面加载失败，已切回原版画卷');
       }
     });
-    plate().cfg.place = id===5 ? '雪岭' : '雨巷';
+    plate().cfg.place = id===5 ? '雪岭' : '临江阁';
     seasons.load(id,audio.enabled);
   }
   // 卷三至卷六以图版照片开卷，画景、研习与导出共用一套流程，差异放在各卷的 cfg 里。
@@ -1179,7 +1179,7 @@
     const active = $('targets').classList.toggle('show');
     label('hint', active ? '收起互动提示' : '显示互动提示', active);
     if (active && seasonActive()) {
-      toast(isRain()?'拨动朱伞，沿檐奏曲，轻点彩锦换色':'轻点红梅归枝，轻点金笼放鸟');
+      toast(isRain()?'拨风铎听雨，沿桥奏曲，点线轴换色':'轻点红梅归枝，轻点金笼放鸟');
     } else if (active) toast(isPlate() ? plate().cfg.hint : isSpring() ? '轻触枝头、花丛、团扇、池水或水榭' : '轻触星辰，也可探访四处微光');
   };
 

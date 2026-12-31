@@ -11,12 +11,12 @@ function scenes(inline=true) {
   };
   return {
     踏雪寻梅:['踏雪寻梅·开卷','踏雪寻梅·成锦'].map(asset),
-    锦城听雨:['锦城听雨·开卷','锦城听雨·成锦','锦江远城','雨檐织坊'].map(asset)
+    锦城听雨:['烟雨锦江','倚窗人','菊纹风铎','秋菊瓶','三色丝轴'].map(asset)
   };
 }
 
 function runtime(silk) {
-  return ['motion', 'render', 'mount', 'sky', 'layers', 'sound', 'snow', 'air', 'city', 'parasol', 'rain', 'play']
+  return ['motion', 'render', 'mount', 'sky', 'layers', 'sound', 'snow', 'air', 'city', 'window', 'rain', 'play']
     .map(name => read(name + '.js')).join('\n')
     .replace('/*silk*/[]', () => silk);
 }
