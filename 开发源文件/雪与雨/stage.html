@@ -1,0 +1,77 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>纹生 · 锦城听雨</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--g:#fce0a6;--night:#030c20}
+body{margin:0;background:var(--night);color:var(--g);font-family:"Songti SC","STSong","Noto Serif CJK SC","SimSun",serif;-webkit-font-smoothing:antialiased;display:grid;place-items:center;min-height:100dvh;overflow:hidden}
+main{width:min(100vw,177.68dvh);aspect-ratio:1672/941;position:relative;container-type:inline-size;user-select:none;-webkit-user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-3px}canvas:active{cursor:grabbing}
+header,footer,button,.title,.row,.progress,.word{display:flex;align-items:center}
+header,footer{position:absolute;left:3.5%;right:3.5%;justify-content:space-between;pointer-events:none;text-shadow:0 1px 4px #020919}
+button{pointer-events:auto;cursor:pointer;border:0;font:inherit;background:none;color:inherit;text-shadow:inherit;padding:0;letter-spacing:.095em;touch-action:manipulation;justify-content:center;transition:color .2s,background .2s}
+button:focus-visible,canvas:focus-visible{outline:1px solid #ffe39a;outline-offset:3px}button:hover,button:focus-visible{color:#ffedc2}
+header{top:4.4%}.row{gap:.9cqw}svg{display:block;width:1.7cqw;height:1.7cqw;stroke:currentColor;fill:none;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.45}
+.seal{width:3.13cqw;height:3.6cqw;background:linear-gradient(#a0412d,#862c1d);padding:.31cqw;box-shadow:0 0 0 1px #dfb17c,inset 0 0 0 2px #782b20;stroke-width:1.9}
+.word{font-size:2.58cqw;letter-spacing:.13em;gap:1cqw;font-weight:600}
+.title{gap:1.06cqw}.chapter{letter-spacing:.14em;font-size:1.7cqw;font-weight:500;line-height:1.26;padding-left:1.55cqw;border-left:1px solid #dbb77966;display:flex;align-items:center;gap:1cqw}
+.chapter small{font-size:1.1cqw;white-space:nowrap;color:#eec980;letter-spacing:.24em}
+.nav{font-size:1.07cqw;gap:.45cqw;line-height:1;background:#09132e9e;color:#fbdba1eb;white-space:nowrap;border:1px solid #e9bc735c;padding:.65cqw .99cqw;border-radius:2cqw}
+.nav[aria-pressed=true]{display:none}.nav svg{width:1.14cqw;height:1.14cqw}
+.row button{width:3.55cqw;height:3.55cqw;border:1px solid #e7bb735e;border-radius:50%;background:#061327bc;position:relative}
+.row button[aria-pressed=true],.row button:hover,.nav:hover{background:#60311dbe;border-color:#efbe78b0}
+.row button[aria-pressed=true]{box-shadow:0 0 1.3cqw #d6852f24,inset 0 0 .94cqw #d7893d24}
+.row button:after{content:attr(aria-label);position:absolute;top:115%;font-size:1.04cqw;opacity:0;transition:opacity .16s;pointer-events:none;white-space:nowrap;text-shadow:0 1px 4px #000}
+footer .row button:after{bottom:115%;top:auto}
+@media(hover:hover){.row button:hover:after{opacity:1}}
+footer{bottom:4.35%;height:8%;font-size:1.16cqw;letter-spacing:.085em;color:#f6d69b}
+#caption{position:absolute;left:19%;width:62%;text-align:center;color:#fff1cf;font-size:1.41cqw;line-height:1.7}
+.progress{gap:1.1cqw;justify-content:center;height:2.1cqw;color:#d4ac72}
+.progress i{width:.63cqw;height:.63cqw;transform:rotate(45deg);border:1px solid currentColor;transition:background .18s}
+.progress i:nth-child(2){width:.82cqw;height:.82cqw}.progress i.on{background:#ffdc88;box-shadow:0 0 9px #ffb448}
+.progress:before,.progress:after{content:'';width:5.7cqw;height:1px;background:linear-gradient(90deg,transparent,#eabb72,transparent)}
+#move{font-size:1.12cqw;color:#d6d6df;display:flex;align-items:center;gap:.69cqw}#go{display:inline-flex;font-size:inherit;letter-spacing:.1em}
+#targets{position:absolute;height:1px;width:1px;overflow:hidden;clip-path:inset(50%)}
+#hint{width:auto;border-radius:8cqw;gap:.55cqw;font-size:1.2cqw;padding:0 1.19cqw}#hint svg{width:1.48cqw}
+dialog{max-width:min(87vw,530px);max-height:86dvh;background:#0a182d;color:#ffdfac;padding:2em;line-height:1.88;border:1px solid #987754}
+dialog::backdrop{background:#030918c7;backdrop-filter:blur(5px)}
+dialog h2{font-weight:400;margin:0;letter-spacing:.14em}dialog p{color:#ece1ce;margin:1em 0}
+dialog img{width:100%;height:min(28dvh,220px);object-fit:contain;background:#030e20;display:block}dialog button{margin-left:auto}
+@media(max-aspect-ratio:1/1){
+ main:not(.turn){--sz:8.9cqw}
+ main:not(.turn) header{top:max(-49vw,calc(31vw - 45dvh));align-items:start;flex-direction:column}
+ main:not(.turn) .title{gap:2.6cqw}main:not(.turn) .word{font-size:5.7cqw;gap:2cqw}
+ main:not(.turn) .seal{width:6.25cqw;height:7.5cqw;padding:.68cqw}
+ main:not(.turn) .chapter{font-size:4.45cqw;gap:2cqw;padding-left:3.2cqw}
+ main:not(.turn) .chapter small{font-size:2.78cqw}main:not(.turn) .nav{margin-left:1cqw;font-size:2.73cqw;border-radius:6cqw;padding:1.8cqw 2.5cqw}
+ main:not(.turn) .nav svg{width:3cqw;height:3cqw}main:not(.turn) .row{gap:2.6cqw}
+ main:not(.turn) header .row{align-self:flex-end;margin-top:3.2cqw}
+ main:not(.turn) .row button{height:var(--sz);width:var(--sz)}main:not(.turn) .row svg{width:4.5cqw;height:4.5cqw}
+ main:not(.turn) #hint{font-size:3.26cqw;padding:0 3.5cqw;width:auto;gap:1.1cqw}
+ main:not(.turn) #move{font-size:3cqw;gap:1.6cqw}main:not(.turn) #move svg{width:4cqw;height:4cqw}
+ main:not(.turn) footer{bottom:max(-43vw,calc(31vw - 45dvh));height:10cqw}
+ main:not(.turn) #caption{left:0;width:100%;font-size:3.8cqw;bottom:min(30vw,calc(35dvh - 22vw))}
+ main:not(.turn) .progress{height:5.5cqw;gap:3.2cqw}main:not(.turn) .progress i{width:1.62cqw;height:1.62cqw}
+ main:not(.turn) .progress:before,main:not(.turn) .progress:after{width:12cqw}
+ main.turn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg);width:min(100dvh,177.68vw)}
+}
+@media(max-aspect-ratio:1/1) and (min-aspect-ratio:4/5){main:not(.turn) header{top:-19vw}main:not(.turn) footer{bottom:-19vw}main:not(.turn) #caption{bottom:12cqw}}
+</style>
+<main><canvas id="view" tabindex="0" width="1672" height="941"></canvas>
+<div id="targets"></div>
+<header>
+<div class="title"><div class="word"><svg class="seal" viewBox="0 0 28 32"><path d="M3 4h6v5l-6 6 11 11 11-11-6-6V4h6M3 28h6v-5l-6-6 11-11 11 11-6 6v5h6M14 12l4 4-4 4-4-4z"/></svg>纹生</div>
+<div class="chapter"><small id="number">卷六</small><span id="chapter">锦城听雨</span></div>
+<button id="v5" class="nav"><svg viewBox="0 0 24 24"><path d="M20 12H4m7 6-7-6 7-6"/></svg>踏雪寻梅</button>
+<button id="v6" class="nav" aria-pressed="true">锦城听雨<svg viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button></div>
+<div class="row">
+<button id="sound" aria-pressed="true" aria-label="声音"><svg viewBox="0 0 24 24"><path d="M8 17V5l12-3v13M8 9l12-3"/><ellipse cx="5" cy="18" rx="3" ry="2.3"/><ellipse cx="17" cy="16" rx="3" ry="2.3"/></svg></button>
+<button id="origin" aria-label="观锦"><svg viewBox="0 0 24 24"><path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14M5 9h4M5 12h4m6-3h4m-4 3h4"/></svg></button>
+<button id="full" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+</div></header>
+<footer><div id="move"><svg viewBox="0 0 24 24"><rect x="7.5" y="2.2" width="9" height="19.6" rx="4.5"/><path d="M12 6v4m-8 0-2 2 2 2m16-4 2 2-2 2"/></svg><span></span></div>
+<div id="caption"><div class="progress"><i></i><i></i><i></i></div><button id="go" aria-live="polite">展卷中</button></div>
+<div class="row"><button id="hint" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m12 2 2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4Z"/></svg><span>探景</span></button>
+<button id="again" aria-label="重映"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 .6 6"/></svg></button></div></footer>
+</main>
+<dialog><h2></h2><p></p><img alt="原锦纹样"><p></p><form method="dialog"><button>回到画卷　×</button></form></dialog>
+<script>const art=/*art*/;
+/*scene*/</script></html>
