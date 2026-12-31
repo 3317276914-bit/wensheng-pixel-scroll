@@ -215,7 +215,7 @@ function makeMesh(){
   const nx=plane===0?1:Math.max(1,Math.ceil((r-l)/(plane===2||foot>=590?depthStep:56))),ny=plane===0?1:Math.ceil((b-t)/depthStep);
   function v(i,j){
    const x=l+(r-l)*i/nx,y=t+(b-t)*j/ny;
-   let row=plane===2?surfaceFoot(x,y):foot??y;
+   let row=plane===2?surfaceFoot(x,y):cards[index]?.terrace?terraceDepth(y):foot??y;
    // 低矮的竹石压在卷边，向中心过渡到直立景片。避免大角度下伸出卷外。
    if(plane===1&&foot>=590){
     const edge=Math.min(x,W-x);
@@ -307,8 +307,8 @@ function drawFlat(t){
   haze(779,212,73,262,733,253)
  }else haze(530,391,493,90,313,1046);
  flat.restore();
- for(const {box:[l,a,r,b],sprites,foot,id} of cards){
-  place(foot);
+ for(const {box:[l,a,r,b],sprites,foot,id,terrace} of cards){
+  if(!terrace)place(foot);
   if(id==='织坊'){
    const px=x=>uprightX(x,510,id);
    flat.save();flat.beginPath();flat.moveTo(px(1323),stageY(30));
@@ -322,14 +322,16 @@ function drawFlat(t){
   const h=foot==null?5:b>440?10:b-a;
   for(let y=a;y<b;y+=h){
    const row=Math.min(h,b-y),mid=y+row/2;
+   if(terrace)place(terraceDepth(mid));
    const x=uprightX(l,mid,id),w=uprightX(r,mid,id)-x;
    for(const i of [0,1]){
     if(i===1&&t===0||i===0&&t===1)continue;
     flat.globalAlpha=i?t:1;
-    flat.drawImage(sprites[i],0,y-a,r-l,row,x,stageY(y),w,stageY(row)-stageY(0)+.6)
+    flat.drawImage(sprites[i],0,y-a,r-l,row,x,stageY(y),w,stageY(row)-stageY(0)+(terrace?1.1:.6))
    }
+   if(terrace)flat.restore()
   }
-  flat.restore()
+  if(!terrace)flat.restore()
  }
  for(const img of rain?[fx,parasolLayer]:[fx]){
   const cap=img===parasolLayer;

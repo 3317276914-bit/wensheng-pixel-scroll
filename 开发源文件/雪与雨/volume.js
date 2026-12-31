@@ -5,6 +5,7 @@ function createSeasonPlayer(host) {
   /*season-runtime*/
 
   let selectedHue = -1;
+  const revealEnd = .24;
   function center() {
     if (drag) finish({pointerId:drag.id}, true);
     target = theta = pitchGoal = pitchView = 0;
@@ -20,16 +21,20 @@ function createSeasonPlayer(host) {
   }
   function present(progress, interactive, studying) {
     const visible = ready && progress > .001;
-    cv.hidden = skyScreen.hidden = !visible;
-    if (!visible) return;
     unfold = progress;
-    const k = smooth(progress/.24);
-    cv.style.opacity = skyScreen.style.opacity = k;
+    cv.hidden = !visible;
+    // 观锦、放平、立景和收卷共用天幕。只有前面的景物参与淡入。
+    skyScreen.hidden = !visible && !(rain && ready);
+    if (rain && ready && !visible) paintSky(sceneTime());
+    if (!visible) return;
+    const k = smooth(progress/revealEnd);
+    cv.style.opacity = k;
+    if (!rain) skyScreen.style.opacity = k;
     cv.style.pointerEvents = interactive ? 'auto' : 'none';
     if (!interactive || studying) drawStill(studying);
   }
   function drawStill(studying=false) {
-    const t = age < 0 ? 0 : quiet ? 1 : clamp(age/(rain?4.35:5.25));
+    const t = sceneTime();
     effects(t, false);
     if (studying && selectedHue >= 0) {
       const [x,y] = (rain ? [[1391,388],[1300,385],[1353,533],[1098,372]]
@@ -51,10 +56,14 @@ function createSeasonPlayer(host) {
         location.replace('../纹生·星汉长明.html' + location.search + '#v' + id);
         return;
       }
+      // 画台自成一个层叠上下文。卷六把天幕放到原锦和立景的共同下层。
+      skyScreen.style.zIndex=id===6?'-1':'auto';
+      skyScreen.style.opacity='1';
       music = enabled;
       select(id).catch(e => host.error(e));
     },
     stop, center, reset, present, pins, label,
+    get coversPrint(){return ready && unfold>=revealEnd},
     get moving(){return Math.max(Math.abs(theta),Math.abs(pitchView))>.002},
     highlight(i){selectedHue=i},
     setSound(on){music=on;if(!on)hush();else if(rain)awakenStreet()},
@@ -65,7 +74,7 @@ function createSeasonPlayer(host) {
     trim(c,x,y,g){
       if(!trim.capR)return false;
       c.save();c.translate(x,y);c.scale(960/W,540/H);
-      frameOnSilk(c,0,g.curBackY*H/540,g.curFrontY*H/540,g.curTopW*W/960,g.curBotW*W/960,g.lay);
+      frameOnSilk(c,0,g.curBackY*H/540,g.curFrontY*H/540,g.curTopW*W/960,g.curBotW*W/960,g.lay,rain?1-smooth(unfold/.14):1);
       c.restore();return true
     },
     activate(id){const s=currentSites().find(s=>s[0]===id);if(s)keyboardAction(s)},

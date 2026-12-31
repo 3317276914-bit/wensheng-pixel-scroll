@@ -64110,7 +64110,7 @@ function makeMesh(){
   const nx=plane===0?1:Math.max(1,Math.ceil((r-l)/(plane===2||foot>=590?depthStep:56))),ny=plane===0?1:Math.ceil((b-t)/depthStep);
   function v(i,j){
    const x=l+(r-l)*i/nx,y=t+(b-t)*j/ny;
-   let row=plane===2?surfaceFoot(x,y):foot??y;
+   let row=plane===2?surfaceFoot(x,y):cards[index]?.terrace?terraceDepth(y):foot??y;
    // 低矮的竹石压在卷边，向中心过渡到直立景片。避免大角度下伸出卷外。
    if(plane===1&&foot>=590){
     const edge=Math.min(x,W-x);
@@ -64202,8 +64202,8 @@ function drawFlat(t){
   haze(779,212,73,262,733,253)
  }else haze(530,391,493,90,313,1046);
  flat.restore();
- for(const {box:[l,a,r,b],sprites,foot,id} of cards){
-  place(foot);
+ for(const {box:[l,a,r,b],sprites,foot,id,terrace} of cards){
+  if(!terrace)place(foot);
   if(id==='织坊'){
    const px=x=>uprightX(x,510,id);
    flat.save();flat.beginPath();flat.moveTo(px(1323),stageY(30));
@@ -64217,14 +64217,16 @@ function drawFlat(t){
   const h=foot==null?5:b>440?10:b-a;
   for(let y=a;y<b;y+=h){
    const row=Math.min(h,b-y),mid=y+row/2;
+   if(terrace)place(terraceDepth(mid));
    const x=uprightX(l,mid,id),w=uprightX(r,mid,id)-x;
    for(const i of [0,1]){
     if(i===1&&t===0||i===0&&t===1)continue;
     flat.globalAlpha=i?t:1;
-    flat.drawImage(sprites[i],0,y-a,r-l,row,x,stageY(y),w,stageY(row)-stageY(0)+.6)
+    flat.drawImage(sprites[i],0,y-a,r-l,row,x,stageY(y),w,stageY(row)-stageY(0)+(terrace?1.1:.6))
    }
+   if(terrace)flat.restore()
   }
-  flat.restore()
+  if(!terrace)flat.restore()
  }
  for(const img of rain?[fx,parasolLayer]:[fx]){
   const cap=img===parasolLayer;
@@ -64259,11 +64261,14 @@ function uprightX(x,y,id){
  return stageX(x,y)+dx*outer*(floor-widthAt(y));
 }
 const back=()=>stageY(rain?440:419),rearHalf=()=>rain?523:572;
-function frameOnSilk(g,mid,rear,near,a,z,lay,showRear=true){
+function frameOnSilk(g,mid,rear,near,a,z,lay,rearAlpha=1){
  if(!trim.capR||!trim.hemBot||!trim.finialR)return;
  g.save();g.translate(mid,0);g.imageSmoothingEnabled=false;
  const height=near-rear,hh=27+lay*11,top=trim.hemTop;
- if(showRear)g.drawImage(top.im,-a,rear-10,2*a,21);
+ if(rearAlpha>0){
+  g.save();g.globalAlpha*=rearAlpha;
+  g.drawImage(top.im,-a,rear-10,2*a,21);g.restore()
+ }
  g.drawImage(trim.hemBot.im,-z+5,near-18,2*z-10,hh);
  for(const side of [-1,1]){
   const suffix=side<0?'L':'R',rod=trim['rod'+suffix],finial=trim['finial'+suffix],cap=trim['cap'+suffix];
@@ -64300,7 +64305,7 @@ function makeMount(){
  g.lineTo(836+a,far);g.lineTo(836+z,front);g.lineTo(836-z,front);
  g.closePath();g.fill();
  // 装裱只绘一次。远近景之后不会再叠加前沿或轴杆。
- frameOnSilk(g,836,far,front,a,z,1,false);
+ frameOnSilk(g,836,far,front,a,z,1,0);
  if(gl)upload(4,mount);
 }
 
@@ -64442,6 +64447,14 @@ function composite(){
 const parasolLayer=layer(),umbrella=parasolLayer.getContext('2d');
 let cards=[],fields=[],depthGrid=null;
 const depthStep=16, depthCols=Math.ceil(W/depthStep)+1, depthRows=Math.ceil(714/depthStep)+1;
+// 亭柱、台基、阶顶共用落脚线。下方雪阶沿山坡向冰湖连续展开。
+const terraceFoot=420, terraceTop=366;
+function terraceDepth(y){
+ // 台面水平，随后沿二次曲线下坡，在坡脚与地面相切。
+ const span=2*(terraceFoot-terraceTop);
+ const along=Math.max(0,y-terraceTop);
+ return along>=span?y:terraceFoot+along*along/(2*span)
+}
 function cutList(){
  const [left,actor,right]=rain?rainDetails:snowDetails;
  const parts=[];
@@ -64470,11 +64483,11 @@ function cutList(){
   piece('松涛',390,'M512 459L540 427L580 435L681 422L771 458L812 465L848 453L915 463L997 438L1054 427L1076 484L526 481Z');
   piece('冰湖',null,'M213 461L624 475L1071 475L1467 445L1567 713H105Z');
   piece('远汀',474,'M391 467L507 447L560 460L598 485L637 505L576 513L418 496Z');
-  piece('亭后松',420,'M1135 274L1201 214L1223 161L1306 138L1358 164L1388 106L1469 92L1607 146L1643 319L1560 342L1516 378L1223 331L1185 294L1135 295Z',{key:'pine'});
-  piece('栈道',null,'M944 504L1043 467L1095 430L1156 366L1203 328L1315 357L1378 339L1449 350L1492 354L1524 389L1465 404L1457 415L1498 526L1295 526L1188 505Z');
+  piece('亭后松',terraceFoot,'M1135 274L1201 214L1223 161L1306 138L1358 164L1388 106L1469 92L1607 146L1643 319L1560 342L1516 378L1223 331L1185 294L1135 295Z',{key:'pine'});
+  piece('栈道',null,'M944 504L1043 467L1095 430L1156 366L1169 357L1183 352L1194 353L1203 357L1215 355L1236 348L1248 351L1264 347L1280 346L1315 351L1378 339L1449 350L1492 354L1524 389L1465 404L1457 415L1498 526L1295 526L1188 505Z',{terrace:true});
   piece('小松',444,'M1037 414L1071 387L1118 372L1152 409L1119 447L1084 431L1043 429Z');
-  piece('暖亭',445,'M1230 219L1253 214L1303 193L1351 167L1351 150L1369 148L1376 177L1421 195L1481 223L1499 213L1478 252L1462 259L1462 362L1270 362L1273 259L1246 248Z');
-  piece('雪阶',null,'M1351 357L1425 357L1431 382L1456 401L1435 428L1392 464L1318 492L1245 498L1292 458L1331 447L1369 405Z');
+  piece('暖亭',terraceFoot,'M1230 219L1253 214L1303 193L1351 167L1351 150L1369 148L1376 177L1421 195L1481 223L1499 213L1478 252L1462 259L1462 363L1270 363L1273 259L1246 248Z',{terrace:true});
+  piece('雪阶',null,'M1351 357L1425 357L1431 382L1456 401L1435 428L1392 464L1318 492L1245 498L1292 458L1331 447L1369 405Z',{terrace:true});
   piece('梅岸',null,'M199 467L259 466L369 466L441 490L481 519L510 558L471 574L385 586L148 621Z');
   piece('梅干',534,'M227 424L254 389L313 363L336 311L388 286L424 296L430 336L409 356L404 388L351 445L387 489L449 506L389 551L251 533Z');
   piece('梅枝',534,'M98 240L235 189L300 96L475 68L579 12L882 46L1115 178L1107 322L920 351L718 305L587 317L449 358L380 371L302 370L206 386L114 367Z',{key:'plum'});
@@ -64616,7 +64629,7 @@ function prepareLayers(){
    [300,265,260,240,537],[748,210,96,125,336],[574,344,285,145,476],
    [1290,240,390,310,535],[922,477,94,154,616],[365,520,77,93,593]
  ]:[
-   [450,233,485,280,534],[1400,235,265,210,445],[1140,560,160,128,671],
+   [450,233,485,280,534],[1400,235,265,210,terraceFoot],[1140,560,160,128,671],
    [240,625,154,100,705],[1430,634,155,99,707]
  ];
  for(let gy=0;gy<depthRows;gy++)for(let gx=0;gx<depthCols;gx++){
@@ -64638,6 +64651,8 @@ function prepareLayers(){
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const k=(t+y)*W+l+x,p=4*(y*w+x);
    if(ids[k]<=n+1||!(m[p]||m[p+1]))continue;
+   // 同一片台基上的接缝保留原画重叠区，避免插值透出后面的天空。
+   if(part.terrace&&cards[ids[k]-1].terrace)continue;
    if(bed){
     // 菊枝后方垂下的织锦沿经向延续，花丛前移时露出下摆及台阶。
     if(part.id==='织坊'&&cards[ids[k]-1].id==='菊花'){
@@ -65755,6 +65770,7 @@ function effects(t,guides=true){
  if(rain)rainFX(t,quiet?0:time);else snowFX(t,quiet?0:time);
  c.globalAlpha=1;if(guides&&!drag)drawGuide();c.restore()
 }
+const sceneTime=()=>age<0?0:quiet?1:clamp(age/(rain?4.35:5.25));
 let last=0;
 function tick(ts){
  if(!host)requestAnimationFrame(tick);
@@ -65778,7 +65794,7 @@ function tick(ts){
  while(queue.length&&queue[0].at<=time){
   const q=queue.shift();if(q.instrument==='roof')playRoof(q.i,false);else playRoad(q.i,false);
  }
- const t=age<0?0:quiet?1:clamp(age/(rain?4.35:5.25));
+ const t=sceneTime();
  if(age>=0){let desired=t>=1?4:t>=.62?3:t>=(rain?.3:.212)?2:1;while(phase<desired)nextPhase(phase+1)}
  effects(t);render(t)
 }
@@ -65802,6 +65818,7 @@ if(!host){select();requestAnimationFrame(tick)}
 
 
   let selectedHue = -1;
+  const revealEnd = .24;
   function center() {
     if (drag) finish({pointerId:drag.id}, true);
     target = theta = pitchGoal = pitchView = 0;
@@ -65817,16 +65834,20 @@ if(!host){select();requestAnimationFrame(tick)}
   }
   function present(progress, interactive, studying) {
     const visible = ready && progress > .001;
-    cv.hidden = skyScreen.hidden = !visible;
-    if (!visible) return;
     unfold = progress;
-    const k = smooth(progress/.24);
-    cv.style.opacity = skyScreen.style.opacity = k;
+    cv.hidden = !visible;
+    // 观锦、放平、立景和收卷共用天幕。只有前面的景物参与淡入。
+    skyScreen.hidden = !visible && !(rain && ready);
+    if (rain && ready && !visible) paintSky(sceneTime());
+    if (!visible) return;
+    const k = smooth(progress/revealEnd);
+    cv.style.opacity = k;
+    if (!rain) skyScreen.style.opacity = k;
     cv.style.pointerEvents = interactive ? 'auto' : 'none';
     if (!interactive || studying) drawStill(studying);
   }
   function drawStill(studying=false) {
-    const t = age < 0 ? 0 : quiet ? 1 : clamp(age/(rain?4.35:5.25));
+    const t = sceneTime();
     effects(t, false);
     if (studying && selectedHue >= 0) {
       const [x,y] = (rain ? [[1391,388],[1300,385],[1353,533],[1098,372]]
@@ -65848,10 +65869,14 @@ if(!host){select();requestAnimationFrame(tick)}
         location.replace('../纹生·星汉长明.html' + location.search + '#v' + id);
         return;
       }
+      // 画台自成一个层叠上下文。卷六把天幕放到原锦和立景的共同下层。
+      skyScreen.style.zIndex=id===6?'-1':'auto';
+      skyScreen.style.opacity='1';
       music = enabled;
       select(id).catch(e => host.error(e));
     },
     stop, center, reset, present, pins, label,
+    get coversPrint(){return ready && unfold>=revealEnd},
     get moving(){return Math.max(Math.abs(theta),Math.abs(pitchView))>.002},
     highlight(i){selectedHue=i},
     setSound(on){music=on;if(!on)hush();else if(rain)awakenStreet()},
@@ -65862,7 +65887,7 @@ if(!host){select();requestAnimationFrame(tick)}
     trim(c,x,y,g){
       if(!trim.capR)return false;
       c.save();c.translate(x,y);c.scale(960/W,540/H);
-      frameOnSilk(c,0,g.curBackY*H/540,g.curFrontY*H/540,g.curTopW*W/960,g.curBotW*W/960,g.lay);
+      frameOnSilk(c,0,g.curBackY*H/540,g.curFrontY*H/540,g.curTopW*W/960,g.curBotW*W/960,g.lay,rain?1-smooth(unfold/.14):1);
       c.restore();return true
     },
     activate(id){const s=currentSites().find(s=>s[0]===id);if(s)keyboardAction(s)},
@@ -65882,7 +65907,8 @@ if(!host){select();requestAnimationFrame(tick)}
   const $ = s => document.getElementById(s);
   const view = $('scene');
   const plateView = $('stream-plate');
-  const ctx = view.getContext('2d', { alpha: false });
+  // 卷六开合期间只在此画原锦与卷边，透明处始终透出同一幅雨城天幕。
+  const ctx = view.getContext('2d');
   const glCanvas = $('glscene');
   const main = document.querySelector('main');
   const targets = $('targets');
@@ -65964,7 +65990,7 @@ if(!host){select();requestAnimationFrame(tick)}
       },
       error(err) {
         console.error(err);
-        seasons.stop(); seasons=null;
+        seasons.stop(); seasons=null; glCanvas.hidden=false;
         installPins(); progress(); toast('画面加载失败，已切回原版画卷');
       }
     });
@@ -65984,7 +66010,9 @@ if(!host){select();requestAnimationFrame(tick)}
   const starPreview = !!starFinale && location.hash==='#v1' && new URLSearchParams(location.search).get('starshow')==='1';
   let demoTime=0,demoIndex=starPreview?0:5;
   const framing={z:1,lift:0,hem:467};
-  const waitingForScroll = () => (volume === 1 && kunlun && !kunlun.ready && !kunlun.failed)
+  const rainBackdrop = () => isRain() && seasonActive();
+  const waitingForScroll = () => (rainBackdrop() && !seasons.ready)
+    || (volume === 1 && kunlun && !kunlun.ready && !kunlun.failed)
     || (volume === 3 && stream && !stream.ready && !stream.failed);
   const firstDescription = view.getAttribute('aria-label');
   let portrait = null, portraitKey = '', resizeTimer = null;
@@ -66782,7 +66810,10 @@ if(!host){select();requestAnimationFrame(tick)}
   }
 
   function draw() {
-    if (waitingForScroll()) return;
+    if (waitingForScroll()) {
+      if (rainBackdrop()) syncSceneControls();
+      return;
+    }
     const g = introGeom();
     const riseAt = (isKunlun() || isStream() || seasonActive()) ? LAY_END : SPROUT_START;
     const introOpen = clamp((introTime - riseAt) / (INTRO_END - riseAt));
@@ -66824,12 +66855,21 @@ if(!host){select();requestAnimationFrame(tick)}
     // 两边余量取整，卷四的正面景片落在整格上，横竖屏切换不改变中心构图。
     const dx=(view.width-W*backing)/2, dy=(view.height-H*backing)/2;
     ctx.setTransform(backing, 0, 0, backing, dx, dy);
-    rect(ctx, 0, 0, W, H, creek ? P.cfg.bg : spring ? '#0e192f' : '#0b1126');
+    const keepRainSky = rainBackdrop();
+    if (!keepRainSky) rect(ctx, 0, 0, W, H, creek ? P.cfg.bg : spring ? '#0e192f' : '#0b1126');
     if (isLantern()) {
       // 画外天幕用屏幕坐标，独立于视差、开合、收卷和研习缩放。
       P.drawSky(ctx,X-480,H/2-270-marketLift,undefined,quiet?0:P.age+(introTime-INTRO_END));
     } else if (isStream()) {
       P.drawSky(ctx, X, Y, point, opening, isStudyActive());
+    } else if (keepRainSky) {
+      // 天幕独立置底。立景已经盖住平卷时，不再重绘下方的原锦和远端锦边。
+      ctx.clearRect(0, 0, W, H);
+      if (seasons.coversPrint) {
+        plateView.hidden = true;
+        updateOverlays(g, (x,y)=>[x,y]);
+        return;
+      }
     } else if (creek) {
       // 远天跟随最远一层，画外留足拖动余量。
       const [sdx, sdy] = P.skyDepth === undefined ? [0, 0] : shift(P.skyDepth);
@@ -66968,7 +67008,7 @@ if(!host){select();requestAnimationFrame(tick)}
 
     waterMaskDirty = true;
     // WebGL2 surface lights, multi-ripple lake refraction and pixel bloom.
-    if (hd2d) {
+    if (hd2d && !keepRainSky) {
       renderWaterMask();
       const [pxLan, pyLan, lampLift=1] = creek ? point(P.light.x, P.light.y, P.light.d) : spring ? point(687, 264, gardenD(298)) : isKunlun() ? kunlun.lightPoint('lamp',shownPoint) : point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
       const [pxFire, pyFire, fireLift=1] = isKunlun() ? kunlun.lightPoint('fire',shownPoint) : point(ANCHORS.fire.x, ANCHORS.fire.y, ANCHORS.fire.d);
@@ -67473,6 +67513,7 @@ if(!host){select();requestAnimationFrame(tick)}
     volume = id;
     inWorkshop = false;
     if(id===5 || id===6)loadSeason(id);
+    glCanvas.hidden=rainBackdrop();
     workshop?.hide();
     main.dataset.volume = String(volume);
     main.classList.toggle('plate-vol', isPlate());
@@ -67531,6 +67572,7 @@ if(!host){select();requestAnimationFrame(tick)}
     seasons?.stop();
     main.classList.remove('season-active');
     inWorkshop = true;
+    glCanvas.hidden=false;
     document.title = '纹生 · 蜀锦馆';
     // Leaving the valley silences its fire and chords. The collected stars
     // and the actual bonfire state are restored on the next entry.

@@ -3,7 +3,8 @@
   const $ = s => document.getElementById(s);
   const view = $('scene');
   const plateView = $('stream-plate');
-  const ctx = view.getContext('2d', { alpha: false });
+  // 卷六开合期间只在此画原锦与卷边，透明处始终透出同一幅雨城天幕。
+  const ctx = view.getContext('2d');
   const glCanvas = $('glscene');
   const main = document.querySelector('main');
   const targets = $('targets');
@@ -85,7 +86,7 @@
       },
       error(err) {
         console.error(err);
-        seasons.stop(); seasons=null;
+        seasons.stop(); seasons=null; glCanvas.hidden=false;
         installPins(); progress(); toast('画面加载失败，已切回原版画卷');
       }
     });
@@ -100,7 +101,9 @@
   const kunlun = new URLSearchParams(location.search).get('classic') === '1'
       || typeof createStarArt !== 'function' ? null : createStarArt();
   const isKunlun = () => volume === 1 && kunlun?.ready;
-  const waitingForScroll = () => (volume === 1 && kunlun && !kunlun.ready && !kunlun.failed)
+  const rainBackdrop = () => isRain() && seasonActive();
+  const waitingForScroll = () => (rainBackdrop() && !seasons.ready)
+    || (volume === 1 && kunlun && !kunlun.ready && !kunlun.failed)
     || (volume === 3 && stream && !stream.ready && !stream.failed);
   const firstDescription = view.getAttribute('aria-label');
   let portrait = null, portraitKey = '', resizeTimer = null;
@@ -874,7 +877,10 @@
   }
 
   function draw() {
-    if (waitingForScroll()) return;
+    if (waitingForScroll()) {
+      if (rainBackdrop()) syncSceneControls();
+      return;
+    }
     const g = introGeom();
     const riseAt = (isKunlun() || isStream() || seasonActive()) ? LAY_END : SPROUT_START;
     const introOpen = clamp((introTime - riseAt) / (INTRO_END - riseAt));
@@ -915,12 +921,21 @@
     // 两边余量取整，卷四的正面景片落在整格上，横竖屏切换不改变中心构图。
     const dx=(view.width-W*backing)/2, dy=(view.height-H*backing)/2;
     ctx.setTransform(backing, 0, 0, backing, dx, dy);
-    rect(ctx, 0, 0, W, H, creek ? P.cfg.bg : spring ? '#0e192f' : '#0b1126');
+    const keepRainSky = rainBackdrop();
+    if (!keepRainSky) rect(ctx, 0, 0, W, H, creek ? P.cfg.bg : spring ? '#0e192f' : '#0b1126');
     if (isLantern()) {
       // 画外天幕用屏幕坐标，独立于视差、开合、收卷和研习缩放。
       P.drawSky(ctx,X-480,H/2-270-marketLift,undefined,quiet?0:P.age+(introTime-INTRO_END));
     } else if (isStream()) {
       P.drawSky(ctx, X, Y, point, opening, isStudyActive());
+    } else if (keepRainSky) {
+      // 天幕独立置底。立景已经盖住平卷时，不再重绘下方的原锦和远端锦边。
+      ctx.clearRect(0, 0, W, H);
+      if (seasons.coversPrint) {
+        plateView.hidden = true;
+        updateOverlays(g, (x,y)=>[x,y]);
+        return;
+      }
     } else if (creek) {
       // 远天跟随最远一层，画外留足拖动余量。
       const [sdx, sdy] = P.skyDepth === undefined ? [0, 0] : shift(P.skyDepth);
@@ -1054,7 +1069,7 @@
 
     waterMaskDirty = true;
     // WebGL2 surface lights, multi-ripple lake refraction and pixel bloom.
-    if (hd2d) {
+    if (hd2d && !keepRainSky) {
       renderWaterMask();
       const [pxLan, pyLan, lampLift=1] = creek ? point(P.light.x, P.light.y, P.light.d) : spring ? point(687, 264, gardenD(298)) : isKunlun() ? kunlun.lightPoint('lamp',point) : point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
       const [pxFire, pyFire, fireLift=1] = isKunlun() ? kunlun.lightPoint('fire',point) : point(ANCHORS.fire.x, ANCHORS.fire.y, ANCHORS.fire.d);
@@ -1547,6 +1562,7 @@
     volume = id;
     inWorkshop = false;
     if(id===5 || id===6)loadSeason(id);
+    glCanvas.hidden=rainBackdrop();
     workshop?.hide();
     main.dataset.volume = String(volume);
     main.classList.toggle('plate-vol', isPlate());
@@ -1604,6 +1620,7 @@
     seasons?.stop();
     main.classList.remove('season-active');
     inWorkshop = true;
+    glCanvas.hidden=false;
     document.title = '纹生 · 蜀锦馆';
     // Leaving the valley silences its fire and chords. The collected stars
     // and the actual bonfire state are restored on the next entry.

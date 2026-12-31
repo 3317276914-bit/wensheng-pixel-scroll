@@ -318,6 +318,7 @@ function effects(t,guides=true){
  if(rain)rainFX(t,quiet?0:time);else snowFX(t,quiet?0:time);
  c.globalAlpha=1;if(guides&&!drag)drawGuide();c.restore()
 }
+const sceneTime=()=>age<0?0:quiet?1:clamp(age/(rain?4.35:5.25));
 let last=0;
 function tick(ts){
  if(!host)requestAnimationFrame(tick);
@@ -341,7 +342,7 @@ function tick(ts){
  while(queue.length&&queue[0].at<=time){
   const q=queue.shift();if(q.instrument==='roof')playRoof(q.i,false);else playRoad(q.i,false);
  }
- const t=age<0?0:quiet?1:clamp(age/(rain?4.35:5.25));
+ const t=sceneTime();
  if(age>=0){let desired=t>=1?4:t>=.62?3:t>=(rain?.3:.212)?2:1;while(phase<desired)nextPhase(phase+1)}
  effects(t);render(t)
 }

@@ -21,11 +21,14 @@ function uprightX(x,y,id){
  return stageX(x,y)+dx*outer*(floor-widthAt(y));
 }
 const back=()=>stageY(rain?440:419),rearHalf=()=>rain?523:572;
-function frameOnSilk(g,mid,rear,near,a,z,lay,showRear=true){
+function frameOnSilk(g,mid,rear,near,a,z,lay,rearAlpha=1){
  if(!trim.capR||!trim.hemBot||!trim.finialR)return;
  g.save();g.translate(mid,0);g.imageSmoothingEnabled=false;
  const height=near-rear,hh=27+lay*11,top=trim.hemTop;
- if(showRear)g.drawImage(top.im,-a,rear-10,2*a,21);
+ if(rearAlpha>0){
+  g.save();g.globalAlpha*=rearAlpha;
+  g.drawImage(top.im,-a,rear-10,2*a,21);g.restore()
+ }
  g.drawImage(trim.hemBot.im,-z+5,near-18,2*z-10,hh);
  for(const side of [-1,1]){
   const suffix=side<0?'L':'R',rod=trim['rod'+suffix],finial=trim['finial'+suffix],cap=trim['cap'+suffix];
@@ -62,6 +65,6 @@ function makeMount(){
  g.lineTo(836+a,far);g.lineTo(836+z,front);g.lineTo(836-z,front);
  g.closePath();g.fill();
  // 装裱只绘一次。远近景之后不会再叠加前沿或轴杆。
- frameOnSilk(g,836,far,front,a,z,1,false);
+ frameOnSilk(g,836,far,front,a,z,1,0);
  if(gl)upload(4,mount);
 }

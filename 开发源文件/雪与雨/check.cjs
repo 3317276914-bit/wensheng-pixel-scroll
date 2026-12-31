@@ -30,8 +30,29 @@ async function check(browser, touch) {
   async function enter(n) {
     await page.goto(file+'#v'+n);
     await page.waitForFunction(n => window.__WENSHENG__?.state.volume===n, n);
+    // 直接比较屏幕侧边的山脊和云层，连开场被其他画布遮住的情况也能检出。
+    const {width,height}=page.viewportSize();
+    const margin=()=>page.screenshot({clip:{
+      x:Math.floor(width*.018),y:Math.floor(height*.19),
+      width:Math.floor(width*.085),height:Math.floor(height*.31)
+    }});
+    let entrySky;
+    if(n===6){
+      await page.waitForFunction(()=>window.__WENSHENG__.state.rain.ready);
+      await page.evaluate(()=>window.__WENSHENG__.seekIntro(1.2));
+      await page.waitForSelector('#stream-plate:visible');
+      entrySky=await margin();
+      await shot('6-plate');
+      if(!touch){
+        for(const sec of [3.1,3.76,4.31]){
+          await page.evaluate(at=>window.__WENSHENG__.seekIntro(at),sec);
+          assert.ok(entrySky.equals(await margin()),'展卷时雨城天幕发生变化 '+sec);
+        }
+      }
+    }
     await page.evaluate(() => window.__WENSHENG__.skipIntro());
     await page.waitForSelector('main.season-active #season-view:visible');
+    if(entrySky) assert.ok(entrySky.equals(await margin()),'开场与立景的雨城天幕不一致');
     const r=await page.locator('#season-view').boundingBox();
     // 独立的画面参考坐标，已计入卷五左右镜像与两卷的装裱留白。
     const xy=(x,y)=>[r.x+r.width*x/1280,r.y+r.height*y/720];
