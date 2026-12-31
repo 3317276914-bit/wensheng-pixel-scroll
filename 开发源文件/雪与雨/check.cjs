@@ -37,22 +37,22 @@ async function check(browser, touch) {
       width:Math.floor(width*.085),height:Math.floor(height*.31)
     }});
     let entrySky;
-    if(n===6){
-      await page.waitForFunction(()=>window.__WENSHENG__.state.rain.ready);
+    {
+      await page.waitForFunction(()=>{const s=window.__WENSHENG__.state;return (s.rain||s.snow).ready});
       await page.evaluate(()=>window.__WENSHENG__.seekIntro(1.2));
       await page.waitForSelector('#stream-plate:visible');
       entrySky=await margin();
-      await shot('6-plate');
+      await shot(n+'-plate');
       if(touch){
         for(const sec of [3.1,3.76,4.31]){
           await page.evaluate(at=>window.__WENSHENG__.seekIntro(at),sec);
-          assert.ok(entrySky.equals(await margin()),'展卷时雨城天幕发生变化 '+sec);
+          assert.ok(entrySky.equals(await margin()),'展卷时卷后天幕发生变化 '+sec);
         }
       }
     }
     await page.evaluate(() => window.__WENSHENG__.skipIntro());
     await page.waitForSelector('main.season-active #season-view:visible');
-    if(entrySky&&touch) assert.ok(entrySky.equals(await margin()),'开场与立景的雨城天幕不一致');
+    if(entrySky&&touch) assert.ok(entrySky.equals(await margin()),'开场与立景的卷后天幕不一致');
     const r=await page.locator('#season-view').boundingBox();
     // 独立的画面参考坐标，已计入卷五左右镜像与两卷的装裱留白。
     const xy=(x,y)=>[r.x+r.width*x/1280,r.y+r.height*y/720];
@@ -75,8 +75,8 @@ async function check(browser, touch) {
       return sum
     });
     const frost=await weatherSample();await page.waitForTimeout(475);
-    if(!touch&&n===5)assert.notEqual(await weatherSample(),frost,'雪花应在未触发主交互时下落');
-    if(touch)assert.ok(Math.abs((await weatherSample())-frost)<100,'减少动态时近景应静止');
+    if(!touch)assert.notEqual(await weatherSample(),frost,'雪雨应在未触发主交互时下落');
+    if(touch)assert.equal(await weatherSample(),frost,'减少动态时近景应静止');
     const atRest=await sampleSky();
     assert.ok((await state()).layerCount >= (n===5?20:17));
     if (!touch) {
@@ -108,6 +108,10 @@ async function check(browser, touch) {
         await page.mouse.move(...xy(870,172),{steps:8});await page.mouse.up()
       }
     } else {
+      // 三匹挂锦的位置独立于按钮配置，检查切色和取消。
+      await press(900,362);assert.equal((await state()).dye,1);
+      await press(979,362);assert.equal((await state()).dye,0);
+      await press(979,362);assert.equal((await state()).dye,-1);
       await press(923,362);
       assert.equal((await state()).dye,2);
       if(touch)await press(666,294);
@@ -140,6 +144,11 @@ async function check(browser, touch) {
     await page.waitForSelector('main.season-active');
     assert.equal((await state()).phase,0);
     assert.equal((await state()).dye,-1);
+    if(n===6){
+      for(const [x,y] of [[755,298],[813,287],[867,276],[933,265],[995,253]])await press(x,y);
+      assert.deepEqual((await state()).notes,[0,1,2,3,4]);
+      await press(501,303);assert.ok((await state()).sites.includes('gate'),'桥下回音');
+    }
     if(n===5&&!touch){
       await press(729,490);
       await page.waitForFunction(()=>window.__WENSHENG__.state.snow.phase>0);

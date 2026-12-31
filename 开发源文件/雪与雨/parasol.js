@@ -146,7 +146,7 @@ function drawCanopy(t){
  }
  c.restore();
  for(let i=0;i<20;i++){
-  let a=angle+i*PI/10, k=(time*(.55+rng(i))+.12*i)%1;
+  let a=angle+i*PI/10, k=(idleTime()*(.55+rng(i))+.12*i)%1;
   if(sin(a)<-.2)continue;
   let [x,y]=rim(a);dot(x-1,y+2,2+k*2,.93,'#fff9df');
   if(k>.91)spark(x,y+4,3,.61)
@@ -185,7 +185,7 @@ function moveCap(dt){
   cap.angle+=dt*cap.omega;cap.omega*=exp(-2.34*dt);cap.turn*=exp(-3.3*dt);cap.tilt*=exp(-4.2*dt)
  }
  const spring=(1-exp(-13*dt));
- cap.lean+=(-.075+cap.turn+.038*gust-cap.lean)*spring;
+ cap.lean+=(-.075+cap.turn+.048*gust+(quiet?0:.023*sin(time*1.62)+.016*breeze)-cap.lean)*spring;
  cap.impulse+=(-125*cap.bounce-9*cap.impulse)*Math.min(dt,.045);
  cap.bounce+=cap.impulse*Math.min(dt,.045);
  cap.y=281+cap.bounce+(quiet?0:1.46*sin(1.56*time));

@@ -5,20 +5,18 @@ const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 const out = path.resolve(__dirname, '../../纹生·两卷试演.html');
 
 function scenes(inline=true) {
-  const art = {};
-  for (const title of ['踏雪寻梅', '锦城听雨']) {
-    art[title] = ['开卷', '成锦'].map(key => {
-      const ext=title==='踏雪寻梅'?'webp':'png';
-      const file='画面/'+title+'·'+key+'.'+ext;
-      if (!inline) return '雪与雨/'+file;
-      return 'data:image/'+ext+';base64,' + fs.readFileSync(path.join(__dirname,file),'base64');
-    });
-  }
-  return art;
+  const asset=name=>{
+    const file='画面/'+name+'.webp';
+    return inline?'data:image/webp;base64,'+fs.readFileSync(path.join(__dirname,file),'base64'):'雪与雨/'+file;
+  };
+  return {
+    踏雪寻梅:['踏雪寻梅·开卷','踏雪寻梅·成锦'].map(asset),
+    锦城听雨:['锦城听雨·开卷','锦城听雨·成锦','锦江远城','雨檐织坊'].map(asset)
+  };
 }
 
 function runtime(silk) {
-  return ['motion', 'render', 'mount', 'sky', 'layers', 'sound', 'snow', 'air', 'parasol', 'rain', 'play']
+  return ['motion', 'render', 'mount', 'sky', 'layers', 'sound', 'snow', 'air', 'city', 'parasol', 'rain', 'play']
     .map(name => read(name + '.js')).join('\n')
     .replace('/*silk*/[]', () => silk);
 }
@@ -57,10 +55,7 @@ function updateBook() {
   if (start < 0 || old.lastIndexOf(marker) !== start || end < 0) throw Error('无法确定五六卷脚本，未写入合订页');
   const code = volume();
   new Function(code);
-  const html = (old.slice(0,start) + '<script>\n' + code.replace(/<\/script/gi,'<\\/script') + '\n' + old.slice(end))
-    .replace('拖动冰梅归枝，轻点金笼放鸟','轻点红梅归枝，轻点金笼放鸟')
-    .replace(/(if \(p\.b\.hidden\) continue;\s+)(const \[x, y\] = (?:shownPoint|point)\(\.\.\.p\.loc\), s = p\.b\.style;)/,
-      '$1if (seasonActive()) p.loc = seasons.tracking(p.id) || p.loc;\n      $2');
+  const html = (old.slice(0,start) + '<script>\n' + code.replace(/<\/script/gi,'<\\/script') + '\n' + old.slice(end));
   if (Buffer.byteLength(html) >= 100*1024*1024) throw Error('合订页过大，未写入');
   fs.writeFileSync(path.join(__dirname,'player.js'),
     '// 由 开发源文件/build.cjs 生成，请在原始分层与手势脚本中修改。\n'+volume(false));

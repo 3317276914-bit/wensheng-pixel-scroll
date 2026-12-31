@@ -172,7 +172,7 @@ function softClouds(g,T,storm=false){
   const rate=storm?16+i*2:7+i,space=W+1300;
   const x=(i*405+388+rate*T)%space-1000;
   const y=storm?84+57*(i%5):116+48*(i%6);
-  g.globalAlpha=(storm?.39:.21)+.1*sin(i+T*.56);
+  g.globalAlpha=(storm?.135:.15)+.062*sin(i+T*.56);
   g.drawImage(mistBand,x,y,storm?1072:812,storm?162:88);
  }
  g.restore()
@@ -200,13 +200,51 @@ function snowFall(g,T,t,near){
  }
  g.restore()
 }
+let stillAirKey='';
 function paintAir(t){
  veil.hidden=cv.hidden;
  if(veil.hidden)return;
+ // 减少动态时固定同一层雪雨，仍响应换卷、染色、风向和雨势的主动操作。
+ const key=quiet?[+rain,t,dye,dropsCool,dropsWarm,Math.round(gust*50),Math.round(weather*50)].join('/'):'';
+ if(key&&key===stillAirKey)return;
+ stillAirKey=key;
  const T=idleTime(),g=airG;
  g.clearRect(0,0,W,H);g.save();
  if(rain)nearRain(g,T,t);
  else {g.translate(W,0);g.scale(-1,1);snowFall(g,T,t,true)}
  g.restore()
 }
-function nearRain(){}
+// 每一层按固定雨滴落速积分。近景掠过镜前，中景受伞和檐口遮挡，远雨在城内形成轻雾。
+const rainField=Array.from({length:1824},(_,i)=>{
+ const d=i<1056?0:i<1584?1:2;
+ return {x:rng(i+713)*1910-143,y:rng(i+131)*792,
+  speed:[446,672,971][d]*(.78+.58*rng(i+15)),len:[10,19,38][d]*(.57+.79*rng(i+2001))}
+});
+function rainSlope(T){
+ return -.126-.047*sin(T*.91)-.037*sin(T*2.23)-.28*gust+.018*breeze
+}
+function sheets(g,T,depth,t){
+ const [first,last]=[[0,1056],[1056,1584],[1584,1824]][depth];
+ const wind=rainSlope(T),height=[555,705,734][depth];
+ const clock=quiet?0:depth===0?T:rainClock;
+ g.save();
+ for(let j=0;j<6;j++){
+  g.lineWidth=[.86,1.44,1.68][depth]*(j%2?.8:1.09);
+  g.strokeStyle=t>.32&&j%3===0?dropsWarm||'#ffe8a4':j===5?'#ffffff':dropsCool||'#bde9ff';
+  g.globalAlpha=[.23,.39,.37][depth]*(.57+.11*j)*(1+.58*weather);
+  g.beginPath();
+  for(let i=first+j;i<last;i+=6){
+   const p=rainField[i],y=(p.y+p.speed*clock)%(height+65)-65;
+   const x=p.x+(y-height*.37)*wind+11*sin(T*.64+i);
+   if(x<1||x>W||depth!==0&&(x<48||x>W-48))continue;
+   if(!depth&&(y>508&&i%3||y<63&&(x<576||x>1318)))continue;
+   if(depth===1&&(x>723&&x<1028&&y>262&&y<607||x>994&&x<1478&&y>eaveY(x)&&y<505))continue;
+   if(depth===2&&(x<496||x>1320)&&y<105)continue;
+   const len=p.len*(1+.39*weather)*clamp((height-y)/48);
+   g.moveTo(x,y);g.lineTo(x+len*wind,y+len)
+  }
+  g.stroke()
+ }
+ g.restore()
+}
+function nearRain(g,T,t){sheets(g,T,2,t)}

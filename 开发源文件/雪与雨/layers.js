@@ -17,16 +17,12 @@ function cutList(){
   parts.push({id,foot,outline,...extra})
  }
  if(rain){
-  piece('楼塔',336,'M716 279L720 223L714 214L731 211L729 196L719 189L732 185L728 170L722 156L740 151L750 116L759 150L780 156L769 170L769 184L780 190L769 199L772 211L787 216L775 271L754 284Z');
-  piece('街巷',394,'M324 380L430 272L480 222L566 237L580 232L605 270L611 249L674 234L700 280L746 289L776 302L767 246L821 224L906 201L983 291L985 439L986 485L321 475Z');
-  piece('门内灯市',421,'M548 368L604 349L637 366L666 352L679 398L681 473L544 482Z');
-  piece('水巷',null,'M211 467L542 463L580 449L663 451L697 473L1016 479L1498 542L1540 710H132Z');
-  piece('月洞门',476,'M224 365L461 289L479 322Q510 326 568 300Q618 279 676 305L724 316L726 334L777 341L781 351L838 366L848 467L802 477L737 473L667 481L663 390Q644 326 596 354Q565 366 565 407L564 466L526 479L412 464L217 431Z');
-  piece('檐后楼阁',528,'M949 115L967 114Q1004 202 1173 58L1181 156L955 246L986 206L975 197Z');
-  piece('织坊',535,'M889 260L954 226Q1124 157 1165 77L1162 39L1186 18L1198 28L1183 37L1195 51L1371 0H1459L1547 63L1542 88L1529 92L1529 210L1534 239L1517 263L1506 347L1450 350L1445 369L1490 542L1016 539L1002 515L996 305L979 295L966 269L893 276Z');
-  piece('石阶',null,'M971 535L1033 534L1039 507L1105 506L1126 490L1460 501L1517 629L1215 595L1052 571L973 556Z');
+  // 河面、桥、城楼及船行由独立的卷后景绘制。近岸只保留石街、植物、持伞人。
+  piece('水巷',null,'M219 472L472 475L628 479L967 472L1023 482L1498 542L1540 710H132Z');
+  piece('织坊',530,'M970 78H1509V588H970Z',{building:true});
+  piece('石阶',null,'M971 525L1022 519L1033 505L1130 498L1422 517L1517 629L1215 595L1052 571L973 556Z');
   piece('花盆',545,'M966 464L1001 438L1025 436L1056 466L1073 451L1088 432L1113 433L1143 449L1125 506L1071 504L1067 544L1000 541L995 508Z');
-  piece('苔岸',null,'M218 397L301 377L352 404L419 401L447 449L525 466L563 487L495 504L451 543L503 579L545 631L452 668L393 682L303 693L277 710L133 710Z');
+  piece('苔岸',null,'M218 466L253 441L272 412L294 398L352 416L390 420L419 446L488 453L527 469L543 491L495 504L451 543L503 579L545 631L452 668L393 682L303 693L277 710L133 710Z');
   piece('柳梢',537,'M100 270L209 111L373 105L577 229L580 420L414 446L286 379L227 361L183 346L154 402L105 405Z',{key:'willow'});
   piece('柳干',537,'M191 480L235 443L256 418L249 377L226 355L228 331L254 289L278 263L258 316L248 345L269 373L325 324L358 317L331 351L288 392L295 413L259 461L267 492L339 543L312 576L194 519Z');
   piece('石灯',right.foot,right.outline);
@@ -74,7 +70,11 @@ const snowDetails=[
 function foliage(key,x,y,data,p,day){
  const r=data[p],g=data[p+1],b=data[p+2];
  if(key==='willow'){
-  if(y>342&&x<224)return 0;
+  if(y>342&&x<224||y>309&&x>531||y>368&&x>466)return 0;
+  if(x>404&&y>288){
+   if(g<r+3&&r>105||b>g+15)return 0;
+   return smooth((g-b-2)/30)*smooth((g-r+17)/20);
+  }
   const leaf=Math.min(g-b*.88,r-b*.76);
   return Math.max(smooth((leaf+9)/18),smooth((r-b+9)/26)*smooth((70-g)/30));
  }
@@ -108,12 +108,13 @@ function prepareLayers(){
  makeMount();skyKey='';skies=pics.map((image,i)=>makeSky(image,i===1));
  skyScreen.hidden=!!host;
  cards=cutList();
- for(const f of fields)if(gl)gl.deleteTexture(f.tex);
+ for(const f of fields)if(gl&&f)gl.deleteTexture(f.tex);
  fields=[];
  const g=layer().getContext('2d',{willReadFrequently:true});
  const images=pics.map(im=>{g.drawImage(im,0,0);return g.getImageData(0,0,W,H).data});
  const ids=new Uint8Array(W*H);
  for(const [n,part] of cards.entries()){
+  if(part.building){part.box=[970,78,1509,588];continue}
   const coords=part.outline.match(/-?\d+/g).map(Number),xs=coords.filter((_,i)=>!(i%2)),ys=coords.filter((_,i)=>i%2);
   const l=Math.max(0,Math.min(...xs)-45),r=Math.min(W,Math.max(...xs)+45),t=Math.max(0,Math.min(...ys)-22),b=Math.min(rain?710:713,Math.max(...ys)+23);
   const w=r-l,h=b-t;
@@ -126,8 +127,11 @@ function prepareLayers(){
    let a=m[p+3];
    m[p+2]=m[p+3]=128;
    if(!a||!inside(x,y))continue;
-   if(part.id==='楼塔')a*=1-smooth((y-229)/50);
-   if(part.id==='街巷')a*=smooth((y-218)/60)*smooth((x-333)/45);
+   if(part.id==='水巷')a*=smooth((y-478)/16);
+   if(part.id==='柳干'&&x<269&&y>403&&y<462){
+    const j=k*4;a*=1-smooth((images[0][j+2]-images[0][j]-12)/36)*smooth((images[0][j+1]-53)/68);
+   }
+   if(part.id==='石阶')a*=smooth((y-(493+.066*(x-1050)))/8);
    if(part.id==='左竹'||part.id==='右竹'){
     const shade=images[0][4*k+2]-images[0][4*k];
     if(y<537)a*=1-smooth((shade-67)/19)*smooth((540-y)/45)
@@ -181,8 +185,8 @@ function prepareLayers(){
  // 雨丝、雪花与落梅在各自的景深之间平滑过渡，贴近屋面、花枝时与它们同步。
  const grid=new Float32Array(depthCols*depthRows);
  const supports=rain?[
-   [300,265,260,240,537],[748,210,96,125,336],[574,344,285,145,476],
-   [1290,240,390,310,535],[922,477,94,154,616],[365,520,77,93,593]
+   [300,265,260,240,537],[803,89,90,119,324],[606,279,170,104,380],
+   [1260,267,347,217,530],[922,477,94,154,616],[365,520,77,93,593]
  ]:[
    [450,233,485,280,534],[1400,235,265,210,terraceFoot],[1140,560,160,128,671],
    [240,625,154,100,705],[1430,634,155,99,707]
@@ -199,26 +203,17 @@ function prepareLayers(){
  }
  depthGrid=grid;
  for(const [n,part] of cards.entries()){
+  if(part.building){fields.push(null);continue}
   const [l,t,r,b]=part.box,w=r-l,h=b-t,m=part.pixels;
   // RG 存日夜轮廓，BA 记录被近景遮挡时向周围借景的横纵距离。
   // 冰面、石路等在人物身后应当连续，近物移开时补出同一行的水色和纹理。
-  const bed=['冰湖','水巷','雪坡','栈道','街巷','石阶','织坊'].includes(part.id);
+  const bed=['冰湖','水巷','雪坡','栈道','石阶'].includes(part.id);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const k=(t+y)*W+l+x,p=4*(y*w+x);
    if(ids[k]<=n+1||!(m[p]||m[p+1]))continue;
    // 同一片台基上的接缝保留原画重叠区，避免插值透出后面的天空。
    if(part.terrace&&cards[ids[k]-1].terrace)continue;
    if(bed){
-    // 菊枝后方垂下的织锦沿经向延续，花丛前移时露出下摆及台阶。
-    if(part.id==='织坊'&&cards[ids[k]-1].id==='菊花'){
-     let dy=1;
-     while(dy<=85&&dy<y&&ids[k-W*dy]!==n+1)dy++;
-     if(dy<=85&&dy<y){
-      const end=dy+Math.min(24,dy);
-      while(dy<end&&ids[k-W*(dy+1)]===n+1)dy++;
-      m[p+3]=128-dy;continue
-     }
-    }
     let dx=0;
     for(let d=1;d<=64;d++){
      if(x-d>=0&&ids[k-d]===n+1){dx=-d;break}
@@ -243,6 +238,10 @@ function prepareLayers(){
     }
     q.putImageData(out,0,0);return tile
    });
+   if(['骑羊太子','持伞人','南天竹','红果','灯前荷叶','菊花'].includes(part.id)){
+    part.pose=posedCanvas(part.id,part.box,part.sprites);
+    delete part.sprites
+   }
    delete part.pixels;continue
   }
   const tex=gl.createTexture();

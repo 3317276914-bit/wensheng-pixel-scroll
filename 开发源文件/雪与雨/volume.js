@@ -22,15 +22,15 @@ function createSeasonPlayer(host) {
   function present(progress, interactive, studying) {
     const visible = ready && progress > .001;
     unfold = progress;
+    if(ready&&!interactive&&!studying)advanceSky(performance.now());
     cv.hidden = veil.hidden = !visible;
     // 观锦、放平、立景和收卷共用天幕。只有前面的景物参与淡入。
-    skyScreen.hidden = !visible && !(rain && ready);
-    if (rain && ready && !visible) paintSky(sceneTime());
+    skyScreen.hidden = !ready;
+    if (ready && !visible) paintSky(sceneTime());
     if (!visible) return;
     const k = smooth(progress/revealEnd);
     cv.style.opacity = k;
     veil.style.opacity = smooth((progress-.12)/.44);
-    if (!rain) skyScreen.style.opacity = k;
     cv.style.pointerEvents = interactive ? 'auto' : 'none';
     if (!interactive || studying) drawStill(studying);
   }
@@ -51,14 +51,14 @@ function createSeasonPlayer(host) {
   return {
     load(id,enabled) {
       stop();
-      // 某些浏览器禁止 file: 页面将邻近 PNG 上传为纹理。只有双击分文件入口时，
+      // 某些浏览器禁止 file: 页面将相邻图片上传为纹理。只有双击分文件入口时，
       // 通过同仓库的离线合订页打开指定卷，开发服务器仍读取独立原画。
       if (location.protocol === 'file:' && art[names[0]][0].startsWith('雪与雨/画面/')) {
         location.replace('../纹生·星汉长明.html' + location.search + '#v' + id);
         return;
       }
-      // 画台自成一个层叠上下文。卷六把天幕放到原锦和立景的共同下层。
-      skyScreen.style.zIndex=id===6?'-1':'auto';
+      // 画台自成一个层叠上下文。两卷的天幕在原锦和立景的共同下层。
+      skyScreen.style.zIndex='-1';
       skyScreen.style.opacity='1';
       music = enabled;
       select(id).catch(e => host.error(e));
@@ -86,7 +86,7 @@ function createSeasonPlayer(host) {
     activate(id){const s=currentSites().find(s=>s[0]===id);if(s)keyboardAction(s)},
     get ready(){return ready},
     get state(){
-      return {ready,phase,completed:done,layerCount:cards.length,activated:[phase>=1,phase>=2,phase>=3],
+      return {ready,phase,completed:done,layerCount:cards.length+(rain?cityLayers.length:0),activated:[phase>=1,phase>=2,phase>=3],
         sites:[...seen],dye,lit,birdOut,strokes:traces.length,notes:historyNotes.map(q=>q.i),
         angle:cap.angle,droplets:beads.length,site5,tilt:theta,pitch:pitchView};
     }

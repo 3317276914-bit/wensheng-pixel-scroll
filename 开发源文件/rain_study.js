@@ -25,7 +25,7 @@ function createRainStudy(drawer, overlay, image, onColorChange) {
       <button class="v-return" id="g-look" type="button">贴近细看白经雨丝过渡　→</button>
       <div class="g-credits">
         <p>图版据成都博物馆 <a target="_blank" rel="noopener noreferrer" href="https://www.cdmuseum.com/xinwen/202011/1995.html">《蜀锦传承2000多年的秘密》</a>（2018 年 3 月 2 日），原图注为「晚清三绝之雨丝锦」。清末「月华、雨丝、方方」并称晚清蜀锦三绝。</p>
-        <p>图版展示成都博物馆刊载织物照片。织坊、朱伞、拱门、雨巷水影与卷边均为本作绘制。</p>
+        <p>图版展示成都博物馆刊载织物照片。织坊、朱伞、拱桥和江上灯影是本卷对雨丝锦的场景演绎。</p>
       </div>
     </section>
     <section class="v-panel" data-panel="xi">
@@ -60,7 +60,7 @@ function createRainStudy(drawer, overlay, image, onColorChange) {
       </div>
       <div class="v-split">
         <div class="v-card fact"><h3>锦上所见</h3><p>属「彩条晕裥锦」系，采用二重纬、八枚缎地纬浮花结构。装造时严格调控不同颜色经线的根数比例，让彩经与白经在交界处渐次递减，形成纵向「雨丝」过渡。</p></div>
-        <div class="v-card art"><h3>画中想象</h3><p>织坊檐下的雨丝落在青石路上，映出雨丝锦里的彩条与白菊。转动朱伞，菊纹从伞面铺入水中。点一匹彩锦，颜色顺着伞骨洇开。沿檐划出五音，再点拱门，听雨巷把旋律送回来。</p></div>
+        <div class="v-card art"><h3>画中想象</h3><p>织坊檐下的雨丝落在青石路上，映出雨丝锦里的彩条与白菊。转动朱伞，菊纹从伞面铺入水中。点一匹彩锦，颜色顺着伞骨洇开。沿檐划出五音，再点拱桥，听雨巷把旋律送回来。</p></div>
       </div>
       <p class="g-collected">卷六《锦城听雨》已入锦谱</p>
     </section>

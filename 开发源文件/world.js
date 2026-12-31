@@ -101,8 +101,7 @@
   const kunlun = new URLSearchParams(location.search).get('classic') === '1'
       || typeof createStarArt !== 'function' ? null : createStarArt();
   const isKunlun = () => volume === 1 && kunlun?.ready;
-  const rainBackdrop = () => isRain() && seasonActive();
-  const waitingForScroll = () => (rainBackdrop() && !seasons.ready)
+  const waitingForScroll = () => (seasonActive() && !seasons.ready)
     || (volume === 1 && kunlun && !kunlun.ready && !kunlun.failed)
     || (volume === 3 && stream && !stream.ready && !stream.failed);
   const firstDescription = view.getAttribute('aria-label');
@@ -878,7 +877,7 @@
 
   function draw() {
     if (waitingForScroll()) {
-      if (rainBackdrop()) syncSceneControls();
+      if (seasonActive()) syncSceneControls();
       return;
     }
     const g = introGeom();
@@ -921,14 +920,14 @@
     // 两边余量取整，卷四的正面景片落在整格上，横竖屏切换不改变中心构图。
     const dx=(view.width-W*backing)/2, dy=(view.height-H*backing)/2;
     ctx.setTransform(backing, 0, 0, backing, dx, dy);
-    const keepRainSky = rainBackdrop();
-    if (!keepRainSky) rect(ctx, 0, 0, W, H, creek ? P.cfg.bg : spring ? '#0e192f' : '#0b1126');
+    const keepSeasonSky = seasonActive();
+    if (!keepSeasonSky) rect(ctx, 0, 0, W, H, creek ? P.cfg.bg : spring ? '#0e192f' : '#0b1126');
     if (isLantern()) {
       // 画外天幕用屏幕坐标，独立于视差、开合、收卷和研习缩放。
       P.drawSky(ctx,X-480,H/2-270-marketLift,undefined,quiet?0:P.age+(introTime-INTRO_END));
     } else if (isStream()) {
       P.drawSky(ctx, X, Y, point, opening, isStudyActive());
-    } else if (keepRainSky) {
+    } else if (keepSeasonSky) {
       // 天幕独立置底。立景已经盖住平卷时，不再重绘下方的原锦和远端锦边。
       ctx.clearRect(0, 0, W, H);
       if (seasons.coversPrint) {
@@ -1069,7 +1068,7 @@
 
     waterMaskDirty = true;
     // WebGL2 surface lights, multi-ripple lake refraction and pixel bloom.
-    if (hd2d && !keepRainSky) {
+    if (hd2d && !keepSeasonSky) {
       renderWaterMask();
       const [pxLan, pyLan, lampLift=1] = creek ? point(P.light.x, P.light.y, P.light.d) : spring ? point(687, 264, gardenD(298)) : isKunlun() ? kunlun.lightPoint('lamp',point) : point(ANCHORS.walker.lanternX, ANCHORS.walker.lanternY, 0.46);
       const [pxFire, pyFire, fireLift=1] = isKunlun() ? kunlun.lightPoint('fire',point) : point(ANCHORS.fire.x, ANCHORS.fire.y, ANCHORS.fire.d);
@@ -1562,7 +1561,7 @@
     volume = id;
     inWorkshop = false;
     if(id===5 || id===6)loadSeason(id);
-    glCanvas.hidden=rainBackdrop();
+    glCanvas.hidden=seasonActive();
     workshop?.hide();
     main.dataset.volume = String(volume);
     main.classList.toggle('plate-vol', isPlate());

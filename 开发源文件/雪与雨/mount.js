@@ -14,7 +14,7 @@ const stageX=(x,y)=>836+(x-836)*widthAt(y);
 function uprightX(x,y,id){
  if(id==='石灯')return stageX(x,550);
  if(id==='持伞人'||id==='伞')return stageX(x,576);
- if(id==='织坊'||id==='侧墙')return stageX(x,510);
+ if(id==='织坊')return stageX(x,510);
  const dx=x-836;
  const outer=smooth((Math.abs(dx)-438)/191);
  const floor=rain?.796+.159*clamp((y-440)/270):.873+.045*clamp((y-419)/294);

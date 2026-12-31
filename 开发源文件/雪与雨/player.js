@@ -2,12 +2,12 @@
 // 合订页只取画卷和手势。标题、展卷、锦谱、存图和研习由 world.js 统一管理。
 function createSeasonPlayer(host) {
   'use strict';
-  const art = {"踏雪寻梅":["雪与雨/画面/踏雪寻梅·开卷.webp","雪与雨/画面/踏雪寻梅·成锦.webp"],"锦城听雨":["雪与雨/画面/锦城听雨·开卷.png","雪与雨/画面/锦城听雨·成锦.png"]};
+  const art = {"踏雪寻梅":["雪与雨/画面/踏雪寻梅·开卷.webp","雪与雨/画面/踏雪寻梅·成锦.webp"],"锦城听雨":["雪与雨/画面/锦城听雨·开卷.webp","雪与雨/画面/锦城听雨·成锦.webp","雪与雨/画面/锦江远城.webp","雪与雨/画面/雨檐织坊.webp"]};
   // 关节的局部旋转与父级相乘。脚底、树根和石头固定在卷面，檐下的挂件有自己的摆长。
 const J={base:0,back:1,neck:2,rider:3,face:4,pole:5,cage:6,ear:7,tail:8,
  plum:9,tip:10,blossom:11,twig:12,pine:13,spruce:14,lBamboo:15,rBamboo:16,
  berries:17,fruit:18,reed:19,willow:20,wisp:21,willowR:22,lotus:23,
- chrys:24,hem:25,ribbon:26,awning:27};
+ chrys:24,hem:25,ribbon:26,awning:27,shoulder:28,tress:29,lamp:30,flag:31};
 const joints=new Float32Array(4*Object.keys(J).length);
 let breeze=0,squall=0,nod=0,breath=0,ramTap=-30,shakeAt=-30;
 function joint(i,x,y,angle,dx=0,dy=0,parent=0){
@@ -93,21 +93,85 @@ function skin(id,x,y){
 }
 function skinSize(id){
  return id==='骑羊太子'||id==='持伞人'?4:
- ['柳梢','梅枝','低枝','亭后松','小松','左竹','右竹','南天竹','红果','雪坡','灯前荷叶','菊花'].includes(id)?16:0
+ ['柳梢','梅枝','低枝','亭后松','小松','左竹','右竹','南天竹','红果','雪坡','灯前荷叶','菊花','织坊'].includes(id)?16:0
 }
 
-// 简化投影也让树梢和羊背有独立的支点。
+// Canvas 2D 下对人物和压在卷边的小幅花木做逐像素反向投影，沿用同一套骨骼。
+// 轮廓外保留活动余量，羊低头、笼子摆动时仍能命中原来的图素，蹄子不跟羊背平移。
+function posedCanvas(id,box,tiles){
+ const [l,a,r,b]=box,w=r-l,h=b-a,size=w*h;
+ const bind=new Uint8Array(size*3),surface=sprite(w,h,()=>{}),ctx=surface.getContext('2d');
+ const frames=tiles.map(s=>s.getContext('2d').getImageData(0,0,w,h).data);
+ const [opening,finish]=frames,frame=ctx.createImageData(w,h);
+ for(let y=0,j=0;y<h;y++)for(let x=0;x<w;x++,j+=3){
+  const [p,q,k]=skin(id,l+x,a+y);
+  bind[j]=p*4;bind[j+1]=q*4;bind[j+2]=Math.round(k*255)
+ }
+ return t=>{
+  const out=frame.data;
+  out.fill(0);
+  for(let y=0,j=0,f=0;y<h;y++)for(let x=0;x<w;x++,j+=3,f+=4){
+   const p=bind[j],q=bind[j+1],u=bind[j+2]/255,v=1-u;
+   const dx=joints[p+2]*v+joints[q+2]*u,dy=joints[p+3]*v+joints[q+3]*u;
+   const C=1+joints[p]*v+joints[q]*u,S=joints[p+1]*v+joints[q+1]*u;
+   const X=x+l-dx,Y=y+a-dy,den=C*C+S*S;
+   const sx=Math.round((C*X+S*Y)/den)-l,sy=Math.round((C*Y-S*X)/den)-a;
+   if(sx<0||sx>=w||sy<0||sy>=h)continue;
+   const k=4*(sy*w+sx);
+   if(opening[k+3]+finish[k+3]===0)continue;
+   for(let i=0;i<4;i++)out[f+i]=opening[k+i]*(1-t)+finish[k+i]*t
+  }
+  ctx.putImageData(frame,0,0);
+  return surface
+ }
+}
+// 简化投影也让树梢有独立的支点。
 function flatMotion(id,l,a,r,b){
  const x=(l+r)/2,y=a+(b-a)*.31;
  const [i,j,w]=skin(id,x,y),bone=w>.45?j:i;
- const jointId=id==='骑羊太子'?J.back:bone;
+ const jointId=id==='梅枝'?J.plum:id==='柳梢'?J.willow:bone;
  if(!jointId)return;
  const [u,v]=posed(jointId,x,y),s=joints[jointId*4+1];
  flat.translate(uprightX(u,v,id),stageY(v));
  flat.rotate(s);flat.translate(-uprightX(x,y,id),-stageY(y));
 }
-function poseStreet(T){}
-function streetSkin(){return [0,0,0]}
+function poseStreet(T){
+ const breezeL=.71*windWave(T-.46)+squall,side=gust-.17;
+ joint(J.willow,287,377,-.018*breeze-.047*side);
+ joint(J.wisp,248,204,.076*breeze+.136*side,0,0,J.willow);
+ joint(J.willowR,423,236,.082*breezeL+.119*side,0,0,J.willow);
+ joint(J.lotus,286,682,-.046*breeze-.072*gust);
+ joint(J.chrys,1390,601,-.044*breezeL-.052*gust);
+ joint(J.shoulder,909,492,.011*cos(T*1.57),0,1.65*sin(1.62*T));
+ joint(J.tress,922,390,.064*sin(T*1.58)+.032*sin(T*.77),0,0,J.shoulder);
+ joint(J.ribbon,931,373,.18*breezeL+.14*gust,0,0,J.tress);
+ joint(J.hem,932,436,-.029*windWave(T-.75)+.024*gust);
+ joint(J.awning,1291,290,-.017*breezeL+.019*gust);
+ joint(J.flag,1406,271,-.024*windWave(T-.92)+.024*gust);
+ joint(J.lamp,1046,298,.057*breeze+.06*gust)
+}
+function streetSkin(id,x,y){
+ const mix=(a,b,k)=>[a,b,smooth(k)],base=(i,k)=>mix(0,i,k);
+ switch(id){
+  case '柳梢':{
+   const droop=(y-178-Math.abs(x-305)*.24)/124;
+   if(x>342)return mix(J.willow,J.willowR,Math.min((x-342)/70,droop+.07));
+   return mix(J.willow,J.wisp,Math.max((274-x)/95,Math.min((x-244)/80,droop)))
+  }
+  case '灯前荷叶':return base(J.lotus,Math.min((661-y)/100,(x-156)/67,(355-x)/62));
+  case '菊花':return base(J.chrys,Math.min((592-y)/95,(1454-x)/57));
+  case '持伞人':
+   if(y<381&&x<941)return mix(J.shoulder,J.tress,(388-y)/14);
+   if(x>934&&y<438)return mix(J.shoulder,J.ribbon,(x-934)/15);
+   if(y<492)return base(J.shoulder,Math.min((x-879)/26,(492-y)/48));
+   if(x>936)return base(J.hem,Math.min((x-936)/35,(613-y)/34,(y-490)/47));
+   break;
+  case '织坊':
+   if(x>1228&&x<1436)return base(x>1356?J.flag:J.awning,Math.min((y-297)/147,(522-y)/28,(1438-x)/25,(x-1228)/23));
+   if(x<1100)return base(J.lamp,Math.min((y-285)/28,(389-y)/37,(x-1020)/26,(1100-x)/20));
+ }
+ return [0,0,0]
+}
 
 'use strict';
 const silk=[SNOW_PHOTO, RAIN_PHOTO], $=id=>document.getElementById(id),cv=host?.canvas||$('view'),W=1672,H=941;
@@ -115,7 +179,9 @@ const layer=()=>Object.assign(document.createElement('canvas'),{width:W,height:H
 let c=fx.getContext('2d');
 const gl=cv.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true}),flat=gl?null:cv.getContext('2d');
 const names=['踏雪寻梅','锦城听雨'], clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),smooth=t=>(t=clamp(t),t*t*(3-2*t)),{sin,cos,PI,hypot,exp}=Math;
-const quiet=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// 默认遵循设备设置，带 motion=on 的动态预览可显式选择完整动作。
+const motionMode=new URLSearchParams(location.search).get('motion');
+const quiet=motionMode==='off'||(motionMode!=='on'&&matchMedia('(prefers-reduced-motion:reduce)').matches);
 let rain=false,pics=[],ready=false,loadId=0,theta=0,target=0,pitchView=0,pitchGoal=0,time=0,age=-1,done=false,events=[],drag=null,hints=0,gesture=0,active=0,phase=0;
 let lamp=1,lit=true,gust=0,weather=0,dye=-1,flash=0;
 const VS=`#version 300 es
@@ -150,7 +216,7 @@ const FS=`#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 outColor;
-uniform sampler2D a,b,fx,cuts,frameTex,propTex;
+uniform sampler2D a,b,fx,cuts,frameTex,propTex,shopTex,quayTex;
 uniform int plane;
 uniform float reveal;
 uniform vec4 box;
@@ -166,26 +232,37 @@ void main(){
  if(plane==2){outColor=texture(fx,uv);outColor.a*=reveal;return;}
  vec4 mask=vec4(1.);
  vec2 src=uv*vec2(1672.,941.);
+ if(plane==7){
+  vec4 dock=texture(quayTex,vec2(uv.x,(src.y-375.)/124.));
+  dock.rgb*=vec3(1.+.21*t,.98+.21*t,1.+.08*t);
+  dock.rgb+=vec3(.22,.115,.00)*well*disk(src,vec2(656.,429.),vec2(200.,86.));
+  outColor=vec4(dock.rgb,dock.a*reveal);return;
+ }
  if(plane==6){
-  vec2 p=src;
-  if(p.y<130.){
-   float slope=abs(p.x-1420.)*.52-22.;
-   if(p.y<slope-5.||p.x>1549.||p.y>65.)discard;
-   vec2 st=vec2(1337.+.47*(p.x-1341.),max(18.,p.y-slope+18.))/vec2(1672.,941.);
-   vec3 col=mix(texture(a,st).rgb,texture(b,st).rgb,t);
-   outColor=vec4(p.y<slope?mix(vec3(.16,.18,.17),vec3(1.,.67,.15),t):col,reveal);
-  }else{
-   if(p.y<295.||p.x<1440.||p.x>1500.-(p.y-307.)*.18)discard;
-   vec2 st=vec2(1454.+mod(p.x,40.),267.+mod(p.y,72.))/vec2(1672.,941.);
-   outColor=vec4(mix(texture(a,st).rgb,texture(b,st).rgb,t)*.68,reveal);
-  }
-  return;
+  // 低檐织坊有独立的轮廓、屋瓦和灯影。染后的金线只沿瓦口和承重木构走。
+  vec2 st=(src-vec2(970.,78.))/vec2(539.,510.);
+  vec4 shop=texture(shopTex,st);
+  if(shop.a<.01)discard;
+  float x=src.x,y=src.y;
+  float silk=smoothstep(1213.,1237.,x)*(1.-smoothstep(1421.,1434.,x))*smoothstep(255.,285.,y);
+  float roof=1.-smoothstep(270.,294.,y+(x-977.)*.177);
+  float amber=smoothstep(.08,.43,shop.r-shop.b*.62);
+  float litRoom=(1.-silk*.85)*amber;
+  float weave=smoothstep(.48,.90,t);
+  vec3 col=shop.rgb*vec3(.87,.94,1.04);
+  col+=vec3(.15,.064,.008)*litRoom*lamp*(.77+.22*sin(3.71*clockTime)+.18*cos(clockTime*5.2));
+  col*=1.-(1.-lamp)*litRoom*vec3(.83,.72,.49);
+  float gleam=smoothstep(.031,.21,length(fwidth(col)));
+  col+=vec3(.38,.23,.047)*weave*gleam*(.08+.47*roof+.24*silk);
+  col+=vec3(.055,.12,.14)*roof*(.5+.36*sin(y*.056+x*.061+clockTime*1.71))*shop.b;
+  col+=flash*vec3(.14,.22,.29);
+  outColor=vec4(col,shop.a*reveal);return;
  }
  if(plane==1)mask=texture(cuts,(src-box.xy)/box.zw);
  else if(plane==4){
   // 远岭从山口向两侧延伸，补足花木、院墙后的景深。
   float x=src.x,y=src.y;
-  if(mode<.5){
+  {
    float sun=smoothstep(.58,.87,t);
    vec2 q=vec2(836.+(x-836.)*.86,y);
    if(q.x>1023.)q.x=2046.-q.x;
@@ -196,11 +273,6 @@ void main(){
    fade*=smoothstep(160.,230.,min(x,1672.-x)+(433.-y)*1.4);
    outColor=vec4(col,fade*reveal);return;
   }
-  float d=abs(2.*fract((x-912.)/302.)-1.);
-  vec2 st=vec2(789.+d*67.,clamp(y,224.,472.))/vec2(1672.,941.);
-  vec3 col=mix(texture(a,st).rgb,texture(b,st).rgb,smoothstep(.36,.86,t));
-  float fade=smoothstep(217.,289.,y)*smoothstep(194.,292.,min(x,1672.-x))*(1.-smoothstep(471.,495.,y));
-  outColor=vec4(col,fade*reveal);return;
  }else if(plane==5){
   float y=src.y;
   float band=mode>.5 ? 232.:285.;
@@ -311,7 +383,7 @@ function init(){
  for(const [name,n,off] of [['point',3,0],['coord',2,12],['bones',3,20]]){
   const attr=G.getAttribLocation(program,name);G.enableVertexAttribArray(attr);G.vertexAttribPointer(attr,n,G.FLOAT,false,32,off);
  }
- for(const [i,n] of ['a','b','fx','cuts','frameTex','propTex'].entries()){
+ for(const [i,n] of ['a','b','fx','cuts','frameTex','propTex','shopTex','quayTex'].entries()){
   const t=G.createTexture();tex.push(t);G.activeTexture(G.TEXTURE0+i);G.bindTexture(G.TEXTURE_2D,t);
   for(const k of [G.TEXTURE_MIN_FILTER,G.TEXTURE_MAG_FILTER])G.texParameteri(G.TEXTURE_2D,k,G.LINEAR);
   for(const k of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T])G.texParameteri(G.TEXTURE_2D,k,G.CLAMP_TO_EDGE);
@@ -335,7 +407,7 @@ function makeMesh(){
     row+=(y-row)*(1-smooth((edge-168)/188))*smooth((y-405)/64)
    }
    if(plane===0)vertices.push(x,y,y,x/W,y/H);
-   else vertices.push(uprightX(x,y,plane===3?'伞':plane===6?'侧墙':cards[index]?.id),stageY(y),stageY(row),x/W,y/H)
+   else vertices.push(uprightX(x,y,plane===3?'伞':cards[index]?.id),stageY(y),stageY(row),x/W,y/H)
    if(step)vertices.push(...skin(id,x,y));else vertices.push(0,0,0)
   }
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
@@ -344,15 +416,12 @@ function makeMesh(){
   passes.push({plane,start,count:vertices.length/8-start,index});
  }
  add(0,[0,350,W,833],null);
- add(4,[0,202,W,506],383);
+ if(!rain)add(4,[0,202,W,506],383);
  if(!rain)add(3,[460,270,1230,512],409);
  add(5,[0,421,W,rain?710:713],null);
  cards.forEach(({box,foot,id},i)=>{
-  if(id==='织坊'){
-   add(6,[1322,-35,1549,65],foot);
-   add(6,[1439,290,1510,500],foot)
-  }
-  add(1,box,foot,i)
+  if(id==='织坊')add(7,[236,375,1238,499],459);
+  add(id==='织坊'?6:1,box,foot,i)
  });
  add(2,[0,0,W,714],null);
  if(rain)add(3,[632,104,1116,401],616);
@@ -378,7 +447,7 @@ function render(t){
   gl.activeTexture(gl.TEXTURE3);
   const k=smooth((unfold-.04)/.92);
   for(const {plane,start,count,index} of passes){
-   if(index>=0){
+   if(index>=0&&plane!==6){
     const {tex,box:[l,top,r,b]}=fields[index];
     gl.bindTexture(gl.TEXTURE_2D,tex);
     gl.uniform4f(loc.box??=gl.getUniformLocation(program,'box'),l,top,r-l,b-top)
@@ -410,7 +479,7 @@ function drawFlat(t){
  place(383);
  // 远景顶部羽化到天幕，取景避开前排人物和塔尖。
  function haze(x,y,w,h,left,width){
-  const pad=rain?52:16;
+  const pad=16;
   for(let i=0;i<pad;i+=4){
    flat.globalAlpha=smooth(i/pad);
    flat.drawImage(art,x,y+i,w,4,left,stageY(y+i),width,4*heightScale()+.4)
@@ -418,32 +487,32 @@ function drawFlat(t){
   flat.globalAlpha=1;
   flat.drawImage(art,x,y+pad,w,h-pad,left,stageY(y+pad),width,(h-pad)*heightScale())
  }
- if(rain){
-  haze(486,219,227,255,414,321);
-  haze(779,212,73,262,733,253)
- }else{
+ if(!rain){
   haze(530,391,493,90,313,1046);
   flat.drawImage(parasolLayer,uprightX(0,392),stageY(0),W-2*uprightX(0,392),H*heightScale())
  }
  flat.restore();
- for(const {box:[l,a,r,b],sprites,foot,id,terrace} of cards){
-  if(!terrace)place(foot);
-  if(skinSize(id)&&!terrace)flatMotion(id,l,a,r,b);
+ for(const {box:[l,a,r,b],sprites,foot,id,terrace,pose} of cards){
   if(id==='织坊'){
-   const px=x=>uprightX(x,510,id);
-   flat.save();flat.beginPath();flat.moveTo(px(1323),stageY(30));
-   flat.lineTo(px(1420),stageY(-27));flat.lineTo(px(1546),stageY(41));
-   flat.lineTo(px(1546),stageY(67));flat.lineTo(px(1323),stageY(67));
-   flat.closePath();flat.clip();
-   flat.drawImage(art,1320,6,223,100,px(1323),stageY(-28),px(1547)-px(1323),96*heightScale());
-   flat.restore();
-   flat.fillStyle='#36252a';flat.fillRect(px(1448),stageY(266),31,146)
+   place(459);const x=uprightX(0,435);
+   flat.drawImage(quay,x,stageY(375),W-2*x,124*heightScale());flat.restore()
+  }
+  if(!terrace)place(foot);
+  if(skinSize(id)&&!terrace&&!pose)flatMotion(id,l,a,r,b);
+  const movingPart=pose?.(t);
+  if(id==='织坊'){
+   const x=uprightX(l,a,id);
+   flat.drawImage(cityShop,x,stageY(a),uprightX(r,a,id)-x,(b-a)*heightScale());
+   flat.restore();continue
   }
   const h=foot==null?5:b>440?10:b-a;
   for(let y=a;y<b;y+=h){
    const row=Math.min(h,b-y),mid=y+row/2;
    if(terrace)place(terraceDepth(mid));
    const x=uprightX(l,mid,id),w=uprightX(r,mid,id)-x;
+   if(movingPart){
+    flat.drawImage(movingPart,0,y-a,r-l,row,x,stageY(y),w,heightScale()*row+.53);continue
+   }
    for(const i of [0,1]){
     if(i===1&&t===0||i===0&&t===1)continue;
     flat.globalAlpha=i?t:1;
@@ -479,7 +548,7 @@ const stageX=(x,y)=>836+(x-836)*widthAt(y);
 function uprightX(x,y,id){
  if(id==='石灯')return stageX(x,550);
  if(id==='持伞人'||id==='伞')return stageX(x,576);
- if(id==='织坊'||id==='侧墙')return stageX(x,510);
+ if(id==='织坊')return stageX(x,510);
  const dx=x-836;
  const outer=smooth((Math.abs(dx)-438)/191);
  const floor=rain?.796+.159*clamp((y-440)/270):.873+.045*clamp((y-419)/294);
@@ -542,10 +611,9 @@ skyScreen.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointe
 cv.before(skyScreen);
 let skies=[],skyKey='';
 function makeSky(image,day){
- const sky=layer(),g=sky.getContext('2d'),colors=rain?
-  (day?['#031c30','#015068','#d3976d','#245268','#0c2939','#081822']:['#091827','#1b4059','#6393ad','#22445a','#0d2332','#071422']):
-  (day?['#112045','#393963','#955777','#ffbf8f','#524773','#0d172c']:['#101d41','#18284f','#3b4c83','#cd9cae','#395480','#09162b']);
- const grad=g.createLinearGradient(0,0,0,H),stops=rain?[0,.2,.34,.42,.57,.79]:[0,.18,.316,.43,.536,.74];
+ if(rain)return citySky(day);
+ const sky=layer(),g=sky.getContext('2d'),colors=(day?['#112045','#393963','#955777','#ffbf8f','#524773','#0d172c']:['#101d41','#18284f','#3b4c83','#cd9cae','#395480','#09162b']);
+ const grad=g.createLinearGradient(0,0,0,H),stops=[0,.18,.316,.43,.536,.74];
  colors.forEach((v,i)=>grad.addColorStop(stops[i],v));
  g.fillStyle=grad;g.fillRect(0,0,W,H);
  // 从没有檐角、花木的天空取云层，扩展到卷外。山口、月牙和朝阳另保留原画位置。
@@ -561,10 +629,7 @@ function makeSky(image,day){
   }
   g.drawImage(tile,dx,dy);
  }
- if(rain){
-  // 只取柳梢和塔尖以上的雨云，前景转动时不会留下第二道轮廓。
-  inset(0,0,939,113,-123,-37,1888,280,.12,.24);
- }else{
+ {
   // 云霞避开原画中的亭檐和梅梢，保留弯月完整的亮边与光晕。
   inset(990,149,155,65,119,205,603,114,.25,.24);
   inset(974,150,175,68,730,162,666,143,.23,.26);
@@ -579,31 +644,28 @@ function makeSky(image,day){
  let seed=9381;
  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
  for(let i=0;i<4;i++){
-  const base=(rain?293:363)+i*49;
+  const base=363+i*49;
   const hill=g.createLinearGradient(0,base-74,0,base+160);
-  hill.addColorStop(0,rain?['#28516b','#1b465b','#102f45','#0e2435'][i]:['#514e83','#363c6c','#212e58','#14243f'][i]);
+  hill.addColorStop(0,['#514e83','#363c6c','#212e58','#14243f'][i]);
   hill.addColorStop(1,colors[5]);g.fillStyle=hill;
   g.globalAlpha=.5+i*.14;g.beginPath();g.moveTo(0,H);
   let noise=0;
   for(let x=0;x<=W+3;x+=3){
-   noise=noise*.89+(rnd()-.5)*(rain?7:4);
+   noise=noise*.89+(rnd()-.5)*4;
    const ridge=sin(x*.012+i*2.2)*22+cos(x*.021+i)*8+sin(x*.047)*3+noise;
-   const y=base+ridge+Math.max(0,1-Math.abs(x-826)/500)*(rain?74:124);
+   const y=base+ridge+Math.max(0,1-Math.abs(x-826)/500)*124;
    g.lineTo(x,y);
   }
   g.lineTo(W,H);g.fill()
  }
  g.globalAlpha=1;
  // 原画远处的色彩、峰脊与云雾作为独立背景层保留，不随卷台一起旋转。
- // 卷五是真实远山，卷六保留雨雾和城楼后的树林；羽化到两侧和地平线。
- if(!rain){
+ {
   // 太阳固定在天幕上，前方的雪岭与云鹤在另一片上独立转动。
   // 俯仰时，雪岭与卷后地平线之间仍留一层远雾。
   inset(661,415,191,44,202,stageY(379),1268,stageY(463)-stageY(379),.16,.23);
   inset(508,326,628,87,232,stageY(326),1140,stageY(413)-stageY(326),.18,.14);
   inset(563,324,455,80,558,stageY(324),460,stageY(404)-stageY(324),.13,.12);
- }else{
-  inset(464,104,251,97,232,stageY(31),1186,stageY(236)-stageY(31),.28,.30);
  }
  // 前几卷的画台有环境留白和柔和接触阴影；不要用平直的纯色底板衔接背景。
  const pool=g.createRadialGradient(836,758,85,836,758,590);
@@ -616,7 +678,7 @@ function makeSky(image,day){
  const night=g.createLinearGradient(0,0,W,0);
  night.addColorStop(0,'#040e21aa');night.addColorStop(.33,'#040e2100');night.addColorStop(.69,'#040e2100');night.addColorStop(1,'#040e21a1');
  g.fillStyle=night;g.fillRect(0,0,W,H);
- if(!rain&&!day){
+ if(!day){
   for(let i=0;i<135;i++){
    let x=rnd()*W,y=rnd()*332,s=rnd()<.09?2:1;
    g.fillStyle='rgba(237,248,255,'+(.19+.72*rnd())+')';g.fillRect(x,y,s,s);
@@ -630,7 +692,7 @@ function paintSky(t){
  const mix=smooth((t-(rain?.36:.52))/(rain?.49:.34));
  const aspect=host?cv.parentElement.clientWidth/Math.max(1,cv.parentElement.clientHeight):W/H;
  const w=Math.min(3200,Math.max(W,Math.round(H*aspect))),h=Math.min(3800,Math.max(H,Math.round(W/aspect)));
- const key=[w,h,Math.round(mix*72),Math.round(flash*25),Math.floor(idleTime()*24)].join('/');
+ const key=[w,h,Math.round(mix*72),Math.round(flash*25),Math.floor(idleTime()*30),rain?Math.round(theta*268):0,rain?Math.round(pitchView*116):0].join('/');
  if(skyKey===key)return;
  skyKey=key;
  if(skyScreen.width!==w)skyScreen.width=w;
@@ -656,8 +718,8 @@ function paintSky(t){
  paint(skies[0]);
  if(mix>0){g.globalAlpha=mix;paint(skies[1]);g.globalAlpha=1}
  g.save();g.translate(left,top);
- softClouds(g,idleTime(),rain);
- if(!rain)snowFall(g,idleTime(),mix,false);
+ if(rain)cityLife(g,idleTime(),mix);
+ else {softClouds(g,idleTime());snowFall(g,idleTime(),mix,false)}
  g.restore();
  if(top>0){
   const f=g.createLinearGradient(0,top,0,top+85);
@@ -691,16 +753,12 @@ function cutList(){
   parts.push({id,foot,outline,...extra})
  }
  if(rain){
-  piece('楼塔',336,'M716 279L720 223L714 214L731 211L729 196L719 189L732 185L728 170L722 156L740 151L750 116L759 150L780 156L769 170L769 184L780 190L769 199L772 211L787 216L775 271L754 284Z');
-  piece('街巷',394,'M324 380L430 272L480 222L566 237L580 232L605 270L611 249L674 234L700 280L746 289L776 302L767 246L821 224L906 201L983 291L985 439L986 485L321 475Z');
-  piece('门内灯市',421,'M548 368L604 349L637 366L666 352L679 398L681 473L544 482Z');
-  piece('水巷',null,'M211 467L542 463L580 449L663 451L697 473L1016 479L1498 542L1540 710H132Z');
-  piece('月洞门',476,'M224 365L461 289L479 322Q510 326 568 300Q618 279 676 305L724 316L726 334L777 341L781 351L838 366L848 467L802 477L737 473L667 481L663 390Q644 326 596 354Q565 366 565 407L564 466L526 479L412 464L217 431Z');
-  piece('檐后楼阁',528,'M949 115L967 114Q1004 202 1173 58L1181 156L955 246L986 206L975 197Z');
-  piece('织坊',535,'M889 260L954 226Q1124 157 1165 77L1162 39L1186 18L1198 28L1183 37L1195 51L1371 0H1459L1547 63L1542 88L1529 92L1529 210L1534 239L1517 263L1506 347L1450 350L1445 369L1490 542L1016 539L1002 515L996 305L979 295L966 269L893 276Z');
-  piece('石阶',null,'M971 535L1033 534L1039 507L1105 506L1126 490L1460 501L1517 629L1215 595L1052 571L973 556Z');
+  // 河面、桥、城楼及船行由独立的卷后景绘制。近岸只保留石街、植物、持伞人。
+  piece('水巷',null,'M219 472L472 475L628 479L967 472L1023 482L1498 542L1540 710H132Z');
+  piece('织坊',530,'M970 78H1509V588H970Z',{building:true});
+  piece('石阶',null,'M971 525L1022 519L1033 505L1130 498L1422 517L1517 629L1215 595L1052 571L973 556Z');
   piece('花盆',545,'M966 464L1001 438L1025 436L1056 466L1073 451L1088 432L1113 433L1143 449L1125 506L1071 504L1067 544L1000 541L995 508Z');
-  piece('苔岸',null,'M218 397L301 377L352 404L419 401L447 449L525 466L563 487L495 504L451 543L503 579L545 631L452 668L393 682L303 693L277 710L133 710Z');
+  piece('苔岸',null,'M218 466L253 441L272 412L294 398L352 416L390 420L419 446L488 453L527 469L543 491L495 504L451 543L503 579L545 631L452 668L393 682L303 693L277 710L133 710Z');
   piece('柳梢',537,'M100 270L209 111L373 105L577 229L580 420L414 446L286 379L227 361L183 346L154 402L105 405Z',{key:'willow'});
   piece('柳干',537,'M191 480L235 443L256 418L249 377L226 355L228 331L254 289L278 263L258 316L248 345L269 373L325 324L358 317L331 351L288 392L295 413L259 461L267 492L339 543L312 576L194 519Z');
   piece('石灯',right.foot,right.outline);
@@ -748,7 +806,11 @@ const snowDetails=[
 function foliage(key,x,y,data,p,day){
  const r=data[p],g=data[p+1],b=data[p+2];
  if(key==='willow'){
-  if(y>342&&x<224)return 0;
+  if(y>342&&x<224||y>309&&x>531||y>368&&x>466)return 0;
+  if(x>404&&y>288){
+   if(g<r+3&&r>105||b>g+15)return 0;
+   return smooth((g-b-2)/30)*smooth((g-r+17)/20);
+  }
   const leaf=Math.min(g-b*.88,r-b*.76);
   return Math.max(smooth((leaf+9)/18),smooth((r-b+9)/26)*smooth((70-g)/30));
  }
@@ -782,12 +844,13 @@ function prepareLayers(){
  makeMount();skyKey='';skies=pics.map((image,i)=>makeSky(image,i===1));
  skyScreen.hidden=!!host;
  cards=cutList();
- for(const f of fields)if(gl)gl.deleteTexture(f.tex);
+ for(const f of fields)if(gl&&f)gl.deleteTexture(f.tex);
  fields=[];
  const g=layer().getContext('2d',{willReadFrequently:true});
  const images=pics.map(im=>{g.drawImage(im,0,0);return g.getImageData(0,0,W,H).data});
  const ids=new Uint8Array(W*H);
  for(const [n,part] of cards.entries()){
+  if(part.building){part.box=[970,78,1509,588];continue}
   const coords=part.outline.match(/-?\d+/g).map(Number),xs=coords.filter((_,i)=>!(i%2)),ys=coords.filter((_,i)=>i%2);
   const l=Math.max(0,Math.min(...xs)-45),r=Math.min(W,Math.max(...xs)+45),t=Math.max(0,Math.min(...ys)-22),b=Math.min(rain?710:713,Math.max(...ys)+23);
   const w=r-l,h=b-t;
@@ -800,8 +863,11 @@ function prepareLayers(){
    let a=m[p+3];
    m[p+2]=m[p+3]=128;
    if(!a||!inside(x,y))continue;
-   if(part.id==='楼塔')a*=1-smooth((y-229)/50);
-   if(part.id==='街巷')a*=smooth((y-218)/60)*smooth((x-333)/45);
+   if(part.id==='水巷')a*=smooth((y-478)/16);
+   if(part.id==='柳干'&&x<269&&y>403&&y<462){
+    const j=k*4;a*=1-smooth((images[0][j+2]-images[0][j]-12)/36)*smooth((images[0][j+1]-53)/68);
+   }
+   if(part.id==='石阶')a*=smooth((y-(493+.066*(x-1050)))/8);
    if(part.id==='左竹'||part.id==='右竹'){
     const shade=images[0][4*k+2]-images[0][4*k];
     if(y<537)a*=1-smooth((shade-67)/19)*smooth((540-y)/45)
@@ -855,8 +921,8 @@ function prepareLayers(){
  // 雨丝、雪花与落梅在各自的景深之间平滑过渡，贴近屋面、花枝时与它们同步。
  const grid=new Float32Array(depthCols*depthRows);
  const supports=rain?[
-   [300,265,260,240,537],[748,210,96,125,336],[574,344,285,145,476],
-   [1290,240,390,310,535],[922,477,94,154,616],[365,520,77,93,593]
+   [300,265,260,240,537],[803,89,90,119,324],[606,279,170,104,380],
+   [1260,267,347,217,530],[922,477,94,154,616],[365,520,77,93,593]
  ]:[
    [450,233,485,280,534],[1400,235,265,210,terraceFoot],[1140,560,160,128,671],
    [240,625,154,100,705],[1430,634,155,99,707]
@@ -873,26 +939,17 @@ function prepareLayers(){
  }
  depthGrid=grid;
  for(const [n,part] of cards.entries()){
+  if(part.building){fields.push(null);continue}
   const [l,t,r,b]=part.box,w=r-l,h=b-t,m=part.pixels;
   // RG 存日夜轮廓，BA 记录被近景遮挡时向周围借景的横纵距离。
   // 冰面、石路等在人物身后应当连续，近物移开时补出同一行的水色和纹理。
-  const bed=['冰湖','水巷','雪坡','栈道','街巷','石阶','织坊'].includes(part.id);
+  const bed=['冰湖','水巷','雪坡','栈道','石阶'].includes(part.id);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const k=(t+y)*W+l+x,p=4*(y*w+x);
    if(ids[k]<=n+1||!(m[p]||m[p+1]))continue;
    // 同一片台基上的接缝保留原画重叠区，避免插值透出后面的天空。
    if(part.terrace&&cards[ids[k]-1].terrace)continue;
    if(bed){
-    // 菊枝后方垂下的织锦沿经向延续，花丛前移时露出下摆及台阶。
-    if(part.id==='织坊'&&cards[ids[k]-1].id==='菊花'){
-     let dy=1;
-     while(dy<=85&&dy<y&&ids[k-W*dy]!==n+1)dy++;
-     if(dy<=85&&dy<y){
-      const end=dy+Math.min(24,dy);
-      while(dy<end&&ids[k-W*(dy+1)]===n+1)dy++;
-      m[p+3]=128-dy;continue
-     }
-    }
     let dx=0;
     for(let d=1;d<=64;d++){
      if(x-d>=0&&ids[k-d]===n+1){dx=-d;break}
@@ -917,6 +974,10 @@ function prepareLayers(){
     }
     q.putImageData(out,0,0);return tile
    });
+   if(['骑羊太子','持伞人','南天竹','红果','灯前荷叶','菊花'].includes(part.id)){
+    part.pose=posedCanvas(part.id,part.box,part.sprites);
+    delete part.sprites
+   }
    delete part.pixels;continue
   }
   const tex=gl.createTexture();
@@ -1467,7 +1528,7 @@ function softClouds(g,T,storm=false){
   const rate=storm?16+i*2:7+i,space=W+1300;
   const x=(i*405+388+rate*T)%space-1000;
   const y=storm?84+57*(i%5):116+48*(i%6);
-  g.globalAlpha=(storm?.39:.21)+.1*sin(i+T*.56);
+  g.globalAlpha=(storm?.135:.15)+.062*sin(i+T*.56);
   g.drawImage(mistBand,x,y,storm?1072:812,storm?162:88);
  }
  g.restore()
@@ -1495,16 +1556,374 @@ function snowFall(g,T,t,near){
  }
  g.restore()
 }
+let stillAirKey='';
 function paintAir(t){
  veil.hidden=cv.hidden;
  if(veil.hidden)return;
+ // 减少动态时固定同一层雪雨，仍响应换卷、染色、风向和雨势的主动操作。
+ const key=quiet?[+rain,t,dye,dropsCool,dropsWarm,Math.round(gust*50),Math.round(weather*50)].join('/'):'';
+ if(key&&key===stillAirKey)return;
+ stillAirKey=key;
  const T=idleTime(),g=airG;
  g.clearRect(0,0,W,H);g.save();
  if(rain)nearRain(g,T,t);
  else {g.translate(W,0);g.scale(-1,1);snowFall(g,T,t,true)}
  g.restore()
 }
-function nearRain(){}
+// 每一层按固定雨滴落速积分。近景掠过镜前，中景受伞和檐口遮挡，远雨在城内形成轻雾。
+const rainField=Array.from({length:1824},(_,i)=>{
+ const d=i<1056?0:i<1584?1:2;
+ return {x:rng(i+713)*1910-143,y:rng(i+131)*792,
+  speed:[446,672,971][d]*(.78+.58*rng(i+15)),len:[10,19,38][d]*(.57+.79*rng(i+2001))}
+});
+function rainSlope(T){
+ return -.126-.047*sin(T*.91)-.037*sin(T*2.23)-.28*gust+.018*breeze
+}
+function sheets(g,T,depth,t){
+ const [first,last]=[[0,1056],[1056,1584],[1584,1824]][depth];
+ const wind=rainSlope(T),height=[555,705,734][depth];
+ const clock=quiet?0:depth===0?T:rainClock;
+ g.save();
+ for(let j=0;j<6;j++){
+  g.lineWidth=[.86,1.44,1.68][depth]*(j%2?.8:1.09);
+  g.strokeStyle=t>.32&&j%3===0?dropsWarm||'#ffe8a4':j===5?'#ffffff':dropsCool||'#bde9ff';
+  g.globalAlpha=[.23,.39,.37][depth]*(.57+.11*j)*(1+.58*weather);
+  g.beginPath();
+  for(let i=first+j;i<last;i+=6){
+   const p=rainField[i],y=(p.y+p.speed*clock)%(height+65)-65;
+   const x=p.x+(y-height*.37)*wind+11*sin(T*.64+i);
+   if(x<1||x>W||depth!==0&&(x<48||x>W-48))continue;
+   if(!depth&&(y>508&&i%3||y<63&&(x<576||x>1318)))continue;
+   if(depth===1&&(x>723&&x<1028&&y>262&&y<607||x>994&&x<1478&&y>eaveY(x)&&y<505))continue;
+   if(depth===2&&(x<496||x>1320)&&y<105)continue;
+   const len=p.len*(1+.39*weather)*clamp((height-y)/48);
+   g.moveTo(x,y);g.lineTo(x+len*wind,y+len)
+  }
+  g.stroke()
+ }
+ g.restore()
+}
+function nearRain(g,T,t){sheets(g,T,2,t)}
+
+// 远城、石桥和锦江处在卷台之后；落在卷内的石街、织坊、柳树和人物各有自己的落脚线。
+let riverside,cityShop,bridgeArt,riverArt,lanternGlow,quay,riverStrip;
+// 河面、灯影、两艘船、拱桥行人、远雨和云雾独立更新，共用开场与展开后的镜头。
+const cityLayers=[
+ (g,T)=>softClouds(g,T,true),riverFlow,panelLights,
+ (g,T)=>skiff(g,T,1),drawBridge,(g,T)=>skiff(g,T,0),(g,T,mix)=>sheets(g,T,0,mix)
+];
+const bank={left:294,top:42,scale:.72};
+const cityX=x=>bank.left+x*bank.scale,cityY=y=>bank.top+y*bank.scale;
+function prepareCity(city,shop){
+ riverside=city;cityShop=shop;
+ quay=buildQuay();
+ if(gl){upload(6,cityShop);upload(7,quay)}
+ lanternGlow=sprite(96,96,g=>{
+  const light=g.createRadialGradient(48,48,1,48,48,48);
+  light.addColorStop(0,'#fff9bb');light.addColorStop(.12,'#ffcd68c7');
+  light.addColorStop(.41,'#ff9a3656');light.addColorStop(1,'#ffa33900');
+  g.fillStyle=light;g.fillRect(0,0,96,96)
+ });
+ // 挖出三个桥洞，另留两侧石岸。船有沿桥前行及穿洞两条水路。
+ bridgeArt=sprite(934,230,g=>{
+  g.translate(0,-350);
+  const edge=new Path2D('M57 509L105 497L218 461L332 414L435 389L495 389L562 390L672 421L802 455L899 490L934 492V568H0V505Z M184 570V549C186 474 307 475 325 550V570Z M370 570V549C384 400 591 401 630 549V570Z M688 570V553C693 491 790 480 807 551V570Z');
+  // 夜航灯与桥柱保留在轮廓上方。
+  g.save();g.clip(edge,'evenodd');g.drawImage(city,0,0);g.restore();
+  for(const [x,y] of bridgeLights)g.drawImage(city,x-7,y-8,14,36,x-7,y-8,14,36);
+  const sides=g.createLinearGradient(0,0,926,0);
+  sides.addColorStop(0,'#0000');sides.addColorStop(.14,'#000');sides.addColorStop(.86,'#000');sides.addColorStop(1,'#0000');
+  g.globalCompositeOperation='destination-in';g.fillStyle=sides;g.fillRect(0,350,934,230)
+ });
+ riverStrip=sprite(W,117,()=>{}).getContext('2d');
+ riverArt=sprite(2172,157,g=>g.drawImage(city,0,567,2172,157,0,0,2172,157));
+}
+const bridgeLights=[[164,456],[338,411],[447,380],[562,384],[673,422],[802,459]];
+function citySky(day){
+ const sky=layer(),g=sky.getContext('2d');
+ g.fillStyle=day?'#051728':'#071829';g.fillRect(0,0,W,H);
+ const roof=sprite(W,593,q=>{
+  const {left,top,scale}=bank;
+  // 远城延伸至画幅两端。用暗处的鳞瓦衔接画卷外的留白，而不复制标志性的城楼与高塔。
+  q.drawImage(riverside,1616,0,556,724,-33,top-4,413,529);
+  const shore=sprite(2172,724,s=>{
+   s.drawImage(riverside,0,0);
+   // 桥背后的沿河店铺比桥面略暗，透过桥洞仍可见成排的窗灯。
+   s.save();
+   const fill=new Path2D('M69 481L259 404L377 351L601 353L814 423L935 472L929 570H63Z');
+   s.clip(fill);
+   s.drawImage(riverside,864,292,1121,274,60,341,889,226);
+   s.fillStyle='#3654767d';s.fillRect(20,322,943,248);s.restore();
+   s.globalCompositeOperation='destination-in';
+   const fade=s.createLinearGradient(0,0,102,0);fade.addColorStop(0,'#0000');fade.addColorStop(1,'#000');
+   s.fillStyle=fade;s.fillRect(0,0,2172,724)
+  });
+  q.drawImage(shore,left,top,2172*scale,724*scale);
+  q.globalCompositeOperation='destination-in';
+  const f=q.createLinearGradient(0,top-4,0,top+724*scale);
+  f.addColorStop(0,'#0000');f.addColorStop(.15,'#000');f.addColorStop(.83,'#000');f.addColorStop(.99,'#0000');
+  q.fillStyle=f;q.fillRect(0,0,W,593);
+ });
+ g.drawImage(roof,0,0);
+ const fog=g.createLinearGradient(0,10,0,565);
+ for(const [v,col] of (day?[[0,'#0414248c'],[.32,'#11757546'],[.50,'#df86512c'],[.71,'#4c535c1e'],[1,'#071925e8']]:
+  [[0,'#0617338a'],[.35,'#1a465733'],[.58,'#6fa7b929'],[.78,'#13345020'],[1,'#071425c9']]))fog.addColorStop(v,col);
+ g.fillStyle=fog;g.fillRect(0,0,W,575);
+ // 一盏盏窗灯沿河铺开。转伞后雨幕变成金线，天光从高塔后透过。
+ if(day){
+  const sun=g.createRadialGradient(781,247,18,781,247,478);
+  sun.addColorStop(0,'#ffe7ae60');sun.addColorStop(.38,'#f1a46647');sun.addColorStop(1,'#ff8f6500');
+  g.globalCompositeOperation='screen';g.fillStyle=sun;g.fillRect(170,0,1310,471);
+  g.globalCompositeOperation='source-over';
+  const p=g.getImageData(0,0,W,565),d=p.data;
+  for(let i=0;i<d.length;i+=4){
+   const hi=smooth((d[i]-d[i+2]*.81-12)/69);
+   d[i]=d[i]*.91+hi*46;d[i+1]=d[i+1]*1.01+hi*23;d[i+2]=d[i+2]*.94+hi*6
+  }
+  g.putImageData(p,0,0)
+ }
+ const hem=g.createLinearGradient(0,0,W,0);
+ for(const [pos,col] of [[0,'#041020db'],[.15,'#05152889'],[.29,'#07132110'],[.55,'#07132104'],[.83,'#07132243'],[1,'#030d21de']])hem.addColorStop(pos,col);
+ g.fillStyle=hem;g.fillRect(0,0,W,H);
+ const base=g.createLinearGradient(0,405,0,572);
+ base.addColorStop(0,'#06152500');base.addColorStop(1,'#061525');g.fillStyle=base;g.fillRect(0,405,W,H);
+ return sky
+}
+function lampSpot(g,x,y,r,a){
+ if(a<.005)return;
+ g.save();g.globalCompositeOperation='screen';g.globalAlpha=clamp(a);
+ g.drawImage(lanternGlow,x-r,y-r,2*r,2*r);g.restore()
+}
+function bridgeDeck(x){
+ return 403+Math.pow(Math.min(1,Math.abs(x-488)/396),1.68)*95
+}
+function crossing(g,T,j){
+ const dir=j%2?1:-1,u=(T*(.043+.009*rng(j))+[.17,.29,.43,.84,.68][j])%1;
+ const x=149+681*(dir>0?u:1-u),step=sin(T*8.93+j*14),y=bridgeDeck(x);
+ g.save();g.translate(x,y-Math.abs(step)*1.22);
+ g.globalAlpha=smooth(u*18)*smooth((1-u)*18);
+ const k=.96+.22*rng(j+84);g.scale(dir*k,k);
+ function line(col,w,x0,y0,x1,y1){
+  g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.stroke()
+ }
+ for(let h of [-1,1])line('#182635',3,h*2,-15,h*step*6,0);
+ g.fillStyle='#10223c';g.fillRect(-4,-28,8,9);
+ g.fillStyle='#e3ad75';g.fillRect(2,-26,3,4);
+ g.fillStyle=['#1a444b','#9f4127','#346987','#192b43','#975a36'][j];
+ g.beginPath();g.moveTo(-4,-20);g.lineTo(4,-21);g.lineTo(10,-5);g.lineTo(-8,-5);g.fill();
+ line('#f5c698',1,5,-35,5,-14);line('#242338',3,0,-19,5,-14);
+ const color=['#edac5e','#aa2731','#c9d2c0','#e0a768','#9c2234'][j];
+ g.translate(4,-29);g.rotate(.09+.047*step);
+ g.fillStyle='#1a2d44';g.beginPath();g.ellipse(0,1,18,3,0,0,2*PI);g.fill();
+ g.fillStyle=color;g.beginPath();g.moveTo(-18,0);g.quadraticCurveTo(0,-21,18,0);g.fill();
+ line('#fff1b9',1,-12,-4,0,-10);line('#492733',2,0,-10,0,-13);g.restore()
+}
+function drawBridge(g,T,mix){
+ g.save();
+ // 石桥比城墙更近。卷台转动时保持塔与天空固定，仅桥面和江上人物发生少量视差。
+ g.translate(bank.left-theta*268,bank.top-pitchView*116);
+ g.scale(bank.scale,bank.scale);
+ for(let j=0;j<5;j++)crossing(g,T,j);
+ g.drawImage(bridgeArt,0,350);
+ if(mix>0||well>0){
+  g.save();g.globalCompositeOperation='screen';
+  for(let j=0;j<26;j++){
+   const x=185+23*j;
+   const q=Math.max(.32*mix,.86*well*bellCurve((j/25-(time-echoAt)*.89)*5));
+   g.strokeStyle='#ffc869';g.globalAlpha=q;g.lineWidth=1.96;
+   g.beginPath();g.moveTo(x,bridgeDeck(x)+9);g.lineTo(x+22,bridgeDeck(x+22)+9);g.stroke()
+  }
+  g.restore()
+ }
+ for(const [i,[x,y]] of bridgeLights.entries()){
+  // 五音与五盏桥灯逐一对应，檐下、石街和拱桥回放共用同一组落点。
+  const note=i&&!quiet?exp(-3.1*Math.max(0,time-rainNotes[i-1])):0;
+  const passing=quiet?0:bellCurve((age-2.02-i*.158)/.24);
+  const litUp=Math.max(note,passing);
+  lampSpot(g,x,y,29+litUp*68,.38+.17*sin(T*4+i)+.32*mix+.64*litUp);
+  if(litUp>.03||mix>.1){
+   g.save();g.globalCompositeOperation='screen';
+   const amp=.18*mix+.82*litUp;
+   g.fillStyle='#ffdc88';g.globalAlpha=amp;
+   g.fillRect(x-2,y-7,4,15);
+   for(let j=0;j<19;j++){
+    const v=j/18,dx=sin(2.6*j+i+T*4.77)*(2+v*8);
+    g.globalAlpha=amp*(1-v)*(.56+.29*sin(4*j+T*5.3));
+    g.fillRect(x+dx-6,571+v*68,12+4*cos(j*.87+T*2.5),1.9)
+   }
+   g.restore()
+  }
+ }
+ g.restore()
+}
+function cityLife(g,T,mix){
+ if(weather>.01){
+  g.save();g.fillStyle='#001937';g.globalAlpha=.37*weather;
+  g.fillRect(0,0,W,511);g.restore()
+ }
+ for(const draw of cityLayers)draw(g,T,mix);
+}
+
+function riverFlow(target,T,mix){
+ // 每一排波纹按离岸距离获得不同的波长、相位和反光。江水在城下，石阶倒影在卷上。
+ const g=riverStrip;
+ g.clearRect(0,0,W,117);g.save();
+ const x=bank.left,y=0,scale=bank.scale;
+ for(let row=0;row<112;row+=2){
+  const v=row/112;
+  const a=sin(row*.42-T*2.46)+.82*sin(1.56*row+T*4.52);
+  g.globalAlpha=(1-smooth((row-82)/27))*(.65+.28*mix);
+  g.drawImage(riverArt,0,Math.min(154,row/scale+a*v+2),2172,3,x+a*(1+3*v),y+row,2172*scale,2.4)
+ }
+ for(let j=0;j<150;j++){
+  const u=rng(j+679),v=rng(j+191);
+  const glow=.48+.42*sin(T*(1.31+u*2.91)+j*4.6);
+  const px=364+u*958+8*sin(T*.76+v*14),py=y+v*86;
+  g.fillStyle=j%4===0?'#ffe9ae':'#96dbf3';
+  g.globalAlpha=(.18+.1*mix)*glow;g.fillRect(px,py,1+v*(5+12*rng(j+8)),1.36);
+ }
+ // 水面两端和远城一起隐入夜色，画卷后方不出现横截面。
+ g.globalCompositeOperation='destination-in';g.globalAlpha=1;
+ const wall=g.createLinearGradient(0,0,W,0);
+ wall.addColorStop(.18,'#0000');wall.addColorStop(.32,'#000');wall.addColorStop(.63,'#000');wall.addColorStop(.88,'#0000');
+ g.fillStyle=wall;g.fillRect(0,0,W,117);
+ g.restore();target.drawImage(g.canvas,0,cityY(567))
+}
+const riverWindows=[[738,187,49],[741,230,48],[741,278,55],[741,319,49],[1500,291,54],
+ [1529,230,41],[1436,465,57],[1074,474,36],[1152,479,44],[932,343,22],[537,319,11],
+ [286,359,17],[253,293,22],[1724,398,22],[1107,372,37],[1118,404,31],[1291,443,41]];
+function panelLights(g,T,mix){
+ for(const [i,[x,y,r]] of riverWindows.entries()){
+  const window=sin(.76*T+i*3.86)+.52*sin(1.67*T+2.7*i);
+  const wake=quiet?0:bellCurve((age-2.57-.0007*Math.abs(x-630)-(330-y)*.0025)/.35);
+  const key=clamp(.34+.19*window+.31*mix)+.86*wake;
+  lampSpot(g,cityX(x),cityY(y),r,key*.52)
+ }
+ g.save();
+ g.globalAlpha=.2+.12*sin(.522*T);
+ g.drawImage(mistBand,209+67*sin(T*.28),288,640,87);
+ g.restore()
+}
+function sail(T,j){
+ const speed=j?.036:.029;
+ const p=(T*speed+(j?.742:.291))%1;
+ const x=j?1150-875*p:268+p*1080;
+ const y=cityY(577)+(j?4:39)+2.1*sin(T*2.08+j);
+ return {x,y,dir:j?-1:1,k:j?.54:.91,a:smooth(p*8)*smooth((1-p)*8)}
+}
+function skiff(g,T,j){
+ const {x,y,dir,k,a}=sail(T,j),stroke=sin(2.3*T+j*4);
+ g.save();
+ g.translate(x,y);g.scale(k*dir,k);
+ const line=(x,y,u,v,w,col)=>{
+  g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()
+ };
+ g.globalAlpha=a;
+ // 水线、船灯的破碎倒影和桨叶溅起的水波。
+ for(let i=0;i<23;i++){
+  const h=i*.98,dx=4*sin(i*5.3+T*4.7),len=13+11*sin(i*1.52+T*4.23);
+  g.globalAlpha=a*(1-i/23)*(.49+.28*sin(i+T));
+  g.fillStyle=i%3?'#ffb85c':'#ffdc95';g.fillRect(24+dx-len*.5,h,len,1.11);
+  g.fillStyle='#8ad4f6';g.fillRect(-74-i*2+10*dx,h*.31,5+i,1)
+ }
+ g.globalAlpha=a;g.rotate(.019*sin(2.36*T));
+ const hull=new Path2D('M-72 -14 Q-16 -6 39 -13L70 -23L52 -5Q23 1 -49 0Z');
+ g.fillStyle='#122235';g.fill(hull);
+ line(-68,-13,40,-12,2.3,'#b96731');line(40,-12,69,-22,2,'#e08a42');
+ line(-48,-3,51,-6,1.45,'#635344');
+ // 竹篷采用带弧度的分节篾片，舱下保留暖色灯光。
+ g.beginPath();g.moveTo(-32,-13);g.quadraticCurveTo(-32,-42,-16,-42);g.lineTo(9,-42);g.quadraticCurveTo(24,-42,27,-13);g.closePath();
+ const shade=g.createLinearGradient(0,-42,0,-14);
+ shade.addColorStop(0,'#d89448');shade.addColorStop(.15,'#75442b');shade.addColorStop(.32,'#ab6530');shade.addColorStop(1,'#281d21');
+ g.fillStyle=shade;g.fill();
+ for(let i=-24;i<13;i+=7){
+  g.beginPath();g.moveTo(i+8,-41);g.quadraticCurveTo(i-1,-39,i,-13);
+  g.lineWidth=1.55;g.strokeStyle='#422c29';g.stroke();
+  line(i+4,-39,i+10,-41,1.23,'#d69851')
+ }
+ g.fillStyle='#35262a';g.beginPath();g.ellipse(18,-25,9.7,14,0,0,PI*2);g.fill();
+ line(34,-13,31,-49,2,'#532c23');line(30,-49,42,-49,2,'#b08752');
+ const lamp=40+2.5*sin(T*2.87);
+ line(41,-49,lamp,-43,1.3,'#4d2325');g.fillStyle='#ff601e';g.fillRect(lamp-4,-43,8,13);
+ g.fillStyle='#fff2a7';g.fillRect(lamp-3,-41,6,9);lampSpot(g,lamp,-36,28,a*.9);
+ // 船夫随桨前倾，桨尾描出一圈水痕。
+ g.globalAlpha=a;
+ const shoulder=-47+stroke*4,handle=shoulder-7+5*stroke;
+ line(-48,-13,shoulder,-32,8,'#152535');line(-47,-14,-52,-21,3,'#825333');
+ line(shoulder,-32,handle,-26,4,'#8e5937');
+ g.fillStyle='#171c28';g.fillRect(shoulder-3,-38,7,8);
+ g.fillStyle='#ab6e37';g.beginPath();g.moveTo(shoulder-11,-37);g.lineTo(shoulder,-45);g.lineTo(shoulder+11,-37);g.fill();
+ line(shoulder-10,-37,shoulder+10,-37,1.5,'#dda45f');
+ line(handle+5,-33,-71-11*stroke,3+stroke*2,2.1,'#9e6b38');
+ g.globalAlpha=.6*a;g.beginPath();g.strokeStyle='#d7effa';g.lineWidth=1;
+ g.ellipse(-73-11*stroke,2,9+stroke*4,2.3,0,0,PI*2);g.stroke();
+ g.restore()
+}
+
+// 石街临水的一侧是低石矶，中央留出下船的踏步。檐雨与积水在这条线上分开。
+function buildQuay(){
+ return sprite(W,124,g=>{
+  g.translate(0,-375);
+  const line=(x,y,x1,y1,w,color)=>{
+   g.beginPath();g.moveTo(x,y);g.lineTo(x1,y1);g.strokeStyle=color;g.lineWidth=w;g.stroke()
+  };
+  const quad=(pts,col)=>{
+   g.fillStyle=col;g.beginPath();for(const point of pts)g.lineTo(...point);g.fill()
+  };
+  function pillar(x,y){
+   const grad=g.createLinearGradient(x-9,y,x+9,y);
+   for(const [a,col] of [[0,'#233e50'],[.13,'#568598'],[.28,'#29455d'],[.78,'#192c39'],[.88,'#416175'],[1,'#1c394e']])grad.addColorStop(a,col);
+   g.fillStyle=grad;g.fillRect(x-8,y-43,16,45);
+   for(const [dy,w,h] of [[-42,20,6],[-7,21,6],[-2,25,4]]){
+    g.fillStyle=grad;g.fillRect(x-w/2,y+dy,w,h);
+    g.fillStyle='#75a6b6';g.fillRect(x-w/2,y+dy,w,1.32);
+    g.fillStyle='#102835';g.fillRect(x-w/2,y+dy+h,w,1.31)
+   }
+   quad([[x-11,y-43],[x-4,y-50],[x+5,y-50],[x+11,y-43]],'#436276');
+   line(x-9,y-44,x-4,y-50,1.5,'#99d7e4');line(x-4,y-50,x+6,y-50,1.5,'#75adbf')
+  }
+  // 街面是前方石材，远景反光从石矶的上沿到背后自然延伸。
+  for(let i=0;i<3;i++){
+   const y=436+i*10;
+   g.fillStyle=i%2?'#193446':'#224859';g.fillRect(539-i*22,y,283+i*48,18);
+   line(539-i*22,y,822+i*25,y,2.2,'#5c97aa');
+   line(539-i*22,y+6,822+i*25,y+6,3,'#102433');
+   for(let j=0;j<92;j++){
+    g.fillStyle=j%4===0?'#d6b18177':'#77b0c663';g.fillRect(557+rng(i+j+120)*243,y+1+4*rng(j+267),1+8*rng(j+392),1)
+   }
+  }
+  for(const [a,b] of [[260,555],[792,1210]]){
+   const n=Math.ceil((b-a)/71);
+   for(let i=0;i<n;i++){
+    const x=a+i*(b-a)/n,w=(b-a)/n;
+    const cap='#38586e',y=432+(rng(i+59)-.5)*2;
+    g.fillStyle=i%2?'#1a3144':'#142b3c';g.fillRect(x,y+11,w,24);
+    quad([[x+2,y],[x+w-3,y],[x+w+1,y+14],[x-3,y+14]],cap);
+    line(x+2,y,x+w-3,y,1.7,'#6790a2');
+    line(x,y+14,x+w-3,y+14,2,'#91c9db');
+    line(x+5,y+17,x+w,y+17,2,'#375664');
+    for(let j=0;j<47;j++){
+     const u=rng(j+73+i*9),v=rng(j+i+168);
+     g.fillStyle=v<.47?'#a1dfeb54':'#09233266';
+     g.fillRect(x+3+u*(w-8),y+2+v*25,2+12*rng(j),1.15)
+    }
+   }
+   g.beginPath();g.moveTo(a+15,408);g.quadraticCurveTo((a+b)/2,453,b-17,408);
+   g.lineWidth=3.4;g.strokeStyle='#101e2b';g.stroke();g.lineWidth=1;g.strokeStyle='#8abcc4';g.stroke();
+   pillar(a+16,440);pillar(b-18,440)
+  }
+  // 湿石和街面的交界。
+  const blend=g.createLinearGradient(0,457,0,489);blend.addColorStop(0,'#1f394b');blend.addColorStop(1,'#1f394b00');
+  g.fillStyle=blend;g.fillRect(269,457,865,33);
+  for(let i=0;i<3;i++){
+   const y=459+8*i;line(337,y,1133,y,1.1,'#76adc566');
+   for(let j=0;j<63;j++){
+    g.fillStyle=j%3?'#a1e5ff69':'#f5d19447';
+    g.fillRect(355+731*rng(j+167+i*30),y+5*rng(j+130),4+19*rng(j+402),1)
+   }
+  }
+ })
+}
 
 // Project a ribbed paper surface into the actor layer. The point where the hand grips the shaft stays fixed.
 const cap={x:877,y:281,r:160,angle:.03,omega:0,lean:-.073,turn:0,tilt:0,bounce:0,impulse:0,free:false};
@@ -1654,7 +2073,7 @@ function drawCanopy(t){
  }
  c.restore();
  for(let i=0;i<20;i++){
-  let a=angle+i*PI/10, k=(time*(.55+rng(i))+.12*i)%1;
+  let a=angle+i*PI/10, k=(idleTime()*(.55+rng(i))+.12*i)%1;
   if(sin(a)<-.2)continue;
   let [x,y]=rim(a);dot(x-1,y+2,2+k*2,.93,'#fff9df');
   if(k>.91)spark(x,y+4,3,.61)
@@ -1693,7 +2112,7 @@ function moveCap(dt){
   cap.angle+=dt*cap.omega;cap.omega*=exp(-2.34*dt);cap.turn*=exp(-3.3*dt);cap.tilt*=exp(-4.2*dt)
  }
  const spring=(1-exp(-13*dt));
- cap.lean+=(-.075+cap.turn+.038*gust-cap.lean)*spring;
+ cap.lean+=(-.075+cap.turn+.048*gust+(quiet?0:.023*sin(time*1.62)+.016*breeze)-cap.lean)*spring;
  cap.impulse+=(-125*cap.bounce-9*cap.impulse)*Math.min(dt,.045);
  cap.bounce+=cap.impulse*Math.min(dt,.045);
  cap.y=281+cap.bounce+(quiet?0:1.46*sin(1.56*time));
@@ -1723,8 +2142,9 @@ function flyWater(){
 }
 
 const colors=['#ff7183','#ffdfa9','#5afacc'],tones=['宫','商','角','徵','羽'],tiles=[1025,1117,1210,1312,1418];
-let stone=1,pathLight=true,well=0,echoAt=-10,wet=2,strokeX=820,strokeY=644,firstRun=0;
-const ends=[489,612,729,837,1045];
+let stone=1,pathLight=true,well=0,echoAt=-10,wet=2,strokeX=820,strokeY=644;
+const rainNotes=new Float64Array(5);
+let loomAt=-10, boltAt=-10, boltIndex=0;
 const reflectedInk=new Float32Array(3);
 let dropsCool, dropsWarm, dropsEave, reflectedStrength=0;
 function tintWater(){
@@ -1744,7 +2164,7 @@ function tintWater(){
   Math.round(plain*b+131*rose+169*ivory+204*jade)+')';
  dropsCool=tint(187,234,255);dropsWarm=tint(255,223,151);dropsEave=tint(222,255,255)
 }
-const eaveY=x=>308-(x-1025)*.148;
+const eaveY=x=>291-(x-977)*.177;
 function stormTick(dt){
  if(!rain)return;
  moveCap(dt);
@@ -1753,6 +2173,7 @@ function stormTick(dt){
  well=smooth((time-echoAt)/.24)*(1-smooth((time-echoAt-.27)/1.18));
 }
 function rainReset(){
+ rainNotes.fill(-10);loomAt=boltAt=-10;rainClock=0;
  dyeAt=null;previousPigment.fill(0);pigment.fill(0);tintWater();
  stone=1;pathLight=true;wet=2;well=0;echoAt=haloAt=-20;beads.length=pools.length=0;
  Object.assign(cap,{angle:.03,omega:0,lean:-.075,turn:0,tilt:0,bounce:0,impulse:0,y:281})
@@ -1760,12 +2181,12 @@ function rainReset(){
 function playRoof(i,remember=true){
  const x=tiles[i],y=eaveY(x),col=colors[dye<0?1:dye];
  pulse('drop',x,y,{floor:541+.13*(x-990),col,i});
- droplet(i);if(remember)keep(i,'roof');
+ rainNotes[i]=time;droplet(i);if(remember)keep(i,'roof');
 }
 function playRoad(i,remember=true,x=480+i*182,y=673){
  x=clamp(x,453,1209);y=clamp(y,626,694);
  wet=0;strokeX=x;strokeY=y;
- pulse('pool',x,y,{i});slateNote(i);if(remember)keep(i,'street')
+ rainNotes[i]=time;pulse('pool',x,y,{i});slateNote(i);if(remember)keep(i,'street')
 }
 function replay(){
  let delta=.21;queue=[];echoAt=time;
@@ -1777,8 +2198,8 @@ function replay(){
  announce(historyNotes.length?'雨巷回声　·　'+phrase.map(q=>tones[q.i]).join(' '):'听一段檐雨，再沿屋檐划出自己的旋律',delta+.53)
 }
 function chooseDye(x){
- const i=x<1272?1:x<1350?2:0;
- startWash(i);
+ const i=x<1292?1:x<1358?2:0;
+ boltAt=time;boltIndex=i;startWash(i);
  note([440,554.37,659.25][dye]||330);rustle(1900,.75,.032);
  announce(['玫红洇开，水映胭脂','素白洇开，雨丝如银','墨翠洇开，碧影入水'][dye]||'朱伞如初')
 }
@@ -1802,27 +2223,9 @@ function chrys(x,y,r,u,aspect=1){
  glow(0,0,8,a);c.restore()
 }
 function paintRain(t,T){
- const clr=dropsEave,drift=gust*176;
- for(let i=1;i<420+weather*355;i++){
-  const u=(rng(i+79)+rainClock*(.54+.62*rng(i+81)))%1;
-  const y=46+u*644,x=135+rng(i)*1420-u*drift;
-  if(Math.abs(x-878)<141&&y>283&&y<610&&i%8)continue;
-  const opacity=(.102+.27*rng(i+50)+weather*.178)*sin(PI*u)*smooth((y-46)/87);
-  const h=5+15*rng(i+18)+t*5+weather*9;
-  const warm=t>rng(i+9);
-  const col=i%5===0?'#fffcea':rng(i+7)<.59?(warm?dropsWarm:dropsCool):(warm?'#ffdf97':'#bbeaff');
-  if(gust>.04)inkLine([[x,y],[x-h*gust*.28,y+h]],i%2+1,col,opacity);
-  else {c.globalAlpha=clamp(opacity);c.fillStyle=col;c.fillRect(x,y,1+(i%7===1),h)}
- }
- for(let i=0;i<18+weather*15;i++){
-  const u=(rng(i+4)+T*(.56+.62*rng(i)))%1,y=492+205*rng(i+10),x=650+(y-482)*.6+(rng(i+15)-.5)*(y-358)*2.52;
-  if(x>846&&x<1011&&y<625||x<480||x>1180)continue;
-  ring(x,y,2+u*33,.61*(1-u),t>.7?'#ffe0aa':'#caffff')
- }
- for(let i=0;i<31;i++){
-  const x=1004+i*14,y=eaveY(x),u=(T*(.74+.57*rng(i+3))+rng(i+386))%1;
-  const k=u*u;dot(x-22*gust*k,y+209*k,i%3?2:3,.84*sin(PI*u),clr||'#deffff')
- }
+ const clr=dropsEave;
+ sheets(c,T,1,t);
+ rainPavement(T,t);eaveFalls(T,t);canopyRunoff(T,t);
  for(let i=0;i<5;i++){
   const x=tiles[i],y=eaveY(x),u=.5+.45*cos(i+T*3);
   const hot=hover==='roof'||drag?.key==='roof';
@@ -1843,19 +2246,46 @@ function wave(t,T){
   inkLine([[x,y],[x+(x-608)*.115,y+30]],1.25,col,.62*sin(PI*k));
   dot(x,y,2,1);if(j%8===0)spark(x,y,5,sin(PI*k))
  }
- if(t>.46){
-  for(let j=0;j<91;j++){
-   const a=rng(j+80)*PI*2,d=(t-.46-rng(j)*.071)*3;
-   if(d<=0||d>1)continue;
-   const x=617+877*d*cos(a),y=404+343*d*sin(a);
-   if(x>720&&x<1016&&y>211&&y<615)continue;
-   if(j%4===0)spark(x,y,5,sin(d*PI));else dot(x,y,3,sin(d*PI));
+ // 从面前的锦面回到桥边，光只走过实际织物、石阶和檐口。
+ if(t>.39&&t<.86){
+  const f=smooth((t-.39)/.47),x=1468-491*f,y=eaveY(x);
+  for(let j=0;j<6;j++){
+   const u=x+j*10;
+   inkLine([[u,eaveY(u)],[u+10,eaveY(u+10)]],2.15,'#ffda86',.86*(1-j/6)*sin(PI*f));
   }
+  glow(x,y,39,.59*sin(PI*f));
  }
+}
+function threadShine(T){
+ if(quiet)return;
+ const u=(time-boltAt)/1.04;
+ if(u>=0&&u<1){
+  // 颜色沿选中的锦缎一寸寸向下洇，再映入灯下积水。
+  const [l,r,y0,y1]=[[1361,1422,270,451],[1236,1289,285,494],[1297,1353,278,478]][boltIndex];
+  const light=colors[boltIndex],p=smooth(u);
+  c.save();c.beginPath();c.rect(l,y0,r-l,y1-y0);c.clip();
+  c.globalCompositeOperation='screen';
+  for(let j=0;j<18;j++){
+   const x=l+(r-l)*j/18,y=y0+(y1-y0)*p+8*sin(j*.56+T*2.3);
+   inkLine([[x,y-23],[x,y]],2.6,light,.18*sin(PI*u));
+   inkLine([[x,y],[x,y+5]],2.7,'#fff5c4',.64*sin(PI*u))
+  }
+  c.restore();
+  if(u>.29)glow(1144,646,77,.23*sin(PI*(u-.29)/.71),light)
+ }
+ if(!lit)return;
+ // 织机明灭时梭子穿过经线；平时每隔一阵走一趟。
+ const f=(T-loomAt+5.38)%6.5;
+ const cycle=time-loomAt<1.2?time-loomAt:f;
+ if(cycle<0||cycle>=1.17)return;
+ const x=1074+51*(.5-.5*cos(2*PI*smooth(cycle/1.17))),y=385+1.9*sin(cycle*5.4);
+ glow(x,y,11,.48);
+ inkLine([[1070,y],[1129,y]],1,'#ffd69e',.69);
+ inkLine([[x-5,y],[x,y-1],[x+5,y]],2.5,'#fcd67b',.98)
 }
 function rainFX(t,T){
  if(dyeAt!==null){updateWash();tintWater()}
- paintRain(t,T);wave(t,T);
+ paintRain(t,T);wave(t,T);threadShine(T);
  if(!gl){
   if(reflectedStrength>0){
    c.save();c.translate(874,663);c.scale(1,.19);
@@ -1868,7 +2298,7 @@ function rainFX(t,T){
    }
    c.restore()
   }
-  if(!lit){c.globalAlpha=.52;c.fillStyle='#122445';c.fillRect(1076,197,230,56)}
+  if(!lit){c.globalAlpha=.6;c.fillStyle='#081b32';c.fillRect(1011,305,215,149)}
   if(!pathLight){c.globalAlpha=.87;c.fillStyle='#151f42';c.fillRect(341,493,57,36)}
  }
  if(hover==='roof'||drag?.key==='roof'){
@@ -1877,7 +2307,8 @@ function rainFX(t,T){
    c.fillText(tones[i],x,eaveY(x)-17);c.restore()})
  }
  if(pathLight)glow(367,511,63,.13+.049*sin(4.1*T));
- glow(614,422,85,t*.31+well*.45);
+ if(lit)glow(1045,329,55,.17+.087*cos(3.3*T));
+ glow(607,310,85,t*.14+well*.49);
  if(gust>.05){
   for(let i=0;i<23;i++){
    let u=(rng(i)+T*(.35+rng(i)*.39))%1;
@@ -1914,8 +2345,105 @@ function rainFX(t,T){
  }
  const background=c;
  c=umbrella;c.clearRect(0,0,W,H);
- drawCanopy(t);
+ drawCanopy(t);capRain(T,t);
  c=background;flyWater()
+}
+
+// 街面积水。每个落点先有一滴短促的溅水，再有两道贴着街面散开的椭圆波。
+function rainPavement(T,t){
+ const amount=64+Math.floor(34*weather);
+ for(let i=0;i<amount;i++){
+  const u=(rng(i+136)+(1.03+.92*rng(i+64))*rainClock)%1;
+  const y=481+220*rng(i+823),k=clamp((y-474)/203);
+  const x=537-k*124+(434+352*k)*rng(i+374);
+  if(x>858&&x<1005&&y<627||x>1008&&y<575||x<514&&y<535)continue;
+  const radius=(3+u*(14+19*k))*(.56+.71*rng(i+12));
+  const col=t>.36&&i%4===0?dropsWarm:dropsCool;
+  ring(x,y,radius,(1-u)*(.47+.22*k),col,.166+.083*k);
+  if(u>.2&&i%2===0)ring(x,y,radius*.61,.35*(1-u),'#f4ffff',.184);
+  if(u<.24){
+   const v=u/.24,s=sin(PI*v);
+   dot(x-1,y-1,2+2*k,s*.9,'#ffffff');
+   for(let d of [-1,1])inkLine([[x+d*v*6,y-2-s*(4+7*k)],[x+d*(v*6+1),y-s*(4+6*k)]],1.35,(i%2?col:'#ffefca'),1-v)
+  }
+ }
+ if(quiet)return;
+ // 伞下的人在街面留出干处，水滴落在裙摆两边，而非穿过人影。
+ for(let i=0;i<11;i++){
+  const x=520+57*i,u=(T*.78+rng(i+112))%1;
+  const y=654+31*rng(i+54)+3*u;
+  inkLine([[x-8*u,y],[x+12*u,y]],1.6,'#fffbeb',sin(PI*u)*.58);
+ }
+}
+function eaveFalls(T,t){
+ const color=t>.45?dropsWarm:dropsEave,wind=rainSlope(T);
+ for(let i=0;i<32;i++){
+  const x=989+14.05*i,y=eaveY(x)-3+2*sin(.53*i);
+  const u=(rainClock*(.8+.73*rng(i+422))+rng(i+386))%1;
+  const flow=i%6===0||i===3||i===22;
+  const floor=515+(x-984)*.129;
+  if(flow){
+   // 瓦沟出水分成一段亮水线和数枚加速的水珠。
+   const length=38+16*sin(T*4.33+i)+22*weather;
+   inkLine([[x-1,y-7],[x,y+4],[x+wind*length*.22,y+length]],1.67,color,.51);
+   inkLine([[x+2,y+5],[x+2+wind*length*.25,y+length*.78]],.92,'#c3eefa',.76);
+   for(let j=0;j<4;j++){
+    const f=(u+j*.25)%1,v=f*f*(floor-y);
+    if(v<length-6)continue;
+    const dx=wind*v*.38;
+    inkLine([[x+dx,y+v-9-10*f],[x+dx-1,y+v]],1.7,color,.64*(1-smooth((f-.92)*12)))
+   }
+  }
+  const speed=u*u,dy=(floor-y)*speed;
+  const px=x+wind*dy*.45;
+  if(u<.86)inkLine([[px,y+dy],[px+.5,y+dy+3+11*u]],1.47,color,.82*(1-u*.52));
+  if(u>.85){
+   const v=(u-.85)/.15;
+   ring(x+wind*(floor-y)*.42,floor,3+v*18,.66*(1-v),color,.28)
+  }
+ }
+}
+function capRain(T,t){
+ const shade=t>.48?dropsWarm:dropsEave;
+ c.save();c.lineCap='round';
+ // 半径和高度沿用纸伞的抛物面方程。水沿旋转中的同一根伞骨走到伞缘。
+ for(let i=0;i<29;i++){
+  const a=cap.angle+(i*13%36)*PI/18;
+  const front=sin(a),f=(rainClock*(1+rng(i+64)*.87)+rng(i+321))%1;
+  if(front<-.47)continue;
+  function point(r){
+   return capPos(cos(a)*cap.r*r,cap.r*(front*r*(.387+cap.tilt)-.277*(1-r*r)))
+  }
+  const start=.25+.52*rng(i+1);
+  const p=point(start+(1-start)*f*f),q=point(start+(1-start)*Math.pow(Math.max(0,f-.12),2));
+  if(f<.22){
+   const v=f/.22;
+   c.save();c.translate(...p);c.rotate(.28*cos(a));
+   ring(0,0,1+v*9,.86*(1-v),shade,.32);
+   for(let j of [-1,1])dot(j*6*v,-8*sin(v*PI),1.8,.87*(1-v));
+   c.restore()
+  }else{
+   inkLine([q,p],1.09,shade,.54);
+   dot(p[0]-1,p[1]-1,1.7+f,.97,'#f5ffff')
+  }
+ }
+ c.restore()
+}
+function canopyRunoff(T,t){
+ const shade=t>.45?dropsWarm:dropsEave;
+ for(let i=0;i<23;i++){
+  const k=(rainClock*(.91+.65*rng(i+124))+rng(i+41))%1;
+  // 离开伞骨后水珠保持切向速度，同时受横风和重力影响。
+  const a=(.045+.915*(i/22))*PI;
+  const [x,y]=rim(a),v=k*k;
+  const dx=clamp(-cap.omega*9*sin(a),-36,36)*k+rainSlope(T)*v*65+13*k*cos(a);
+  const dy=303*v;
+  if(x+dx>860&&x+dx<987&&dy>23)continue;
+  if(k>.067&&k<.94){
+   inkLine([[x+dx,y+dy],[x+dx-.66,y+dy+4+10*k]],i%4?1.58:2.4,shade,.83*(1-smooth((k-.68)*3.6)));
+   if(i%3===0)dot(x+dx-1,y+dy+6+8*k,2,.78*(1-k),'#fbffff')
+  }
+ }
 }
 
 // Interaction targets use original coordinates, independent of the displayed pixel ratio.
@@ -1930,11 +2458,11 @@ const snowSites=[
 ], rainSites=[
  ['parasol','朱伞',876,278,173,99,'按住朱伞左右转动，松手甩开雨珠'],
  ['silk','彩锦',1318,371,140,113,'选一匹锦，给伞和雨丝染色'],
- ['roof','檐滴',1175,285,204,36,'沿檐滑动，奏一串雨音'],
- ['gate','回音',611,405,76,86,'点拱门，听巷中的回音'],
- ['spire','远塔',749,175,63,75,'点远塔，唤一阵急雨'],
+ ['roof','檐滴',1181,257,216,31,'沿檐滑动，奏一串雨音'],
+ ['gate','桥音',606,289,97,71,'点拱桥，听雨声过桥'],
+ ['spire','远塔',803,54,72,108,'点远塔，唤一阵急雨'],
  ['wind','垂柳',347,246,212,134,'轻拂柳梢，改变风向'],
- ['shop','窗灯',1197,199,182,67,'点亮或熄灭织坊的窗灯'],
+ ['shop','织坊',1111,365,92,81,'轻点织机，收放坊中灯火'],
  ['chrys','白菊',1353,533,130,70,'轻触白菊，让花开进倒影'],
  ['lantern','石灯',368,511,80,85,'点亮或熄灭石灯'],
  ['street','五音',712,641,365,54,'横划积水，奏一段五音']
@@ -1956,7 +2484,7 @@ function guidance(k){
  if(k==='branch'&&done)return '轻拂梅枝，落一阵花雨';
  if(k==='cage'&&birdOut)return '轻唤枝上小鸟，飞回金笼';
  if(k==='parasol'&&done)return '左右转伞，用力一拨甩出雨珠';
- if(k==='gate'&&historyNotes.length)return '轻点拱门，回放刚才的旋律';
+ if(k==='gate'&&historyNotes.length)return '轻点拱桥，回放刚才的旋律';
  if(k==='wind'&&windOn)return '再拂柳梢，让斜雨归直';
  if(k==='spire'&&time-stormAt<7)return '再点远塔，让雨势渐缓';
  return sites.find(s=>s[0]===k)?.[6]
@@ -1965,7 +2493,7 @@ function announce(msg,duration=2){
  feedback=msg;expires=time+duration;label()
 }
 function label(){
- const cues=rain?['转动朱伞，松手让雨落成锦','伞沿飞雨，落地成珠','彩经随雨，白纬穿巷','秋菊入水，满城织锦','沿檐作曲，轻点拱门听回音']:['轻点冰上红梅，看它飞回枝头','落梅归枝，雪落无声','金丝沿枝，万蕊迎春','冬至阳生，雪岭初明','在冰面画梅，轻点金笼放鸟'];
+ const cues=rain?['转动朱伞，松手让雨落成锦','伞沿飞雨，落地成珠','彩经随雨，白纬穿巷','秋菊入水，满城织锦','沿檐作曲，轻点拱桥听回音']:['轻点冰上红梅，看它飞回枝头','落梅归枝，雪落无声','金丝沿枝，万蕊迎春','冬至阳生，雪岭初明','在冰面画梅，轻点金笼放鸟'];
  let msg=cues[phase];
  if(phase===0||phase===4||rain&&expires>time){
   if(hints) msg='轻触标记探索画卷　·　'+seen.size+' / '+currentSites().length;
@@ -1995,7 +2523,9 @@ async function select(volume){
  reset();let pair=await Promise.all(art[title].map(async src=>{let i=new Image();i.src=src;await i.decode();return i}));
  if(id!==loadId)return;
  await trimReady;if(id!==loadId)return;
- pics=rain?pair:pair.map(openMountainPass);prepareLayers();if(gl){makeMesh();pics.forEach((p,i)=>upload(i,p))}
+ pics=rain?pair.slice(0,2):pair.map(openMountainPass);
+ if(rain)prepareCity(pair[2],pair[3]);
+ prepareLayers();if(gl){makeMesh();pics.forEach((p,i)=>upload(i,p))}
  ready=true;effects(0);render(0);
 }
 function begin(start=ice){
@@ -2027,7 +2557,7 @@ function extra(k,x,y){
  }
  switch(k){
   case 'house':case 'shop':
-   lit=!lit;note(lit?493.88:293.66,.02,.066,2,.6);
+   lit=!lit;if(rain)loomAt=time;note(lit?493.88:293.66,.02,.066,2,.6);
    if(!rain&&lit)pulse('lantern',1374,286);
    announce(rain?(lit?'窗灯映入雨巷':'一窗灯息，雨声更近'):(lit?'雪亭掌灯':'静候月色入亭'));break;
   case 'cage':
@@ -2086,7 +2616,7 @@ function strike(key,x,y,force=false){
   if(roof)playRoof(a);else playRoad(a,true,a===i?x:undefined,y);
   if(a===i)break;a+=Math.sign(i-a)
  }
- active=i;announce(tones[i]+'　·　点拱门重听',1.35)
+ active=i;announce(tones[i]+'　·　点拱桥重听',1.35)
 }
 function atSite(x,y){
  if(!rain&&age>=0&&!done)return '';
@@ -2099,9 +2629,10 @@ function atSite(x,y){
  if(!rain&&done&&x>396&&x<989&&y>=517&&y<697)return 'frost';
 
  if(rain){
-  if(x>=984&&x<=1460&&Math.abs(y-eaveY(x))<33)return 'roof';
-  if(x>1199&&x<1436&&y>301&&y<472)return 'silk';
-  if(x>1001&&x<1513&&y>111&&y<250)return 'shop';
+  if(x>=977&&x<=1466&&Math.abs(y-eaveY(x))<26)return 'roof';
+  if(x>1218&&x<1436&&y>268&&y<484)return 'silk';
+  if(x>1041&&x<=1218&&y>294&&y<480)return 'shop';
+  if(x>532&&x<704&&y>226&&y<371)return 'gate';
   if(x>430&&x<1220&&y>624&&y<708||x>489&&x<847&&y>498&&y<650)return 'street';
  }
  for(const [k,,cx,cy,rx,ry] of currentSites()){
@@ -2199,7 +2730,7 @@ $('origin').onclick=()=>{
  const ps=dialog.querySelectorAll('p');
  ps[0].textContent=rain?'晚清三绝之雨丝锦　·　成都博物馆刊载':'明 · 太子绵羊锦（复制）　·　成都蜀锦织绣博物馆藏';
  dialog.querySelector('img').src=silk[+rain];
- ps[1].textContent=rain?'彩经与白经宽窄相间，像密密疏疏的雨脚。横拨朱伞，石板路上渐渐映出原锦里的玫红、墨翠、绛红和白菊。沿屋檐或路面划出五音，点拱门重听最近十二音。':'冬至过后，白昼渐长。借羊与阳的谐音，骑羊太子寄托着冬至阳生的祝愿。送落梅回枝，细看骑羊纹如何顺着枝干织成。冰上可以画梅，金笼里的小鸟也能在枝头和笼间往返。';
+ ps[1].textContent=rain?'彩经与白经宽窄相间，像密密疏疏的雨脚。横拨朱伞，石板路上渐渐映出原锦里的玫红、墨翠、绛红和白菊。沿屋檐或路面划出五音，点拱桥重听最近十二音。':'冬至过后，白昼渐长。借羊与阳的谐音，骑羊太子寄托着冬至阳生的祝愿。送落梅回枝，细看骑羊纹如何顺着枝干织成。冰上可以画梅，金笼里的小鸟也能在枝头和笼间往返。';
  dialog.showModal()
 };
 }
@@ -2254,6 +2785,12 @@ function effects(t,guides=true){
 }
 const sceneTime=()=>age<0?0:quiet?1:clamp(age/(rain?4.35:5.25));
 let last=0;
+function advanceSky(ts){
+ if(!last||document.hidden){last=ts;return}
+ const dt=clamp((ts-last)/1000,0,.12);
+ time+=dt;if(rain&&!quiet)rainClock+=dt;
+ last=ts
+}
 function tick(ts){
  if(!host)requestAnimationFrame(tick);
  if(!ready||document.hidden||dialog?.open){last=ts;return}
@@ -2268,7 +2805,7 @@ function tick(ts){
  const storm=time-stormAt;
  weather=smooth(storm*1.5)*(1-smooth((storm-4.4)/2.6));
  flash=quiet?0:exp(-Math.pow((storm-.5)*5,2))*.53;
- if(!quiet)rainClock+=dt*(1+weather*.49);
+ if(!quiet&&rain)rainClock+=dt*(1+weather*.49);
  if(mist&&rain)mist.g.gain.setTargetAtTime(.049+.031*weather+.016*gust-.019*well,audio.currentTime,.2);
  if(age>=0)age+=dt;stormTick(dt);
  if(expires>0&&time>expires){expires=0;label()}
@@ -2316,15 +2853,15 @@ if(!host){select();requestAnimationFrame(tick)}
   function present(progress, interactive, studying) {
     const visible = ready && progress > .001;
     unfold = progress;
+    if(ready&&!interactive&&!studying)advanceSky(performance.now());
     cv.hidden = veil.hidden = !visible;
     // 观锦、放平、立景和收卷共用天幕。只有前面的景物参与淡入。
-    skyScreen.hidden = !visible && !(rain && ready);
-    if (rain && ready && !visible) paintSky(sceneTime());
+    skyScreen.hidden = !ready;
+    if (ready && !visible) paintSky(sceneTime());
     if (!visible) return;
     const k = smooth(progress/revealEnd);
     cv.style.opacity = k;
     veil.style.opacity = smooth((progress-.12)/.44);
-    if (!rain) skyScreen.style.opacity = k;
     cv.style.pointerEvents = interactive ? 'auto' : 'none';
     if (!interactive || studying) drawStill(studying);
   }
@@ -2345,14 +2882,14 @@ if(!host){select();requestAnimationFrame(tick)}
   return {
     load(id,enabled) {
       stop();
-      // 某些浏览器禁止 file: 页面将邻近 PNG 上传为纹理。只有双击分文件入口时，
+      // 某些浏览器禁止 file: 页面将相邻图片上传为纹理。只有双击分文件入口时，
       // 通过同仓库的离线合订页打开指定卷，开发服务器仍读取独立原画。
       if (location.protocol === 'file:' && art[names[0]][0].startsWith('雪与雨/画面/')) {
         location.replace('../纹生·星汉长明.html' + location.search + '#v' + id);
         return;
       }
-      // 画台自成一个层叠上下文。卷六把天幕放到原锦和立景的共同下层。
-      skyScreen.style.zIndex=id===6?'-1':'auto';
+      // 画台自成一个层叠上下文。两卷的天幕在原锦和立景的共同下层。
+      skyScreen.style.zIndex='-1';
       skyScreen.style.opacity='1';
       music = enabled;
       select(id).catch(e => host.error(e));
@@ -2380,7 +2917,7 @@ if(!host){select();requestAnimationFrame(tick)}
     activate(id){const s=currentSites().find(s=>s[0]===id);if(s)keyboardAction(s)},
     get ready(){return ready},
     get state(){
-      return {ready,phase,completed:done,layerCount:cards.length,activated:[phase>=1,phase>=2,phase>=3],
+      return {ready,phase,completed:done,layerCount:cards.length+(rain?cityLayers.length:0),activated:[phase>=1,phase>=2,phase>=3],
         sites:[...seen],dye,lit,birdOut,strokes:traces.length,notes:historyNotes.map(q=>q.i),
         angle:cap.angle,droplets:beads.length,site5,tilt:theta,pitch:pitchView};
     }

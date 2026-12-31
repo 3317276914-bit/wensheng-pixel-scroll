@@ -10,11 +10,11 @@ const snowSites=[
 ], rainSites=[
  ['parasol','朱伞',876,278,173,99,'按住朱伞左右转动，松手甩开雨珠'],
  ['silk','彩锦',1318,371,140,113,'选一匹锦，给伞和雨丝染色'],
- ['roof','檐滴',1175,285,204,36,'沿檐滑动，奏一串雨音'],
- ['gate','回音',611,405,76,86,'点拱门，听巷中的回音'],
- ['spire','远塔',749,175,63,75,'点远塔，唤一阵急雨'],
+ ['roof','檐滴',1181,257,216,31,'沿檐滑动，奏一串雨音'],
+ ['gate','桥音',606,289,97,71,'点拱桥，听雨声过桥'],
+ ['spire','远塔',803,54,72,108,'点远塔，唤一阵急雨'],
  ['wind','垂柳',347,246,212,134,'轻拂柳梢，改变风向'],
- ['shop','窗灯',1197,199,182,67,'点亮或熄灭织坊的窗灯'],
+ ['shop','织坊',1111,365,92,81,'轻点织机，收放坊中灯火'],
  ['chrys','白菊',1353,533,130,70,'轻触白菊，让花开进倒影'],
  ['lantern','石灯',368,511,80,85,'点亮或熄灭石灯'],
  ['street','五音',712,641,365,54,'横划积水，奏一段五音']
@@ -36,7 +36,7 @@ function guidance(k){
  if(k==='branch'&&done)return '轻拂梅枝，落一阵花雨';
  if(k==='cage'&&birdOut)return '轻唤枝上小鸟，飞回金笼';
  if(k==='parasol'&&done)return '左右转伞，用力一拨甩出雨珠';
- if(k==='gate'&&historyNotes.length)return '轻点拱门，回放刚才的旋律';
+ if(k==='gate'&&historyNotes.length)return '轻点拱桥，回放刚才的旋律';
  if(k==='wind'&&windOn)return '再拂柳梢，让斜雨归直';
  if(k==='spire'&&time-stormAt<7)return '再点远塔，让雨势渐缓';
  return sites.find(s=>s[0]===k)?.[6]
@@ -45,7 +45,7 @@ function announce(msg,duration=2){
  feedback=msg;expires=time+duration;label()
 }
 function label(){
- const cues=rain?['转动朱伞，松手让雨落成锦','伞沿飞雨，落地成珠','彩经随雨，白纬穿巷','秋菊入水，满城织锦','沿檐作曲，轻点拱门听回音']:['轻点冰上红梅，看它飞回枝头','落梅归枝，雪落无声','金丝沿枝，万蕊迎春','冬至阳生，雪岭初明','在冰面画梅，轻点金笼放鸟'];
+ const cues=rain?['转动朱伞，松手让雨落成锦','伞沿飞雨，落地成珠','彩经随雨，白纬穿巷','秋菊入水，满城织锦','沿檐作曲，轻点拱桥听回音']:['轻点冰上红梅，看它飞回枝头','落梅归枝，雪落无声','金丝沿枝，万蕊迎春','冬至阳生，雪岭初明','在冰面画梅，轻点金笼放鸟'];
  let msg=cues[phase];
  if(phase===0||phase===4||rain&&expires>time){
   if(hints) msg='轻触标记探索画卷　·　'+seen.size+' / '+currentSites().length;
@@ -75,7 +75,9 @@ async function select(volume){
  reset();let pair=await Promise.all(art[title].map(async src=>{let i=new Image();i.src=src;await i.decode();return i}));
  if(id!==loadId)return;
  await trimReady;if(id!==loadId)return;
- pics=rain?pair:pair.map(openMountainPass);prepareLayers();if(gl){makeMesh();pics.forEach((p,i)=>upload(i,p))}
+ pics=rain?pair.slice(0,2):pair.map(openMountainPass);
+ if(rain)prepareCity(pair[2],pair[3]);
+ prepareLayers();if(gl){makeMesh();pics.forEach((p,i)=>upload(i,p))}
  ready=true;effects(0);render(0);
 }
 function begin(start=ice){
@@ -107,7 +109,7 @@ function extra(k,x,y){
  }
  switch(k){
   case 'house':case 'shop':
-   lit=!lit;note(lit?493.88:293.66,.02,.066,2,.6);
+   lit=!lit;if(rain)loomAt=time;note(lit?493.88:293.66,.02,.066,2,.6);
    if(!rain&&lit)pulse('lantern',1374,286);
    announce(rain?(lit?'窗灯映入雨巷':'一窗灯息，雨声更近'):(lit?'雪亭掌灯':'静候月色入亭'));break;
   case 'cage':
@@ -166,7 +168,7 @@ function strike(key,x,y,force=false){
   if(roof)playRoof(a);else playRoad(a,true,a===i?x:undefined,y);
   if(a===i)break;a+=Math.sign(i-a)
  }
- active=i;announce(tones[i]+'　·　点拱门重听',1.35)
+ active=i;announce(tones[i]+'　·　点拱桥重听',1.35)
 }
 function atSite(x,y){
  if(!rain&&age>=0&&!done)return '';
@@ -179,9 +181,10 @@ function atSite(x,y){
  if(!rain&&done&&x>396&&x<989&&y>=517&&y<697)return 'frost';
 
  if(rain){
-  if(x>=984&&x<=1460&&Math.abs(y-eaveY(x))<33)return 'roof';
-  if(x>1199&&x<1436&&y>301&&y<472)return 'silk';
-  if(x>1001&&x<1513&&y>111&&y<250)return 'shop';
+  if(x>=977&&x<=1466&&Math.abs(y-eaveY(x))<26)return 'roof';
+  if(x>1218&&x<1436&&y>268&&y<484)return 'silk';
+  if(x>1041&&x<=1218&&y>294&&y<480)return 'shop';
+  if(x>532&&x<704&&y>226&&y<371)return 'gate';
   if(x>430&&x<1220&&y>624&&y<708||x>489&&x<847&&y>498&&y<650)return 'street';
  }
  for(const [k,,cx,cy,rx,ry] of currentSites()){
@@ -279,7 +282,7 @@ $('origin').onclick=()=>{
  const ps=dialog.querySelectorAll('p');
  ps[0].textContent=rain?'晚清三绝之雨丝锦　·　成都博物馆刊载':'明 · 太子绵羊锦（复制）　·　成都蜀锦织绣博物馆藏';
  dialog.querySelector('img').src=silk[+rain];
- ps[1].textContent=rain?'彩经与白经宽窄相间，像密密疏疏的雨脚。横拨朱伞，石板路上渐渐映出原锦里的玫红、墨翠、绛红和白菊。沿屋檐或路面划出五音，点拱门重听最近十二音。':'冬至过后，白昼渐长。借羊与阳的谐音，骑羊太子寄托着冬至阳生的祝愿。送落梅回枝，细看骑羊纹如何顺着枝干织成。冰上可以画梅，金笼里的小鸟也能在枝头和笼间往返。';
+ ps[1].textContent=rain?'彩经与白经宽窄相间，像密密疏疏的雨脚。横拨朱伞，石板路上渐渐映出原锦里的玫红、墨翠、绛红和白菊。沿屋檐或路面划出五音，点拱桥重听最近十二音。':'冬至过后，白昼渐长。借羊与阳的谐音，骑羊太子寄托着冬至阳生的祝愿。送落梅回枝，细看骑羊纹如何顺着枝干织成。冰上可以画梅，金笼里的小鸟也能在枝头和笼间往返。';
  dialog.showModal()
 };
 }
@@ -334,6 +337,12 @@ function effects(t,guides=true){
 }
 const sceneTime=()=>age<0?0:quiet?1:clamp(age/(rain?4.35:5.25));
 let last=0;
+function advanceSky(ts){
+ if(!last||document.hidden){last=ts;return}
+ const dt=clamp((ts-last)/1000,0,.12);
+ time+=dt;if(rain&&!quiet)rainClock+=dt;
+ last=ts
+}
 function tick(ts){
  if(!host)requestAnimationFrame(tick);
  if(!ready||document.hidden||dialog?.open){last=ts;return}
@@ -348,7 +357,7 @@ function tick(ts){
  const storm=time-stormAt;
  weather=smooth(storm*1.5)*(1-smooth((storm-4.4)/2.6));
  flash=quiet?0:exp(-Math.pow((storm-.5)*5,2))*.53;
- if(!quiet)rainClock+=dt*(1+weather*.49);
+ if(!quiet&&rain)rainClock+=dt*(1+weather*.49);
  if(mist&&rain)mist.g.gain.setTargetAtTime(.049+.031*weather+.016*gust-.019*well,audio.currentTime,.2);
  if(age>=0)age+=dt;stormTick(dt);
  if(expires>0&&time>expires){expires=0;label()}

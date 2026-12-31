@@ -2,7 +2,7 @@
 const J={base:0,back:1,neck:2,rider:3,face:4,pole:5,cage:6,ear:7,tail:8,
  plum:9,tip:10,blossom:11,twig:12,pine:13,spruce:14,lBamboo:15,rBamboo:16,
  berries:17,fruit:18,reed:19,willow:20,wisp:21,willowR:22,lotus:23,
- chrys:24,hem:25,ribbon:26,awning:27};
+ chrys:24,hem:25,ribbon:26,awning:27,shoulder:28,tress:29,lamp:30,flag:31};
 const joints=new Float32Array(4*Object.keys(J).length);
 let breeze=0,squall=0,nod=0,breath=0,ramTap=-30,shakeAt=-30;
 function joint(i,x,y,angle,dx=0,dy=0,parent=0){
@@ -88,18 +88,82 @@ function skin(id,x,y){
 }
 function skinSize(id){
  return id==='骑羊太子'||id==='持伞人'?4:
- ['柳梢','梅枝','低枝','亭后松','小松','左竹','右竹','南天竹','红果','雪坡','灯前荷叶','菊花'].includes(id)?16:0
+ ['柳梢','梅枝','低枝','亭后松','小松','左竹','右竹','南天竹','红果','雪坡','灯前荷叶','菊花','织坊'].includes(id)?16:0
 }
 
-// 简化投影也让树梢和羊背有独立的支点。
+// Canvas 2D 下对人物和压在卷边的小幅花木做逐像素反向投影，沿用同一套骨骼。
+// 轮廓外保留活动余量，羊低头、笼子摆动时仍能命中原来的图素，蹄子不跟羊背平移。
+function posedCanvas(id,box,tiles){
+ const [l,a,r,b]=box,w=r-l,h=b-a,size=w*h;
+ const bind=new Uint8Array(size*3),surface=sprite(w,h,()=>{}),ctx=surface.getContext('2d');
+ const frames=tiles.map(s=>s.getContext('2d').getImageData(0,0,w,h).data);
+ const [opening,finish]=frames,frame=ctx.createImageData(w,h);
+ for(let y=0,j=0;y<h;y++)for(let x=0;x<w;x++,j+=3){
+  const [p,q,k]=skin(id,l+x,a+y);
+  bind[j]=p*4;bind[j+1]=q*4;bind[j+2]=Math.round(k*255)
+ }
+ return t=>{
+  const out=frame.data;
+  out.fill(0);
+  for(let y=0,j=0,f=0;y<h;y++)for(let x=0;x<w;x++,j+=3,f+=4){
+   const p=bind[j],q=bind[j+1],u=bind[j+2]/255,v=1-u;
+   const dx=joints[p+2]*v+joints[q+2]*u,dy=joints[p+3]*v+joints[q+3]*u;
+   const C=1+joints[p]*v+joints[q]*u,S=joints[p+1]*v+joints[q+1]*u;
+   const X=x+l-dx,Y=y+a-dy,den=C*C+S*S;
+   const sx=Math.round((C*X+S*Y)/den)-l,sy=Math.round((C*Y-S*X)/den)-a;
+   if(sx<0||sx>=w||sy<0||sy>=h)continue;
+   const k=4*(sy*w+sx);
+   if(opening[k+3]+finish[k+3]===0)continue;
+   for(let i=0;i<4;i++)out[f+i]=opening[k+i]*(1-t)+finish[k+i]*t
+  }
+  ctx.putImageData(frame,0,0);
+  return surface
+ }
+}
+// 简化投影也让树梢有独立的支点。
 function flatMotion(id,l,a,r,b){
  const x=(l+r)/2,y=a+(b-a)*.31;
  const [i,j,w]=skin(id,x,y),bone=w>.45?j:i;
- const jointId=id==='骑羊太子'?J.back:bone;
+ const jointId=id==='梅枝'?J.plum:id==='柳梢'?J.willow:bone;
  if(!jointId)return;
  const [u,v]=posed(jointId,x,y),s=joints[jointId*4+1];
  flat.translate(uprightX(u,v,id),stageY(v));
  flat.rotate(s);flat.translate(-uprightX(x,y,id),-stageY(y));
 }
-function poseStreet(T){}
-function streetSkin(){return [0,0,0]}
+function poseStreet(T){
+ const breezeL=.71*windWave(T-.46)+squall,side=gust-.17;
+ joint(J.willow,287,377,-.018*breeze-.047*side);
+ joint(J.wisp,248,204,.076*breeze+.136*side,0,0,J.willow);
+ joint(J.willowR,423,236,.082*breezeL+.119*side,0,0,J.willow);
+ joint(J.lotus,286,682,-.046*breeze-.072*gust);
+ joint(J.chrys,1390,601,-.044*breezeL-.052*gust);
+ joint(J.shoulder,909,492,.011*cos(T*1.57),0,1.65*sin(1.62*T));
+ joint(J.tress,922,390,.064*sin(T*1.58)+.032*sin(T*.77),0,0,J.shoulder);
+ joint(J.ribbon,931,373,.18*breezeL+.14*gust,0,0,J.tress);
+ joint(J.hem,932,436,-.029*windWave(T-.75)+.024*gust);
+ joint(J.awning,1291,290,-.017*breezeL+.019*gust);
+ joint(J.flag,1406,271,-.024*windWave(T-.92)+.024*gust);
+ joint(J.lamp,1046,298,.057*breeze+.06*gust)
+}
+function streetSkin(id,x,y){
+ const mix=(a,b,k)=>[a,b,smooth(k)],base=(i,k)=>mix(0,i,k);
+ switch(id){
+  case '柳梢':{
+   const droop=(y-178-Math.abs(x-305)*.24)/124;
+   if(x>342)return mix(J.willow,J.willowR,Math.min((x-342)/70,droop+.07));
+   return mix(J.willow,J.wisp,Math.max((274-x)/95,Math.min((x-244)/80,droop)))
+  }
+  case '灯前荷叶':return base(J.lotus,Math.min((661-y)/100,(x-156)/67,(355-x)/62));
+  case '菊花':return base(J.chrys,Math.min((592-y)/95,(1454-x)/57));
+  case '持伞人':
+   if(y<381&&x<941)return mix(J.shoulder,J.tress,(388-y)/14);
+   if(x>934&&y<438)return mix(J.shoulder,J.ribbon,(x-934)/15);
+   if(y<492)return base(J.shoulder,Math.min((x-879)/26,(492-y)/48));
+   if(x>936)return base(J.hem,Math.min((x-936)/35,(613-y)/34,(y-490)/47));
+   break;
+  case '织坊':
+   if(x>1228&&x<1436)return base(x>1356?J.flag:J.awning,Math.min((y-297)/147,(522-y)/28,(1438-x)/25,(x-1228)/23));
+   if(x<1100)return base(J.lamp,Math.min((y-285)/28,(389-y)/37,(x-1020)/26,(1100-x)/20));
+ }
+ return [0,0,0]
+}

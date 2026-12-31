@@ -4,7 +4,9 @@ const layer=()=>Object.assign(document.createElement('canvas'),{width:W,height:H
 let c=fx.getContext('2d');
 const gl=cv.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true}),flat=gl?null:cv.getContext('2d');
 const names=['踏雪寻梅','锦城听雨'], clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),smooth=t=>(t=clamp(t),t*t*(3-2*t)),{sin,cos,PI,hypot,exp}=Math;
-const quiet=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// 默认遵循设备设置，带 motion=on 的动态预览可显式选择完整动作。
+const motionMode=new URLSearchParams(location.search).get('motion');
+const quiet=motionMode==='off'||(motionMode!=='on'&&matchMedia('(prefers-reduced-motion:reduce)').matches);
 let rain=false,pics=[],ready=false,loadId=0,theta=0,target=0,pitchView=0,pitchGoal=0,time=0,age=-1,done=false,events=[],drag=null,hints=0,gesture=0,active=0,phase=0;
 let lamp=1,lit=true,gust=0,weather=0,dye=-1,flash=0;
 const VS=`#version 300 es
@@ -39,7 +41,7 @@ const FS=`#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 outColor;
-uniform sampler2D a,b,fx,cuts,frameTex,propTex;
+uniform sampler2D a,b,fx,cuts,frameTex,propTex,shopTex,quayTex;
 uniform int plane;
 uniform float reveal;
 uniform vec4 box;
@@ -55,26 +57,37 @@ void main(){
  if(plane==2){outColor=texture(fx,uv);outColor.a*=reveal;return;}
  vec4 mask=vec4(1.);
  vec2 src=uv*vec2(1672.,941.);
+ if(plane==7){
+  vec4 dock=texture(quayTex,vec2(uv.x,(src.y-375.)/124.));
+  dock.rgb*=vec3(1.+.21*t,.98+.21*t,1.+.08*t);
+  dock.rgb+=vec3(.22,.115,.00)*well*disk(src,vec2(656.,429.),vec2(200.,86.));
+  outColor=vec4(dock.rgb,dock.a*reveal);return;
+ }
  if(plane==6){
-  vec2 p=src;
-  if(p.y<130.){
-   float slope=abs(p.x-1420.)*.52-22.;
-   if(p.y<slope-5.||p.x>1549.||p.y>65.)discard;
-   vec2 st=vec2(1337.+.47*(p.x-1341.),max(18.,p.y-slope+18.))/vec2(1672.,941.);
-   vec3 col=mix(texture(a,st).rgb,texture(b,st).rgb,t);
-   outColor=vec4(p.y<slope?mix(vec3(.16,.18,.17),vec3(1.,.67,.15),t):col,reveal);
-  }else{
-   if(p.y<295.||p.x<1440.||p.x>1500.-(p.y-307.)*.18)discard;
-   vec2 st=vec2(1454.+mod(p.x,40.),267.+mod(p.y,72.))/vec2(1672.,941.);
-   outColor=vec4(mix(texture(a,st).rgb,texture(b,st).rgb,t)*.68,reveal);
-  }
-  return;
+  // 低檐织坊有独立的轮廓、屋瓦和灯影。染后的金线只沿瓦口和承重木构走。
+  vec2 st=(src-vec2(970.,78.))/vec2(539.,510.);
+  vec4 shop=texture(shopTex,st);
+  if(shop.a<.01)discard;
+  float x=src.x,y=src.y;
+  float silk=smoothstep(1213.,1237.,x)*(1.-smoothstep(1421.,1434.,x))*smoothstep(255.,285.,y);
+  float roof=1.-smoothstep(270.,294.,y+(x-977.)*.177);
+  float amber=smoothstep(.08,.43,shop.r-shop.b*.62);
+  float litRoom=(1.-silk*.85)*amber;
+  float weave=smoothstep(.48,.90,t);
+  vec3 col=shop.rgb*vec3(.87,.94,1.04);
+  col+=vec3(.15,.064,.008)*litRoom*lamp*(.77+.22*sin(3.71*clockTime)+.18*cos(clockTime*5.2));
+  col*=1.-(1.-lamp)*litRoom*vec3(.83,.72,.49);
+  float gleam=smoothstep(.031,.21,length(fwidth(col)));
+  col+=vec3(.38,.23,.047)*weave*gleam*(.08+.47*roof+.24*silk);
+  col+=vec3(.055,.12,.14)*roof*(.5+.36*sin(y*.056+x*.061+clockTime*1.71))*shop.b;
+  col+=flash*vec3(.14,.22,.29);
+  outColor=vec4(col,shop.a*reveal);return;
  }
  if(plane==1)mask=texture(cuts,(src-box.xy)/box.zw);
  else if(plane==4){
   // 远岭从山口向两侧延伸，补足花木、院墙后的景深。
   float x=src.x,y=src.y;
-  if(mode<.5){
+  {
    float sun=smoothstep(.58,.87,t);
    vec2 q=vec2(836.+(x-836.)*.86,y);
    if(q.x>1023.)q.x=2046.-q.x;
@@ -85,11 +98,6 @@ void main(){
    fade*=smoothstep(160.,230.,min(x,1672.-x)+(433.-y)*1.4);
    outColor=vec4(col,fade*reveal);return;
   }
-  float d=abs(2.*fract((x-912.)/302.)-1.);
-  vec2 st=vec2(789.+d*67.,clamp(y,224.,472.))/vec2(1672.,941.);
-  vec3 col=mix(texture(a,st).rgb,texture(b,st).rgb,smoothstep(.36,.86,t));
-  float fade=smoothstep(217.,289.,y)*smoothstep(194.,292.,min(x,1672.-x))*(1.-smoothstep(471.,495.,y));
-  outColor=vec4(col,fade*reveal);return;
  }else if(plane==5){
   float y=src.y;
   float band=mode>.5 ? 232.:285.;
@@ -200,7 +208,7 @@ function init(){
  for(const [name,n,off] of [['point',3,0],['coord',2,12],['bones',3,20]]){
   const attr=G.getAttribLocation(program,name);G.enableVertexAttribArray(attr);G.vertexAttribPointer(attr,n,G.FLOAT,false,32,off);
  }
- for(const [i,n] of ['a','b','fx','cuts','frameTex','propTex'].entries()){
+ for(const [i,n] of ['a','b','fx','cuts','frameTex','propTex','shopTex','quayTex'].entries()){
   const t=G.createTexture();tex.push(t);G.activeTexture(G.TEXTURE0+i);G.bindTexture(G.TEXTURE_2D,t);
   for(const k of [G.TEXTURE_MIN_FILTER,G.TEXTURE_MAG_FILTER])G.texParameteri(G.TEXTURE_2D,k,G.LINEAR);
   for(const k of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T])G.texParameteri(G.TEXTURE_2D,k,G.CLAMP_TO_EDGE);
@@ -224,7 +232,7 @@ function makeMesh(){
     row+=(y-row)*(1-smooth((edge-168)/188))*smooth((y-405)/64)
    }
    if(plane===0)vertices.push(x,y,y,x/W,y/H);
-   else vertices.push(uprightX(x,y,plane===3?'伞':plane===6?'侧墙':cards[index]?.id),stageY(y),stageY(row),x/W,y/H)
+   else vertices.push(uprightX(x,y,plane===3?'伞':cards[index]?.id),stageY(y),stageY(row),x/W,y/H)
    if(step)vertices.push(...skin(id,x,y));else vertices.push(0,0,0)
   }
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
@@ -233,15 +241,12 @@ function makeMesh(){
   passes.push({plane,start,count:vertices.length/8-start,index});
  }
  add(0,[0,350,W,833],null);
- add(4,[0,202,W,506],383);
+ if(!rain)add(4,[0,202,W,506],383);
  if(!rain)add(3,[460,270,1230,512],409);
  add(5,[0,421,W,rain?710:713],null);
  cards.forEach(({box,foot,id},i)=>{
-  if(id==='织坊'){
-   add(6,[1322,-35,1549,65],foot);
-   add(6,[1439,290,1510,500],foot)
-  }
-  add(1,box,foot,i)
+  if(id==='织坊')add(7,[236,375,1238,499],459);
+  add(id==='织坊'?6:1,box,foot,i)
  });
  add(2,[0,0,W,714],null);
  if(rain)add(3,[632,104,1116,401],616);
@@ -267,7 +272,7 @@ function render(t){
   gl.activeTexture(gl.TEXTURE3);
   const k=smooth((unfold-.04)/.92);
   for(const {plane,start,count,index} of passes){
-   if(index>=0){
+   if(index>=0&&plane!==6){
     const {tex,box:[l,top,r,b]}=fields[index];
     gl.bindTexture(gl.TEXTURE_2D,tex);
     gl.uniform4f(loc.box??=gl.getUniformLocation(program,'box'),l,top,r-l,b-top)
@@ -299,7 +304,7 @@ function drawFlat(t){
  place(383);
  // 远景顶部羽化到天幕，取景避开前排人物和塔尖。
  function haze(x,y,w,h,left,width){
-  const pad=rain?52:16;
+  const pad=16;
   for(let i=0;i<pad;i+=4){
    flat.globalAlpha=smooth(i/pad);
    flat.drawImage(art,x,y+i,w,4,left,stageY(y+i),width,4*heightScale()+.4)
@@ -307,32 +312,32 @@ function drawFlat(t){
   flat.globalAlpha=1;
   flat.drawImage(art,x,y+pad,w,h-pad,left,stageY(y+pad),width,(h-pad)*heightScale())
  }
- if(rain){
-  haze(486,219,227,255,414,321);
-  haze(779,212,73,262,733,253)
- }else{
+ if(!rain){
   haze(530,391,493,90,313,1046);
   flat.drawImage(parasolLayer,uprightX(0,392),stageY(0),W-2*uprightX(0,392),H*heightScale())
  }
  flat.restore();
- for(const {box:[l,a,r,b],sprites,foot,id,terrace} of cards){
-  if(!terrace)place(foot);
-  if(skinSize(id)&&!terrace)flatMotion(id,l,a,r,b);
+ for(const {box:[l,a,r,b],sprites,foot,id,terrace,pose} of cards){
   if(id==='织坊'){
-   const px=x=>uprightX(x,510,id);
-   flat.save();flat.beginPath();flat.moveTo(px(1323),stageY(30));
-   flat.lineTo(px(1420),stageY(-27));flat.lineTo(px(1546),stageY(41));
-   flat.lineTo(px(1546),stageY(67));flat.lineTo(px(1323),stageY(67));
-   flat.closePath();flat.clip();
-   flat.drawImage(art,1320,6,223,100,px(1323),stageY(-28),px(1547)-px(1323),96*heightScale());
-   flat.restore();
-   flat.fillStyle='#36252a';flat.fillRect(px(1448),stageY(266),31,146)
+   place(459);const x=uprightX(0,435);
+   flat.drawImage(quay,x,stageY(375),W-2*x,124*heightScale());flat.restore()
+  }
+  if(!terrace)place(foot);
+  if(skinSize(id)&&!terrace&&!pose)flatMotion(id,l,a,r,b);
+  const movingPart=pose?.(t);
+  if(id==='织坊'){
+   const x=uprightX(l,a,id);
+   flat.drawImage(cityShop,x,stageY(a),uprightX(r,a,id)-x,(b-a)*heightScale());
+   flat.restore();continue
   }
   const h=foot==null?5:b>440?10:b-a;
   for(let y=a;y<b;y+=h){
    const row=Math.min(h,b-y),mid=y+row/2;
    if(terrace)place(terraceDepth(mid));
    const x=uprightX(l,mid,id),w=uprightX(r,mid,id)-x;
+   if(movingPart){
+    flat.drawImage(movingPart,0,y-a,r-l,row,x,stageY(y),w,heightScale()*row+.53);continue
+   }
    for(const i of [0,1]){
     if(i===1&&t===0||i===0&&t===1)continue;
     flat.globalAlpha=i?t:1;
