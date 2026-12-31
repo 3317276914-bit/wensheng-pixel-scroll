@@ -28,12 +28,13 @@ function poseScene(T){
  // 羊嗅雪、侧耳，眼睛与鼻息跟着头的转轴。骑者的重心跟随羊背，手和笼子再依次接在身体上。
  const sniff=bellCurve(((T+.73)%7.7-2.42)/.69);
  const follow=bellCurve(((T+.73)%7.7-3.38)/.38);
- nod=.96*sniff+.32*follow+.92*click;
+ const call=time-runAt;
+ nod=.96*sniff+.32*follow+.92*click+.34*bellCurve((call+.24)/.17)-.46*bellCurve((call-.19)/.31);
  breath=sin(T*2.39)+.18*cos(T*4.78);
  joint(J.back,1126,646,.008*sin(1.5*T)-nod*.022,.72*sin(2.3*T),-2.35*breath+2.4*nod);
  joint(J.neck,1081,577,-.256*nod+.028*cos(2.67*T)+.049*sin(1.45*T),0,0,J.back);
  const lift=.5+.5*sin(T*1.23-.25),glance=bellCurve(((T+.32)%8.8-4.75)/1.46);
- joint(J.rider,1147,552,-.061*sin(1.64*T)+.032*nod-.062*glance,0,-.76*cos(2.67*T),J.back);
+ joint(J.rider,1147,552,-.061*sin(1.64*T)+.032*nod-.062*glance+.087*bellCurve((call-.14)/.47),0,-.76*cos(2.67*T),J.back);
  joint(J.face,1141,478,.115*glance-.096*nod+.062*sin(2.61*T),0,-.86*lift,J.rider);
  joint(J.pole,1107,505,-.06*cos(T*2.28)+.037*lift,0,0,J.rider);
  joint(J.cage,1210,467,.11*sin(T*2.61+.6)+.097*breeze+.035*sin(T*4.55),0,0,J.pole);

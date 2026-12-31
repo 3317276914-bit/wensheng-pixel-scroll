@@ -14,7 +14,11 @@ function ring(x,y,r,o,col='#fff3b8',aspect=.18){
  c.lineWidth=1.65;c.globalAlpha=clamp(o);c.strokeStyle=col;c.beginPath();c.ellipse(x,y,r,r*aspect,0,0,2*PI);c.stroke()
 }
 function petal(x,y,a,s){
- c.save();c.translate(x,y);c.rotate(a);c.scale(s,.6*s);c.fillStyle='#ac233f';c.fillRect(-4,-3,9,6);c.fillStyle='#fa4053';c.fillRect(-3,-4,6,6);c.fillStyle='#ffac85';c.fillRect(-2,-4,3,2);c.restore()
+ c.save();c.translate(x,y);c.rotate(a);c.scale(s,s*(.26+.74*Math.abs(cos(1.26*a))));
+ c.beginPath();c.moveTo(6,0);c.bezierCurveTo(1,-6,-7,-4,-5,0);c.bezierCurveTo(-8,4,2,5,6,0);
+ c.fillStyle='#ac233f';c.fill();c.fillStyle='#fa4053';
+ c.beginPath();c.moveTo(6,0);c.bezierCurveTo(1,-5,-7,-3,-5,0);c.quadraticCurveTo(-1,2,6,0);c.fill();
+ c.strokeStyle='#ffbb89';c.lineWidth=.95;c.beginPath();c.moveTo(-4,-1);c.quadraticCurveTo(-3,-3,1,-1.6);c.stroke();c.restore()
 }
 function pulse(kind,x,y,data={},delay=0){
  events.push({kind,x,y,at:time+delay,...data});
@@ -84,9 +88,9 @@ function drawPlumFlight(){
   icePlum(707,602-2*h,21.6+.92*h,.16*sin(1.24*u));
   return
  }
- if(!carried&&(age<0||age>1.36||quiet))return;
+ if(!carried&&(age<0||age>duration5+.31||quiet))return;
  let p=carried?[drag.px,drag.py]:flight(age/duration5,launch);
- let u=carried?.25:clamp(age/duration5),shine=carried?1:1-smooth((age-.93)/.38);
+ let u=carried?.25:clamp(age/duration5),shine=carried?1:1-smooth((age-duration5+.12)/.38);
  if(!carried){
   if(age<.88){
    const lift=smooth(age/.88);
@@ -134,8 +138,22 @@ function drawPlumFlight(){
   }
  }
 }
-function iceArea(){
- c.beginPath();c.moveTo(350,586);c.lineTo(511,562);c.lineTo(590,497);c.lineTo(907,496);c.lineTo(1007,539);c.lineTo(1004,635);c.lineTo(799,704);c.lineTo(580,700);c.lineTo(462,637);c.closePath();c.clip()
+const iceBank=[[350,586],[511,562],[590,497],[907,496],[1007,539],[1004,635],
+ [799,704],[580,700],[462,637]];
+const iceOutline=new Path2D();
+for(const [x,y] of iceBank)iceOutline.lineTo(x,y);
+iceOutline.closePath();
+function iceArea(){c.clip(iceOutline)}
+// 冰面水纹按 1:0.26 的椭圆投影。用同一条岸线限制波纹半径，近岸的光圈自然收口。
+function rippleRoom(x,y){
+ let room=150;
+ for(let i=0;i<iceBank.length;i++){
+  const [ax,ay]=iceBank[i],[bx,by]=iceBank[(i+1)%iceBank.length];
+  const dx=bx-ax,dy=(by-ay)/.26,px=x-ax,py=(y-ay)/.26;
+  const v=clamp((px*dx+py*dy)/(dx*dx+dy*dy));
+  room=Math.min(room,hypot(px-v*dx,py-v*dy))
+ }
+ return Math.max(0,room-2)
 }
 
 function iceBranch(line,alpha){
@@ -206,55 +224,21 @@ function flyingBird(){
  c.globalAlpha=1;
  winterBird(x,y,1.35-.22*sin(PI*u),rest||!birdOut?1:-1,rest?0:(-.28+.68*cos(PI*(birdOut?u:1-u)))*(birdOut?1:-1),sin(2*PI*5.2*time),rest)
 }
-function showFlock(d){
- for(let j=0;j<7;j++){
-  let t=(d-.24*j)/4.25;if(t<=0||t>=1)continue;
-  let x=1098-811*t+20*j,y=432-(189+13*j)*sin(2.11*t)-42*t+22*cos(j*3.55),s=.36+.64*sin(PI*t);
-  c.save();c.translate(x,y);c.scale(-s,s);c.globalAlpha=clamp(Math.min(t,1-t)*9);
-  const wing=sin(2*PI*t*(4+j*.15)+j);
-  for(let side of [-1,1]){
-   c.fillStyle=side===1?'#faf3df':'#a8b4d0';
-   c.beginPath();c.moveTo(-6,0);c.quadraticCurveTo(7,-13*wing,-20*side,-26*wing-3);c.lineTo(-18*side,-18*wing);c.lineTo(-9,3);c.fill();
-   inkLine([[-20*side,-25*wing-2],[-22*side,-22*wing],[-18*side,-17*wing]],2.5,'#41405c',c.globalAlpha);
-  }
-  inkLine([[-29,3],[-7,1]],1.3,'#353554',c.globalAlpha);
-  inkLine([[-12,1],[5,0],[13,-3],[18,-3]],3.5,'#f9e8d8',c.globalAlpha);
-  inkLine([[13,-3],[23,-4]],1.5,'#492f46',c.globalAlpha);
-  c.restore()
- }
-}
 function snowFX(t,T){
  snowScape(T,t);
- drawFrost(traces);
- if(!quiet&&age>1&&age<3.78){
-  let f=(age-1)/2.78;
-  const way=[...paths5[site5],[365,335],[330,415],[288,452],[322,506]];
-  for(let j=0;j<33;j++){
-   let u=(f*1.2-j/135)*10;if(u<0||u>=10)continue;
-   let i=Math.floor(u),[x,y]=way[i],[x1,y1]=way[i+1],v=u-i;
-   let px=x+(x1-x)*v,py=y+(y1-y)*v;
-   if(j===0)spark(px,py,9,1);
-   else if(j%5===0)glow(px,py,16,.42*(1-j/33));
-   dot(px,py,3,1-j/33)
-  }
-  for(let i=0;i<62;i++){
-   let x=251+768*rng(i+71),y=109+212*rng(i+5),a=1-Math.abs(f-Math.abs(x-bud[0])/835)/.13;
-   if(a>0)spark(x,y,4,a)
-  }
- }
- if(!quiet)glow(845,371,161,.36*sin(smooth((t-.58)/.38)*PI));
+ solsticeFX(t,T);
  if(lit)glow(1374,286,66,.085+.02*cos(T*2));
  if(!gl&&!lit){c.globalAlpha=.67;c.fillStyle='#151f42';c.fillRect(1328,254,84,91)}
  for(let e of events){
   let {kind,x,y,at}=e;const d=time-at;if(kind==='puff')[x,y]=posed(J.neck,1016,554);if(d<0)continue;
   if(kind==='branch'||kind==='powder'){
-   for(let i=0;i<54;i++){
+   for(let i=0;i<37;i++){
     const u=(d-rng(i+3)*.43)*(.31+.18*rng(i+8));
     if(u<0||u>1)continue;
-    const px=x+161*(rng(i)-.5)+u*105+41*sin(u*5+i),py=y+u*(681-y);
+    const px=x+156*(rng(i)-.5)+u*(50+208*rng(i+64))+51*sin(u*7+i)*u,py=y+u*(.38+.53*u)*(561-y+135*rng(i+60));
     c.globalAlpha=sin(PI*u);
     if(kind==='branch')petal(px,py,u*10+i,.72+rng(i+12)*.92);
-    else dot(px,py,2+Math.round(5*rng(i)),sin(PI*u),'#fffaff')
+    else c.drawImage(flakes[i%3+1],px-12,py-12,24,24)
    }
   }else if(kind==='puff'){
    for(let i=1;i<22;i++){
@@ -262,8 +246,7 @@ function snowFX(t,T){
     if(u<0||u>1)continue;
     glow(x-112*u+8*cos(i),y-24*u-28*u*u+14*sin(i)*u,5+24*u,.15*sin(PI*u),'#e4f6ff')
    }
-  }else if(kind==='flock')showFlock(d);
-  else if(kind==='lantern'){
+  }else if(kind==='lantern'){
    for(let i=0;i<8;i++)glow(1374-i*2+8*cos(i),358+i*13,17,clamp(1-4*Math.abs(d-i*.1)))
   }else if(kind==='chime')glow(x,y,37,clamp(.51*exp(-3*d)*(1+cos(9*d))));
  }

@@ -16,7 +16,7 @@ in vec3 bones;
 uniform vec4 joints[${Object.keys(J).length}];
 vec2 moveBy(vec4 joint,vec2 p){return mat2(joint.x,joint.y,-joint.y,joint.x)*p+joint.zw;}
 out vec2 uv;
-uniform float angle,elevation,rise;
+uniform float angle,elevation,rise,approach;
 void main(){
  uv=coord;
  // 相机的中心在绢面中间。卷面按同一平面旋转，所有景片绕自己的足线折起。
@@ -34,7 +34,8 @@ void main(){
  float yy=617.+zz*sin(pitch)-height*cos(pitch)-angle*angle*1150.-max(elevation,0.)*335.;
  // 展开时同一接缝只投影一次；先铺地面，再升起卷面以上的部分。
  yy+=(1.-rise)*min(0.,yy-556.)*(-.81);
- xx=-xx;
+ float zoom=1.+approach*(.82+.18*clamp((point.z-441.)/259.,0.,1.));
+ xx=-xx*zoom;yy=(yy-453.)*zoom+453.;
  gl_Position=vec4(xx/836.,1.-yy/470.5,0.,1.);
 }`;
 const FS=`#version 300 es
@@ -98,11 +99,11 @@ void main(){
  float water=0.;
  {
   float along=length((p-landing)*vec2(1.,1.23));
-  float tree=.181+.321*min(1.24,along/789.)+.014*sin(y*.066+x*.017);
+  float tree=.142+.286*min(1.24,along/789.)+.014*sin(y*.066+x*.017);
   float sky=.545+.15*length((p-vec2(842.,372.))*vec2(1.,1.2))/950.;
   float crown=(1.-smoothstep(1000.,1150.,x))*(1.-smoothstep(292.,360.,y))+(1.-smoothstep(410.,548.,x))*smoothstep(292.,360.,y);
   delay=mix(sky,tree,sat(crown));
-  span=.16;
+  span=.139;
   water=smoothstep(480.,526.,y)*(1.-smoothstep(638.,703.,y))*smoothstep(385.,580.,x)*(1.-smoothstep(958.,1016.,x));
   delay=mix(delay,.684+.11*sat((y-480.)/200.)+.022*fract(y*.125),water);
  }
@@ -174,7 +175,7 @@ function makeMesh(){
  }
  add(0,[0,350,W,833],null);
  add(4,[0,202,W,506],383);
- add(3,[460,270,1230,512],409);
+ add(3,[293,128,1230,512],409);
  add(5,[0,421,W,713],null);
  cards.forEach(({box,foot},i)=>add(1,box,foot,i));
  add(2,[0,0,W,714],null);
@@ -193,7 +194,7 @@ function render(t){
  if(rain)return;
  if(gl){
   gl.clear(gl.COLOR_BUFFER_BIT);upload(2,fx);
-  for(const [n,v] of Object.entries({angle:theta,elevation:pitchView,lamp,t,clockTime:quiet?0:time}))gl.uniform1f(loc[n]??=gl.getUniformLocation(program,n),v);
+  for(const [n,v] of Object.entries({angle:theta,elevation:pitchView,approach:solsticeLens(),lamp,t,clockTime:quiet?0:time}))gl.uniform1f(loc[n]??=gl.getUniformLocation(program,n),v);
   gl.uniform2f(loc.landing??=gl.getUniformLocation(program,"landing"),bud[0],bud[1]);
   gl.uniform4fv(loc.joints??=gl.getUniformLocation(program,'joints[0]'),joints);
   upload(5,craneLayer);
@@ -218,7 +219,8 @@ function render(t){
 function drawFlat(t){
  const yaw=theta*1.37,lean=pitchView*1.4;
  flat.clearRect(0,0,W,H);
- flat.save();flat.translate(836,617);flat.scale(-1,1);
+ const zoom=1+solsticeLens();
+ flat.save();flat.translate(836,453+164*zoom);flat.scale(-zoom,zoom);
  function place(foot){
   const ground=foot===null;
   const z=ground?0:(stageY(foot)-617)/.36;

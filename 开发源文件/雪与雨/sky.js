@@ -87,7 +87,7 @@ function paintSky(t){
  const mix=smooth((t-.52)/.34);
  const aspect=host?cv.parentElement.clientWidth/Math.max(1,cv.parentElement.clientHeight):W/H;
  const w=Math.min(3200,Math.max(W,Math.round(H*aspect))),h=Math.min(3800,Math.max(H,Math.round(W/aspect)));
- const key=[w,h,Math.round(mix*72),Math.round(flash*25),Math.floor(idleTime()*30)].join('/');
+ const key=[w,h,Math.round(mix*72),Math.round(t*128),Math.floor(idleTime()*30)].join('/');
  if(skyKey===key)return;
  skyKey=key;
  if(skyScreen.width!==w)skyScreen.width=w;
@@ -113,6 +113,7 @@ function paintSky(t){
  paint(skies[0]);
  if(mix>0){g.globalAlpha=mix;paint(skies[1]);g.globalAlpha=1}
  g.save();g.translate(left,top);
+ dawnSky(g,idleTime(),t);
  softClouds(g,idleTime());snowFall(g,idleTime(),mix,false)
  g.restore();
  if(top>0){

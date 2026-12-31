@@ -34,6 +34,7 @@ function currentSites(){
  })
 }
 function guidance(k){
+ if(k==='ram'&&done&&!quiet)return '再抚白羊，看三排羊纹折返';
  if(k==='branch'&&done)return '轻拂梅枝，落一阵花雨';
  if(k==='cage'&&birdOut)return '轻唤枝上小鸟，飞回金笼';
  if(k==='bell'&&done)return historyNotes.length?'再拨风铎，听刚才的旋律':'再拨风铎，听两岸相和';
@@ -46,7 +47,7 @@ function announce(msg,duration=2){
  feedback=msg;expires=time+duration;label()
 }
 function label(){
- const cues=rain?['轻拨左窗风铎，听雨声点亮两岸','一声铎响，雨过石桥','万家灯火，次第照江','彩经如雨，白菊浮江','划过石桥奏曲，再拨风铎重听']:['轻点冰上红梅，看它飞回枝头','落梅归枝，雪落无声','金丝沿枝，万蕊迎春','冬至阳生，雪岭初明','在冰面画梅，轻点金笼放鸟'];
+ const cues=rain?['轻拨左窗风铎，听雨声点亮两岸','一声铎响，雨过石桥','万家灯火，次第照江','彩经如雨，白菊浮江','划过石桥奏曲，再拨风铎重听']:['轻点冰上红梅，看它飞回枝头','一梅归枝，满树将醒','金羊踏冰，步步生梅','冬至阳生，曙光满山',quiet?'在冰上画梅，或轻点金笼放鸟':'轻抚白羊看折返，或在冰上画梅'];
  let msg=cues[phase];
  if(phase===0||phase===4||rain&&expires>time){
   if(hints) msg='轻触标记探索画卷　·　'+seen.size+' / '+currentSites().length;
@@ -62,6 +63,7 @@ function label(){
  $('move').querySelector('span').textContent='拖动空处，换个角度';
 }
 function reset(){
+ runAt=-40;returnWeave=false;score5=0;hoofBeat.fill(-1);
  age=-1;phase=0;done=false;events=[];traces=[];queue=[];historyNotes=[];drag=null;
  target=theta=pitchGoal=pitchView=gesture=active=hints=weather=flash=gust=expires=0;
  time=last=0;ramTap=shakeAt=birdAt=stormAt=-30;lit=true;lamp=spin=1;dye=-1;birdOut=windOn=false;hover=feedback='';seen.clear();hush();
@@ -85,14 +87,14 @@ function begin(start=ice){
  if(host)host.hideHints();
  launch=start;age=gesture=hints=expires=0;phase=1;hover='';label();note(rain?659:523);updateAccess();
  if(rain){awakenStreet();seen.add('bell');queue=[];initiateBell(bell.v);if(!quiet)for(let i=0;i<5;i++)queue.push({i,at:time+.73+.161*i,instrument:'bridge'})}
- else {pulse('chime',706,602);note(1046,.21,.054);duration5=clamp(hypot(bud[0]-start[0],bud[1]-start[1])/365,.16,1.05);if(!quiet)note(1318,duration5)}
+ else {pulse('chime',706,602);note(1046,.21,.054);duration5=clamp(hypot(bud[0]-start[0],bud[1]-start[1])/365,.16,1.05);if(!quiet)note(1318,duration5);beginSolstice()}
 }
 function nextPhase(i){
  phase=i;if(i===4){done=true;host?.collect();hover='';updateAccess();note(587.33);note(rain?880:1046,.17)}
  label();
  if(quiet||i===4)return;
- if(i===2){if(rain){echoAt=time;rustle(1120,2.6,.077,.052,-.47)}note(rain?493.88:659);if(!rain){shakeAt=time;pulse('powder',bud[0],bud[1]);pulse('branch',clamp(bud[0]+88,270,914),bud[1],{},.38)}}
- if(i===3){if(rain){echoAt=time;rustle(2330,1.5,.059)}note(rain?392:784);if(!rain){pulse('branch',372,193);twitter(.23,.54);pulse('flock',935,415)}}
+ if(i===2){if(rain){echoAt=time;rustle(1120,2.6,.077,.052,-.47)}note(rain?493.88:659);if(!rain){shakeAt=time}}
+ if(i===3){if(rain){echoAt=time;rustle(2330,1.5,.059)}note(rain?392:784);if(!rain){twitter(.23,.54);pulse('flock',935,415)}}
 }
 function keep(i,instrument){
  const prev=historyNotes.at(-1),delay=prev?clamp(time-prev.at,.115,.68):0;
@@ -120,7 +122,7 @@ function extra(k,x,y){
    announce('一行白鹤越过雪岭');break;
   case 'ram':
    ramTap=time;pulse('puff',1016,554);rustle(810,.92,.16,0,.3);note(1174.66,.36,.033,1.31,.35);
-   announce('白羊轻嗅，呵气成霜');break;
+   if(done&&!quiet){runAt=time+.37;returnWeave=true;hoofBeat.fill(-1);announce('三排羊纹，中排折返',4.8)}else announce('白羊轻嗅，呵气成霜');break;
   case 'branch':
    shakeAt=time;pulse(done?'branch':'powder',clamp(x,286,966),clamp(y,120,302));
    rustle(done?3150:1930,1.26,.11,0,-.44);if(done){note(880);note(659,.15)}
@@ -321,7 +323,7 @@ function effects(t,guides=true){
  if(!rain)snowFX(t,idleTime());
  c.globalAlpha=1;if(guides&&!drag)drawGuide();c.restore()
 }
-const sceneTime=()=>age<0?0:quiet?1:clamp(age/(rain?5.42:5.25));
+const sceneTime=()=>age<0?0:quiet?1:clamp(rain?age/5.42:story5()/sunriseLength);
 let last=0;
 function advanceSky(ts){
  if(!last||document.hidden){last=ts;return}
@@ -345,13 +347,13 @@ function tick(ts){
  flash=quiet?0:exp(-Math.pow((storm-.5)*5,2))*.53;
  if(!quiet&&rain)rainClock+=dt*(1+weather*.49);
  if(mist&&rain)mist.g.gain.setTargetAtTime(.049+.031*weather+.016*gust-.019*well,audio.currentTime,.2);
- if(age>=0)age+=dt;stormTick(dt);
+ if(age>=0)age+=dt;stormTick(dt);solsticeSounds();
  if(expires>0&&time>expires){expires=0;label()}
  while(queue.length&&queue[0].at<=time){
   const q=queue.shift();if(q.instrument==='bridge')playBridge(q.i,false);else playRiver(q.i,false);
  }
  const t=sceneTime();
- if(age>=0){let desired=t>=1?4:t>=.62?3:t>=(rain?.3:.212)?2:1;while(phase<desired)nextPhase(phase+1)}
+ if(age>=0){let desired=t>=1?4:t>=(rain?.62:.541)?3:t>=(rain?.3:1.05/sunriseLength)?2:1;while(phase<desired)nextPhase(phase+1)}
  effects(t);render(t)
 }
 

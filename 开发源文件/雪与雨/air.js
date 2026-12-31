@@ -78,6 +78,23 @@ function drawCranes(T){
   g.fillStyle='#e74836';g.fillRect(20,-9,4,2);
   g.scale(1/turn,1);wing(1);g.restore()
  }
+ // 一队白鹤从亭后飞越山口，和常驻双鹤共用远景层，在梅枝的空隙间显露。
+ for(const e of events){
+  if(e.kind!=='flock')continue;
+  g.save();
+  for(let j=0;j<7;j++){
+   const u=(time-e.at-.22*j)/4.36;
+   if(u<=0||u>=1)continue;
+   const mt=sin(PI*u),bank=cos(PI*u),pair=j%2===1;
+   const x=1174-824*u,y=426-74*u-(pair?129:77)*mt-9*j+5*sin(j+u*PI*3);
+   const scale=(.32+.354*mt)*(1-.041*j);
+   const flap=sin(12.53*T+2.32*j+.4*sin(T*1.73));
+   const beat=.31+flap*(.48+.54*bank*bank);
+   g.globalAlpha=.94*smooth(u/.14)*smooth((1-u)/.19);
+   bird({x,y,scale,beat,heading:-.94,lean:.085+.28*bank+.034*flap})
+  }
+  g.restore()
+ }
  bird(cranePath(1,T));bird(cranePath(0,T))
 }
 function frostBreath(T){
@@ -211,7 +228,7 @@ function paintAir(t){
  stillAirKey=key;
  const T=idleTime(),g=airG;
  g.clearRect(0,0,W,H);g.save();
- g.translate(W,0);g.scale(-1,1);snowFall(g,T,t,true)
+ g.translate(W,0);g.scale(-1,1);snowFall(g,T,t,true);dawnPetals(g,T,t)
  g.restore()
 }
 // 每一层按固定雨滴落速积分。近景掠过镜前，近雨在木窗与人物后方，远雨在城内形成轻雾。

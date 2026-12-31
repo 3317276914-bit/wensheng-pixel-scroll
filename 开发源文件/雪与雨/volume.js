@@ -89,7 +89,9 @@ function createSeasonPlayer(host) {
     get state(){
       return {ready,phase,completed:done,layerCount:rain?cityLayers.length+paneLayers.length:cards.length,activated:[phase>=1,phase>=2,phase>=3],
         sites:[...seen],dye,lit,birdOut,strokes:traces.length,notes:historyNotes.map(q=>q.i),
-        angle:bell.angle,droplets:riverLamps.length,site5,tilt:theta,pitch:pitchView};
+        angle:bell.angle,droplets:riverLamps.length,site5,
+        run:!rain&&!quiet&&time-runAt>=0&&time-runAt<4.4,
+        returning:!rain&&returnWeave,tilt:theta,pitch:pitchView};
     }
   };
 }

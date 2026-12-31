@@ -130,6 +130,18 @@ async function check(browser, touch) {
     assert.ok(delta(await sampleSky(),atRest)>2,'成锦后天光变化');
     if(n===5&&!touch)assert.equal((await state()).site5,2);
     await shot(n+'-done');
+    if(n===5){
+      await press(474,475);
+      assert.ok((await state()).sites.includes('ram'),'点白羊');
+      if(touch)assert.equal((await state()).returning,false,'减少动态时不应奔跑');
+      else{
+        await page.waitForFunction(()=>window.__WENSHENG__.state.snow.run);
+        assert.ok((await state()).returning,'再次点羊时中排应折返');
+        assert.ok((await state()).completed,'重看金羊应保留成锦进度');
+        await page.waitForTimeout(1760);
+        await shot(n+'-return');
+      }
+    }
     await page.click('#decode');await page.click('.lh-deep');
     await page.waitForFunction(()=>window.__WENSHENG__.state.studyFold===1);
     await page.click('#vis-close');
@@ -151,8 +163,19 @@ async function check(browser, touch) {
     }
     if(n===5&&!touch){
       await press(729,490);
-      await page.waitForFunction(()=>window.__WENSHENG__.state.snow.phase>0);
+      await page.waitForFunction(()=>window.__WENSHENG__.state.snow.run);
+      assert.equal((await state()).returning,false,'重映后恢复初次行进方向');
       assert.equal((await state()).site5,0,'点击冰梅应自动选中枝头');
+      // 破晓过程中仍能按住空白处侧转，蹄印和花纹应贴着冰面。
+      await page.mouse.move(...xy(618,624));await page.mouse.down();
+      await page.mouse.move(...xy(891,570),{steps:4});
+      await page.waitForFunction(()=>{
+        const a=window.__WENSHENG__.state.snow;
+        return a.phase>=3&&Math.abs(a.tilt)>.042
+      });
+      await page.waitForTimeout(340);
+      await shot('5-solstice');
+      await page.mouse.up();
     }
     await page.click('#back-ws');
     await page.waitForFunction(()=>window.__WENSHENG__.state.workshopMode==='hall');
