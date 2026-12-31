@@ -175,7 +175,11 @@ function atSite(x,y){
  return ''
 }
 function pos(e){
- let r=cv.getBoundingClientRect();if(isTurned())return [(e.clientY-r.y)*W/r.height,(r.right-e.clientX)*H/r.width];let x=(e.clientX-r.x)*W/r.width,y=(e.clientY-r.y)*H/r.height;return [x,y]
+ // Undo the phone rotation first, then map the mirrored snow scene back to its original art.
+ const r=cv.getBoundingClientRect(),turned=isTurned();
+ const x=turned?(e.clientY-r.top)*W/r.height:(e.clientX-r.left)*W/r.width;
+ const y=turned?(r.right-e.clientX)*H/r.width:(e.clientY-r.top)*H/r.height;
+ return [rain?x:W-x,y]
 }
 cv.onpointerdown=e=>{
  if(!ready||drag||e.button!==0||!e.isPrimary)return;
@@ -282,9 +286,11 @@ function drawGuide(){
   c.fillStyle=col;c.fillRect(-r*.4,-r*.4,r*.8,r*.8);c.restore();
   if(hints){
    let size=tiny?38:22;const [tx,ty]=guideText(k,x,y);
+   c.save();c.translate(tx,ty);
+   if(!rain)c.scale(-1,1); // Keep the labels readable after projecting the snow scene.
    c.font='600 '+size+'px "Songti SC",serif';c.shadowColor='#041023';c.shadowBlur=8;
-   c.strokeStyle='#061224cb';c.lineWidth=6;c.lineJoin='round';c.strokeText(title,tx,ty);
-   c.fillStyle=col;c.fillText(title,tx,ty);c.shadowBlur=0;
+   c.strokeStyle='#061224cb';c.lineWidth=6;c.lineJoin='round';c.strokeText(title,0,0);
+   c.fillStyle=col;c.fillText(title,0,0);c.restore();
   }
  }
  c.restore()

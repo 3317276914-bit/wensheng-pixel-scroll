@@ -28,6 +28,8 @@ void main(){
  V.x=a*cos(angle)-b*sin(angle);
  V.y-=shift*sp; V.z+=shift*cp;
  gl_Position=vec4(V.xy*vec2(f/836.,-f/470.5),0.,V.z);
+ // Mirror the finished snow projection, keeping the art and effects in one coordinate system.
+ if(mode<.5)gl_Position.x=-gl_Position.x;
 }`;
 const FS=`#version 300 es
 precision highp float;
@@ -181,7 +183,7 @@ function render(t){
   gl.uniform2f(loc.landing??=gl.getUniformLocation(program,"landing"),bud[0],bud[1]);
   gl.drawArrays(gl.TRIANGLES,0,count);
  }else{
-
+  flat.setTransform(rain?1:-1,0,0,1,rain?0:W,0);
   flat.drawImage(pics[0],0,0,W,H);
   if(t>0){
    if(t>=1)flat.drawImage(pics[1],0,0,W,H);

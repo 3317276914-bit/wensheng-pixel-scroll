@@ -21,7 +21,7 @@ function connect(src,at,duration,strength,pan=0,attack=.013){
  let a=audio.createGain();a.gain.setValueAtTime(.00001,at);
  a.gain.exponentialRampToValueAtTime(strength,at+attack);
  a.gain.exponentialRampToValueAtTime(.00001,at+duration);
- const p=audio.createStereoPanner();p.pan.value=clamp(pan,-1,1);
+ const p=audio.createStereoPanner();p.pan.value=clamp(rain?pan:-pan,-1,1);
  src.connect(a);a.connect(p);p.connect(bus)
 }
 function tone(freq,delay=0,amp=.075,len=1.9,pan=0,end=freq,attack=.013){

@@ -104,6 +104,8 @@ void main(){
  V.x=a*cos(angle)-b*sin(angle);
  V.y-=shift*sp; V.z+=shift*cp;
  gl_Position=vec4(V.xy*vec2(f/836.,-f/470.5),0.,V.z);
+ // Mirror the finished snow projection, keeping the art and effects in one coordinate system.
+ if(mode<.5)gl_Position.x=-gl_Position.x;
 }`;
 const FS=`#version 300 es
 precision highp float;
@@ -257,7 +259,7 @@ function render(t){
   gl.uniform2f(loc.landing??=gl.getUniformLocation(program,"landing"),bud[0],bud[1]);
   gl.drawArrays(gl.TRIANGLES,0,count);
  }else{
-
+  flat.setTransform(rain?1:-1,0,0,1,rain?0:W,0);
   flat.drawImage(pics[0],0,0,W,H);
   if(t>0){
    if(t>=1)flat.drawImage(pics[1],0,0,W,H);
@@ -295,7 +297,7 @@ function connect(src,at,duration,strength,pan=0,attack=.013){
  let a=audio.createGain();a.gain.setValueAtTime(.00001,at);
  a.gain.exponentialRampToValueAtTime(strength,at+attack);
  a.gain.exponentialRampToValueAtTime(.00001,at+duration);
- const p=audio.createStereoPanner();p.pan.value=clamp(pan,-1,1);
+ const p=audio.createStereoPanner();p.pan.value=clamp(rain?pan:-pan,-1,1);
  src.connect(a);a.connect(p);p.connect(bus)
 }
 function tone(freq,delay=0,amp=.075,len=1.9,pan=0,end=freq,attack=.013){
@@ -1182,7 +1184,11 @@ function atSite(x,y){
  return ''
 }
 function pos(e){
- let r=cv.getBoundingClientRect();if(isTurned())return [(e.clientY-r.y)*W/r.height,(r.right-e.clientX)*H/r.width];let x=(e.clientX-r.x)*W/r.width,y=(e.clientY-r.y)*H/r.height;return [x,y]
+ // Undo the phone rotation first, then map the mirrored snow scene back to its original art.
+ const r=cv.getBoundingClientRect(),turned=isTurned();
+ const x=turned?(e.clientY-r.top)*W/r.height:(e.clientX-r.left)*W/r.width;
+ const y=turned?(r.right-e.clientX)*H/r.width:(e.clientY-r.top)*H/r.height;
+ return [rain?x:W-x,y]
 }
 cv.onpointerdown=e=>{
  if(!ready||drag||e.button!==0||!e.isPrimary)return;
@@ -1289,9 +1295,11 @@ function drawGuide(){
   c.fillStyle=col;c.fillRect(-r*.4,-r*.4,r*.8,r*.8);c.restore();
   if(hints){
    let size=tiny?38:22;const [tx,ty]=guideText(k,x,y);
+   c.save();c.translate(tx,ty);
+   if(!rain)c.scale(-1,1); // Keep the labels readable after projecting the snow scene.
    c.font='600 '+size+'px "Songti SC",serif';c.shadowColor='#041023';c.shadowBlur=8;
-   c.strokeStyle='#061224cb';c.lineWidth=6;c.lineJoin='round';c.strokeText(title,tx,ty);
-   c.fillStyle=col;c.fillText(title,tx,ty);c.shadowBlur=0;
+   c.strokeStyle='#061224cb';c.lineWidth=6;c.lineJoin='round';c.strokeText(title,0,0);
+   c.fillStyle=col;c.fillText(title,0,0);c.restore();
   }
  }
  c.restore()
