@@ -1,6 +1,6 @@
 // Interaction targets use original coordinates, independent of the displayed pixel ratio.
 const snowSites=[
- ['ice','冰梅',707,603,86,59,'拾起冰梅，送回枝头'],
+ ['ice','冰梅',707,603,86,59,'轻点红梅，让它飞回枝头'],
  ['branch','梅枝',588,174,400,148,'拂过梅枝，抖落积雪'],
  ['house','暖亭',1376,279,139,106,'轻点暖亭，收放灯火'],
  ['cage','金笼',1211,501,66,66,'轻点金笼，放鸟归梅'],
@@ -22,7 +22,16 @@ const snowSites=[
 const dialog=document.querySelector('dialog');
 let sites=[],traces=[],launch=ice,birdAt=-20,birdOut=false,historyNotes=[],queue=[],stormAt=-30,windOn=false,spin=1,rainClock=0,feedback='',expires=0,hover='',seen=new Set(),lastCode='',lastTap=-10;
 const isOpen=k=>k!=='frost'||done;
-function currentSites(){return sites.filter(s=>isOpen(s[0])&&!(s[0]==='ice'&&done))}
+function currentSites(){
+ return sites.filter(s=>isOpen(s[0])&&!(s[0]==='ice'&&done)).map(s=>{
+  if(s[0]==='cage'){
+   const [x,y]=posed(J.cage,1211,501);return [s[0],s[1],x,y,51,47,s[6]]
+  }
+  if(s[0]!=='birds')return s;
+  const a=cranePath(0,idleTime()),b=cranePath(1,idleTime());
+  return [s[0],s[1],(a.x+b.x)/2,(a.y+b.y)/2,62,41,s[6]]
+ })
+}
 function guidance(k){
  if(k==='branch'&&done)return '轻拂梅枝，落一阵花雨';
  if(k==='cage'&&birdOut)return '轻唤枝上小鸟，飞回金笼';
@@ -36,7 +45,7 @@ function announce(msg,duration=2){
  feedback=msg;expires=time+duration;label()
 }
 function label(){
- const cues=rain?['转动朱伞，松手让雨落成锦','伞沿飞雨，落地成珠','彩经随雨，白纬穿巷','秋菊入水，满城织锦','沿檐作曲，轻点拱门听回音']:['把冰上的落梅送回枝头','落梅归枝，雪落无声','金丝沿枝，万蕊迎春','冬至阳生，雪岭初明','在冰面画梅，轻点金笼放鸟'];
+ const cues=rain?['转动朱伞，松手让雨落成锦','伞沿飞雨，落地成珠','彩经随雨，白纬穿巷','秋菊入水，满城织锦','沿檐作曲，轻点拱门听回音']:['轻点冰上红梅，看它飞回枝头','落梅归枝，雪落无声','金丝沿枝，万蕊迎春','冬至阳生，雪岭初明','在冰面画梅，轻点金笼放鸟'];
  let msg=cues[phase];
  if(phase===0||phase===4||rain&&expires>time){
   if(hints) msg='轻触标记探索画卷　·　'+seen.size+' / '+currentSites().length;
@@ -53,8 +62,8 @@ function label(){
 }
 function reset(){
  age=-1;phase=0;done=false;events=[];traces=[];queue=[];historyNotes=[];drag=null;
- target=theta=pitchGoal=pitchView=gesture=active=hints=carry=weather=flash=gust=expires=0;
- birdAt=stormAt=-30;lit=true;lamp=spin=1;dye=-1;birdOut=windOn=false;hover=feedback='';seen.clear();hush();
+ target=theta=pitchGoal=pitchView=gesture=active=hints=weather=flash=gust=expires=0;
+ time=last=0;ramTap=shakeAt=birdAt=stormAt=-30;lit=true;lamp=spin=1;dye=-1;birdOut=windOn=false;hover=feedback='';seen.clear();hush();
  rainReset();resetPlum();sites=rain?rainSites:snowSites;launch=ice;updateAccess();label()
 }
 async function select(volume){
@@ -66,7 +75,7 @@ async function select(volume){
  reset();let pair=await Promise.all(art[title].map(async src=>{let i=new Image();i.src=src;await i.decode();return i}));
  if(id!==loadId)return;
  await trimReady;if(id!==loadId)return;
- pics=pair;prepareLayers();if(gl){makeMesh();pics.forEach((p,i)=>upload(i,p))}
+ pics=rain?pair:pair.map(openMountainPass);prepareLayers();if(gl){makeMesh();pics.forEach((p,i)=>upload(i,p))}
  ready=true;effects(0);render(0);
 }
 function begin(start=ice){
@@ -80,7 +89,7 @@ function nextPhase(i){
  phase=i;if(i===4){done=true;host?.collect();hover='';updateAccess();note(587.33);note(rain?880:1046,.17)}
  label();
  if(quiet||i===4)return;
- if(i===2){if(rain){wet=0;strokeX=874;strokeY=667}note(rain?493.88:659);if(!rain){pulse('powder',bud[0],bud[1]);pulse('branch',clamp(bud[0]+88,270,914),bud[1],{},.38)}}
+ if(i===2){if(rain){wet=0;strokeX=874;strokeY=667}note(rain?493.88:659);if(!rain){shakeAt=time;pulse('powder',bud[0],bud[1]);pulse('branch',clamp(bud[0]+88,270,914),bud[1],{},.38)}}
  if(i===3){if(rain){echoAt=time;rustle(2330,1.5,.059)}note(rain?392:784);if(!rain){pulse('branch',372,193);twitter(.23,.54);pulse('flock',935,415)}}
 }
 function keep(i,instrument){
@@ -111,10 +120,10 @@ function extra(k,x,y){
    pulse('flock',931,414);tone(763,0,.043,.99,.3,525,.19);tone(647,.51,.036,.84,-.35,517,.12);
    announce('一行白鹤越过雪岭');break;
   case 'ram':
-   pulse('puff',1016,554);rustle(810,.92,.16,0,.3);note(1174.66,.36,.033,1.31,.35);
+   ramTap=time;pulse('puff',1016,554);rustle(810,.92,.16,0,.3);note(1174.66,.36,.033,1.31,.35);
    announce('白羊轻嗅，呵气成霜');break;
   case 'branch':
-   pulse(done?'branch':'powder',clamp(x,286,966),clamp(y,120,302));
+   shakeAt=time;pulse(done?'branch':'powder',clamp(x,286,966),clamp(y,120,302));
    rustle(done?3150:1930,1.26,.11,0,-.44);if(done){note(880);note(659,.15)}
    announce(done?'梅香落雪':'积雪簌簌，枝上露红');break;
   case 'lantern':pathLight=!pathLight;note(pathLight?392:293.66);if(pathLight)pulse('lume',366,510);announce(pathLight?'一盏石灯照亮青石路':'灯火藏入雨声');break;
@@ -162,7 +171,11 @@ function strike(key,x,y,force=false){
 function atSite(x,y){
  if(!rain&&age>=0&&!done)return '';
  if(hints){for(const [key,,cx,cy] of currentSites()){const [tx,ty]=guideText(key,cx,cy);if(Math.abs(x-tx)<48&&Math.abs(y-ty)<28)return key}}
- if(!rain&&birdOut&&hypot(x-762,y-192)<45)return 'cage';
+ if(!rain){
+  if(!done&&age<0&&hypot(x-931,y-288)<47)return 'ice';
+  if(birdOut&&hypot(x-762,y-192)<45)return 'cage';
+  if(craneDistance(x,y)<49)return 'birds';
+ }
  if(!rain&&done&&x>396&&x<989&&y>=517&&y<697)return 'frost';
 
  if(rain){
@@ -195,7 +208,7 @@ cv.onpointerdown=e=>{
  cv.setPointerCapture(e.pointerId);
  if(key==='street'||key==='roof')strike(key,x,y,true);
  if(key==='frost')paintFrost(x,y,true);
- if(key==='ice'){resetPlum();announce('移向一处花苞，松手让梅花归枝',5)}
+ if(key==='ice'){resetPlum();announce('松手，梅花就会自己飞回枝头',2)}
  if(key==='parasol'){cap.omega=0;spin=1;announce('左右转伞，松手甩开雨珠')}
  label()
 }
@@ -210,7 +223,7 @@ cv.onpointermove=e=>{
  if(drag.id!==e.pointerId||drag.fired)return;
  const d=drag,k=d.key,dx=x-d.x,dy=y-d.y;d.move=Math.max(d.move,hypot(dx,dy));
  if(k==='ice'){
-  holdPlum(d,x,y);
+  if(d.move>18&&d.y>493)holdPlum(d,x,y);
  }else if(k==='parasol'){
   shakeParasol(dx,dy);
  }else if(k==='street'||k==='roof')strike(k,x,y);
@@ -228,7 +241,7 @@ function finish(e,cancel){
  drag=null;target=pitchGoal=gesture=0;
  if(cancel){if(k==='ice')resetPlum();if(k==='parasol')cap.omega=0;expires=0;label();return}
  if(d.fired||k==='street'||k==='roof'||k==='frost')return;
- if(k==='ice'&&d.move>7){begin([d.px,d.py]);return}
+ if(k==='ice'){if(d.move>18&&d.y>493)begin([d.px,d.py]);else begin();return}
  if(k&&(d.move<32||k==='parasol'||k==='silk'))extra(k,k==='silk'?pos(e)[0]:d.x,d.y);
  else if(!k&&d.move<12&&!done&&age<0)announce(rain?'拨动画中的红伞，或点「探景」':'试试冰上的红梅，或点「探景」')
 }
@@ -308,6 +321,7 @@ function drawGuide(){
  c.restore()
 }
 function effects(t,guides=true){
+ poseScene(idleTime());
  c.clearRect(0,0,W,H);c.save();c.beginPath();
  // These paths lie just inside the upper edges of the physical rollers.
  if(rain){c.moveTo(155,63);c.lineTo(1517,63);c.lineTo(1440,356);c.lineTo(1533,708);c.lineTo(139,708);c.lineTo(232,356)}
@@ -315,7 +329,7 @@ function effects(t,guides=true){
  c.closePath();c.clip();
  events=events.filter(e=>time-e.at<(e.kind==='flock'?6.1:4.5));
  traces=traces.filter(e=>time-e.at<7.2);
- if(rain)rainFX(t,quiet?0:time);else snowFX(t,quiet?0:time);
+ if(rain)rainFX(t,idleTime());else snowFX(t,idleTime());
  c.globalAlpha=1;if(guides&&!drag)drawGuide();c.restore()
 }
 const sceneTime=()=>age<0?0:quiet?1:clamp(age/(rain?4.35:5.25));
@@ -337,7 +351,6 @@ function tick(ts){
  if(!quiet)rainClock+=dt*(1+weather*.49);
  if(mist&&rain)mist.g.gain.setTargetAtTime(.049+.031*weather+.016*gust-.019*well,audio.currentTime,.2);
  if(age>=0)age+=dt;stormTick(dt);
- carry=rain?0:age<0?(drag?.key==='ice'&&drag.move>7?1:0):smooth(age*6)*(1-smooth((age-4.43)/.28));
  if(expires>0&&time>expires){expires=0;label()}
  while(queue.length&&queue[0].at<=time){
   const q=queue.shift();if(q.instrument==='roof')playRoof(q.i,false);else playRoad(q.i,false);

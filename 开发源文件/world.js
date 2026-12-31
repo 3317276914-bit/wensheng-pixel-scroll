@@ -1180,7 +1180,7 @@
     const active = $('targets').classList.toggle('show');
     label('hint', active ? '收起互动提示' : '显示互动提示', active);
     if (active && seasonActive()) {
-      toast(isRain()?'拨动朱伞，沿檐奏曲，轻点彩锦换色':'拖动冰梅归枝，轻点金笼放鸟');
+      toast(isRain()?'拨动朱伞，沿檐奏曲，轻点彩锦换色':'轻点红梅归枝，轻点金笼放鸟');
     } else if (active) toast(isPlate() ? plate().cfg.hint : isSpring() ? '轻触枝头、花丛、团扇、池水或水榭' : '轻触星辰，也可探访四处微光');
   };
 
@@ -1810,6 +1810,7 @@
     targets.classList.toggle('turning',seasonActive() && seasons.moving);
     for (const p of pins) {
       if (p.b.hidden) continue;
+      if (seasonActive()) p.loc = seasons.tracking(p.id) || p.loc;
       const [x, y] = point(...p.loc), s = p.b.style;
       s.left = round(x * kx) + 'px';
       s.top = round(y * ky) + 'px';

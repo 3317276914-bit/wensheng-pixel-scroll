@@ -30,7 +30,7 @@ async function check(browser, touch) {
   async function enter(n) {
     await page.goto(file+'#v'+n);
     await page.waitForFunction(n => window.__WENSHENG__?.state.volume===n, n);
-    // 直接比较屏幕侧边的山脊和云层，连开场被其他画布遮住的情况也能检出。
+    // 减少动态时逐像素比较卷前与卷后的天幕。正常播放允许云、雨和行舟移动。
     const {width,height}=page.viewportSize();
     const margin=()=>page.screenshot({clip:{
       x:Math.floor(width*.018),y:Math.floor(height*.19),
@@ -43,7 +43,7 @@ async function check(browser, touch) {
       await page.waitForSelector('#stream-plate:visible');
       entrySky=await margin();
       await shot('6-plate');
-      if(!touch){
+      if(touch){
         for(const sec of [3.1,3.76,4.31]){
           await page.evaluate(at=>window.__WENSHENG__.seekIntro(at),sec);
           assert.ok(entrySky.equals(await margin()),'展卷时雨城天幕发生变化 '+sec);
@@ -52,7 +52,7 @@ async function check(browser, touch) {
     }
     await page.evaluate(() => window.__WENSHENG__.skipIntro());
     await page.waitForSelector('main.season-active #season-view:visible');
-    if(entrySky) assert.ok(entrySky.equals(await margin()),'开场与立景的雨城天幕不一致');
+    if(entrySky&&touch) assert.ok(entrySky.equals(await margin()),'开场与立景的雨城天幕不一致');
     const r=await page.locator('#season-view').boundingBox();
     // 独立的画面参考坐标，已计入卷五左右镜像与两卷的装裱留白。
     const xy=(x,y)=>[r.x+r.width*x/1280,r.y+r.height*y/720];
@@ -60,7 +60,23 @@ async function check(browser, touch) {
     const sky=page.locator('canvas[data-season-sky]');
     assert.ok(await sky.isVisible());
     assert.ok(await sky.evaluate(el=>el.nextElementSibling.id==='season-view'&&getComputedStyle(el).pointerEvents==='none'));
-    const sampleSky=()=>sky.evaluate(el=>el.getContext('2d').getImageData(0,125,el.width,1).data.join());
+    const sampleSky=()=>sky.evaluate(el=>{
+      const g=el.getContext('2d'),p=g.getImageData(0,118,el.width,48).data;
+      let rgb=[0,0,0];
+      for(let i=0;i<p.length;i+=4)for(let j=0;j<3;j++)rgb[j]+=p[i+j]*4/p.length;
+      return rgb
+    });
+    const delta=(a,b)=>Math.max(...a.map((n,i)=>Math.abs(n-b[i])));
+    const air=page.locator('canvas[data-season-air]');
+    await page.waitForTimeout(230);
+    const weatherSample=()=>air.evaluate(el=>{
+      const p=el.getContext('2d').getImageData(260,180,260,120).data;
+      let sum=0;for(let i=3;i<p.length;i+=4)sum+=p[i];
+      return sum
+    });
+    const frost=await weatherSample();await page.waitForTimeout(475);
+    if(!touch&&n===5)assert.notEqual(await weatherSample(),frost,'雪花应在未触发主交互时下落');
+    if(touch)assert.ok(Math.abs((await weatherSample())-frost)<100,'减少动态时近景应静止');
     const atRest=await sampleSky();
     assert.ok((await state()).layerCount >= (n===5?20:17));
     if (!touch) {
@@ -73,7 +89,7 @@ async function check(browser, touch) {
           return Math.abs(a.tilt)>.051 && Math.abs(a.pitch)>.02
         });
         assert.equal(Math.sign((await state()).tilt),n===5?-dir:dir);
-        assert.equal(await sampleSky(),atRest);
+        assert.ok(delta(await sampleSky(),atRest)<14,'天幕应维持原有构图和色调');
         await shot(n+(dir<0?'-left':'-right'));
         await page.mouse.up();
         await page.waitForFunction(()=>{
@@ -107,7 +123,7 @@ async function check(browser, touch) {
       const s=window.__WENSHENG__.state;
       return (s.rain||s.snow).completed
     });
-    assert.notEqual(await sampleSky(),atRest);
+    assert.ok(delta(await sampleSky(),atRest)>2,'成锦后天光变化');
     if(n===5&&!touch)assert.equal((await state()).site5,2);
     await shot(n+'-done');
     await page.click('#decode');await page.click('.lh-deep');
@@ -124,9 +140,14 @@ async function check(browser, touch) {
     await page.waitForSelector('main.season-active');
     assert.equal((await state()).phase,0);
     assert.equal((await state()).dye,-1);
+    if(n===5&&!touch){
+      await press(729,490);
+      await page.waitForFunction(()=>window.__WENSHENG__.state.snow.phase>0);
+      assert.equal((await state()).site5,0,'点击冰梅应自动选中枝头');
+    }
     await page.click('#back-ws');
     await page.waitForFunction(()=>window.__WENSHENG__.state.workshopMode==='hall');
-    assert.ok(await sky.isHidden());
+    assert.ok(await sky.isHidden());assert.ok(await air.isHidden());
     assert.equal(await page.evaluate(()=>window.__WENSHENG__.state.collectedCount),n-4);
     assert.deepEqual(errors,[]);
     console.log(touch?'触屏':'桌面','卷'+n,'通过');

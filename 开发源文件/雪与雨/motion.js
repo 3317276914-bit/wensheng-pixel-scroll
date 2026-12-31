@@ -1,0 +1,105 @@
+// 关节的局部旋转与父级相乘。脚底、树根和石头固定在卷面，檐下的挂件有自己的摆长。
+const J={base:0,back:1,neck:2,rider:3,face:4,pole:5,cage:6,ear:7,tail:8,
+ plum:9,tip:10,blossom:11,twig:12,pine:13,spruce:14,lBamboo:15,rBamboo:16,
+ berries:17,fruit:18,reed:19,willow:20,wisp:21,willowR:22,lotus:23,
+ chrys:24,hem:25,ribbon:26,awning:27};
+const joints=new Float32Array(4*Object.keys(J).length);
+let breeze=0,squall=0,nod=0,breath=0,ramTap=-30,shakeAt=-30;
+function joint(i,x,y,angle,dx=0,dy=0,parent=0){
+ const a=cos(angle),b=sin(angle),u=x-x*a+y*b+dx,v=y-x*b-y*a+dy;
+ const k=4*parent,pa=1+joints[k],pb=joints[k+1];
+ joints[4*i]=pa*a-pb*b-1;joints[4*i+1]=pb*a+pa*b;
+ joints[4*i+2]=pa*u-pb*v+joints[k+2];joints[4*i+3]=pb*u+pa*v+joints[k+3];
+}
+function posed(i,x,y){
+ const k=i*4;
+ return [(1+joints[k])*x-joints[k+1]*y+joints[k+2],joints[k+1]*x+(1+joints[k])*y+joints[k+3]]
+}
+// 一阵风先压弯迎风的叶尖，再越过冰湖。阵风之间留出静止的间隔。
+const windWave=T=>sin(1.26*T+.21)+.36*sin(2.8*T+.3)+.21*cos(4.12*T);
+const bellCurve=x=>exp(-x*x);
+const gustAt=T=>Math.pow(.5+.5*sin(T*.93-.49+.35*sin(.34*T)),5);
+const idleTime=()=>quiet?0:time;
+function poseScene(T){
+ if(quiet){joints.fill(0);breeze=squall=nod=breath=0;return}
+ squall=gustAt(T);
+ breeze=.62*windWave(T)+1.38*squall;
+ if(rain){poseStreet(T);return}
+ const start=time-ramTap,click=start<2.7?sin(start*4.7)*exp(-1.9*start):0;
+ // 羊嗅雪、侧耳，眼睛与鼻息跟着头的转轴。骑者的重心跟随羊背，手和笼子再依次接在身体上。
+ const sniff=bellCurve(((T+.73)%7.7-2.42)/.69);
+ const follow=bellCurve(((T+.73)%7.7-3.38)/.38);
+ nod=.96*sniff+.32*follow+.92*click;
+ breath=sin(T*2.39)+.18*cos(T*4.78);
+ joint(J.back,1126,646,.008*sin(1.5*T)-nod*.022,.72*sin(2.3*T),-2.35*breath+2.4*nod);
+ joint(J.neck,1081,577,-.256*nod+.028*cos(2.67*T)+.049*sin(1.45*T),0,0,J.back);
+ const lift=.5+.5*sin(T*1.23-.25),glance=bellCurve(((T+.32)%8.8-4.75)/1.46);
+ joint(J.rider,1147,552,-.061*sin(1.64*T)+.032*nod-.062*glance,0,-.76*cos(2.67*T),J.back);
+ joint(J.face,1141,478,.115*glance-.096*nod+.062*sin(2.61*T),0,-.86*lift,J.rider);
+ joint(J.pole,1107,505,-.06*cos(T*2.28)+.037*lift,0,0,J.rider);
+ joint(J.cage,1210,467,.11*sin(T*2.61+.6)+.097*breeze+.035*sin(T*4.55),0,0,J.pole);
+ joint(J.ear,1042,539,.28*sin(T*17)*bellCurve((T%3.83-1.17)/.29),0,0,J.neck);
+ joint(J.tail,1194,562,.17*sin(T*13)*bellCurve((T%5.5-3.93)/.56),0,0,J.back);
+ const shake=time-shakeAt,shiver=shake>=0?exp(-2.3*shake)*sin(shake*15):0;
+ // 主枝有重量，末梢比主干多摆一拍。积雪滑动时，花枝会略向上回弹。
+ joint(J.plum,385,329,.0031*breeze+.009*shiver);
+ joint(J.tip,549,249,.019*windWave(T-.37)+.024*squall-.068*shiver,0,0,J.plum);
+ joint(J.blossom,628,232,.0052*windWave(T-.61)+.01*squall+.025*shiver,0,0,J.plum);
+ joint(J.twig,387,463,.045*breeze+.036*shiver);
+ joint(J.pine,1373,337,.019*windWave(T-.72)+.011*squall);
+ joint(J.spruce,1112,434,.042*breeze);
+ joint(J.lBamboo,201,613,.069*windWave(T)+.083*squall);
+ joint(J.rBamboo,1460,617,.068*windWave(T-.59)+.082*gustAt(T-.54));
+ joint(J.berries,214,691,.061*breeze);
+ joint(J.fruit,1430,696,.059*windWave(T-.69)+.08*gustAt(T-.57));
+ joint(J.reed,913,702,.121*windWave(T-.39)+.093*squall)
+}
+// 每个顶点至多由两根骨骼控制。在颈肩、脚踝和枝杈的接缝上平滑过渡。
+function skin(id,x,y){
+ const solo=i=>[i,i,0],mix=(i,j,w)=>[i,j,smooth(w)],base=(i,w)=>mix(0,i,w);
+ switch(id){
+  case '骑羊太子':{
+   if(y>617)return base(J.back,(669-y)/52);
+   if(x<1090&&y>477||x<1101&&y>524){
+    if(y>527&&y<551&&x>1040&&x<1060)return mix(J.neck,J.ear,Math.min((1059-x)/7,(x-1040)/5,(551-y)/8,(y-527)/9));
+    return mix(J.back,J.neck,Math.min((1101-x)/24,(604-y)/40));
+   }
+   if(x>1185&&y>563)return mix(J.back,J.tail,(x-1199)/23);
+   if(x>1185&&y<538)return y>466?mix(J.pole,J.cage,(y-466)/12):solo(J.pole);
+   if(x>1161&&y<490)return mix(J.rider,J.pole,(x-1161)/19);
+   if(y<486&&x<1166)return mix(J.rider,J.face,(485-y)/15);
+   if(x<1124&&y<521)return mix(J.rider,J.pole,(1124-x)/15);
+   return mix(J.back,J.rider,(563-y)/43);
+  }
+  case '梅枝':
+   if(x>678&&y>173)return mix(J.plum,J.blossom,Math.min((x-678)/157,(y-173)/65));
+   if(y<232)return mix(J.plum,J.tip,(231-y)/135);
+   return base(J.plum,(367-y)/73);
+  case '低枝':return base(J.twig,(x-390)/54);
+  case '亭后松':return base(J.pine,(322-y)/109);
+  case '小松':return base(J.spruce,(438-y)/55);
+  case '左竹':return base(J.lBamboo,(598-y)/94);
+  case '右竹':return base(J.rBamboo,(589-y)/78);
+  case '南天竹':return base(J.berries,Math.min((694-y)/67,(325-x)/84));
+  case '红果':return base(J.fruit,Math.min((696-y)/77,(x-1332)/47));
+  case '雪坡':return base(J.reed,Math.min((975-x)/42,(700-y)/39));
+  default:return rain?streetSkin(id,x,y):[0,0,0];
+ }
+}
+function skinSize(id){
+ return id==='骑羊太子'||id==='持伞人'?4:
+ ['柳梢','梅枝','低枝','亭后松','小松','左竹','右竹','南天竹','红果','雪坡','灯前荷叶','菊花'].includes(id)?16:0
+}
+
+// 简化投影也让树梢和羊背有独立的支点。
+function flatMotion(id,l,a,r,b){
+ const x=(l+r)/2,y=a+(b-a)*.31;
+ const [i,j,w]=skin(id,x,y),bone=w>.45?j:i;
+ const jointId=id==='骑羊太子'?J.back:bone;
+ if(!jointId)return;
+ const [u,v]=posed(jointId,x,y),s=joints[jointId*4+1];
+ flat.translate(uprightX(u,v,id),stageY(v));
+ flat.rotate(s);flat.translate(-uprightX(x,y,id),-stageY(y));
+}
+function poseStreet(T){}
+function streetSkin(){return [0,0,0]}

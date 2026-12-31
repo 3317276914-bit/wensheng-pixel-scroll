@@ -63,14 +63,48 @@ function holdPlum(d,x,y){
 }
 function flight(u,source=ice){
  const [x,y]=source,s=smooth(u),lift=Math.min(1,hypot(bud[0]-x,bud[1]-y)/355);
- return [x+(bud[0]-x)*s-97*lift*sin(PI*s),y+(bud[1]-y)*s-71*lift*sin(PI*s)]
+ return [x+(bud[0]-x)*s-lift*(91*sin(PI*s)+47*sin(2*PI*s)),y+(bud[1]-y)*s-46*lift*sin(PI*s)]
+}
+function icePlum(x,y,r,turn,opacity=1){
+ if(!plumArt)return plum(x,y,r,turn,opacity);
+ c.save();c.translate(x,y);c.rotate(turn);c.globalAlpha=opacity;
+ c.drawImage(plumArt,-r*1.15,-r*1.11,r*2.3,r*2.26);
+ c.restore()
 }
 function drawPlumFlight(){
- const carried=drag?.key==='ice'&&drag.move>7&&!drag.fired;
+ const carried=drag?.key==='ice'&&drag.move>18&&drag.y>493&&!drag.fired;
+ if(age<0&&!carried){
+  const u=idleTime(),h=.54+.46*sin(u*2.75);
+  glow(...ice,39+10*h,.32+.14*h,'#ffab68');
+  c.save();c.translate(707,619);c.scale(1,-.36);icePlum(0,0,19,.16*sin(1.24*u),.36);c.restore();
+  for(let j=0;j<2;j++){
+   let v=(u*.55+j*.5)%1;
+   ring(707,612,19+v*33,.38*sin(v*PI),'#ffe5a6',.174)
+  }
+  icePlum(707,602-2*h,21.6+.92*h,.16*sin(1.24*u));
+  return
+ }
  if(!carried&&(age<0||age>1.36||quiet))return;
  let p=carried?[drag.px,drag.py]:flight(age/duration5,launch);
  let u=carried?.25:clamp(age/duration5),shine=carried?1:1-smooth((age-.93)/.38);
  if(!carried){
+  if(age<.88){
+   const lift=smooth(age/.88);
+   for(let i=0;i<3;i++)ring(707,608,19+lift*(110-20*i),.78*(1-lift),['#fff4a8','#ffd686','#ffd6bd'][i],.22)
+  }
+  c.save();c.lineCap='round';
+  // 花后紧跟两股金丝，前端收在花萼，末端逐渐变细消隐。
+  for(let k of [-1,1]){
+   let last=null;
+   for(let j=0;j<=27;j++){
+    const a=u-.011*j;if(a<0)break;
+    let [x,y]=flight(a,launch),q=j/27;
+    const pt=[x+k*sin(q*PI)*13*cos(a*26),y+q*11+k*sin(q*PI)*8*sin(a*26)];
+    if(last)inkLine([last,pt],(2.5-2.27*q),k<0?'#fff4b6':'#ff9567',shine*(1-q)*.94);
+    last=pt
+   }
+  }
+  c.restore();
   for(let i=1;i<=24;i++){
    const a=u-.01*i;if(a<=0)continue;let [x,y]=flight(a,launch);
    if(i%5===0)glow(x,y,8,.34*(1-i/24)*shine);
@@ -90,7 +124,7 @@ function drawPlumFlight(){
   }
  }
  glow(...p,49,.49*shine);
- plum(...p,23+7*sin(u*PI),u*3+time*.46,shine);
+ icePlum(...p,23+10*sin(u*PI),u*4.31+time*.46,shine);
  if(!carried&&u>=1){
   const k=clamp((age-duration5)/.77);
   for(let i=0;i<20;i++){
@@ -190,10 +224,7 @@ function showFlock(d){
  }
 }
 function snowFX(t,T){
- for(let i=0;i<146;i++){
-  let u=(rng(i+7)+T*(.045+.084*rng(i)))%1;
-  dot(254+1147*rng(i+29)+21*sin(6*u+i),55+640*u,1+i%4,sin(u*PI)*(.73-t*.53),'#eef6ff');
- }
+ snowScape(T,t);
  drawFrost(traces);
  if(!quiet&&age>1&&age<3.78){
   let f=(age-1)/2.78;
@@ -213,14 +244,9 @@ function snowFX(t,T){
  }
  if(!quiet)glow(845,371,161,.36*sin(smooth((t-.58)/.38)*PI));
  if(lit)glow(1374,286,66,.085+.02*cos(T*2));
- if(!quiet&&age>3.39&&age<4.72){
-  const a=smooth((age-3.39)/1.33);
-  const x=901-194*a+42*sin(8*a),y=282+320*a;
-  c.save();c.translate(x,y);c.scale(1,.83+.17*sin(a*11));glow(0,0,26,.38);plum(0,0,16+.8*sin(15*a),a*5,1-smooth((a-.87)/.13));c.restore()
- }
  if(!gl&&!lit){c.globalAlpha=.67;c.fillStyle='#151f42';c.fillRect(1328,254,84,91)}
  for(let e of events){
-  const {kind,x,y,at}=e,d=time-at;if(d<0)continue;
+  let {kind,x,y,at}=e;const d=time-at;if(kind==='puff')[x,y]=posed(J.neck,1016,554);if(d<0)continue;
   if(kind==='branch'||kind==='powder'){
    for(let i=0;i<54;i++){
     const u=(d-rng(i+3)*.43)*(.31+.18*rng(i+8));

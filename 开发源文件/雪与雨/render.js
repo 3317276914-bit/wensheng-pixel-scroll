@@ -6,19 +6,25 @@ const gl=cv.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer
 const names=['踏雪寻梅','锦城听雨'], clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),smooth=t=>(t=clamp(t),t*t*(3-2*t)),{sin,cos,PI,hypot,exp}=Math;
 const quiet=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let rain=false,pics=[],ready=false,loadId=0,theta=0,target=0,pitchView=0,pitchGoal=0,time=0,age=-1,done=false,events=[],drag=null,hints=0,gesture=0,active=0,phase=0;
-let lamp=1,lit=true,gust=0,weather=0,dye=-1,flash=0,carry=0;
+let lamp=1,lit=true,gust=0,weather=0,dye=-1,flash=0;
 const VS=`#version 300 es
 in vec3 point;
 in vec2 coord;
+in vec3 bones;
+uniform vec4 joints[${Object.keys(J).length}];
+vec2 moveBy(vec4 joint,vec2 p){return mat2(joint.x,joint.y,-joint.y,joint.x)*p+joint.zw;}
 out vec2 uv;
 uniform float angle,elevation,rise,mode;
 void main(){
  uv=coord;
  // 相机的中心在绢面中间。卷面按同一平面旋转，所有景片绕自己的足线折起。
  const float sa=.36,ca=.9329523;
- float side=point.x-836.,floorY=point.z-617.;
+ vec2 p=coord*vec2(1672.,941.);
+ vec4 bone=mix(joints[int(bones.x)],joints[int(bones.y)],bones.z);
+ vec2 motion=moveBy(bone,p)*(mode>.5?vec2(.796,.825):vec2(.873,.94));
+ float side=point.x-836.+motion.x,floorY=point.z-617.;
  float depth=floorY/sa;
- float height=(point.z-point.y)/ca;
+ float height=(point.z-point.y-motion.y)/ca;
  float yaw=angle*1.37;
  float xx=side*cos(yaw)+depth*sin(yaw);
  float zz=depth*cos(yaw)-side*sin(yaw);
@@ -39,7 +45,7 @@ uniform float reveal;
 uniform vec4 box;
 uniform vec2 landing;
 uniform vec3 ink;
-uniform float mode,t,clockTime,lamp,weather,flash,carry,stone,well,wet,strokeX,strokeY;
+uniform float mode,t,clockTime,lamp,weather,flash,stone,well,wet,strokeX,strokeY;
 float disk(vec2 p,vec2 center,vec2 size){return 1.-smoothstep(.5,1.,length((p-center)/size));}
 float sat(float x){return clamp(x,0.,1.);}
 float noise(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
@@ -151,11 +157,7 @@ void main(){
    float room=disk(p,vec2(1375.,295.),vec2(124.,78.));
    float bulb=smoothstep(.15,.49,col.r-.52*col.b);
    col=mix(col,col*vec3(.24,.34,.54),room*bulb*(1.-lamp));
-   if(carry>0.){
-    float erased=disk(p,vec2(707.,610.),vec2(36.,37.));
-    vec3 shallow=mix(texture(a,sampleUV+vec2(-.041,.001)).rgb,texture(b,sampleUV+vec2(-.041,.001)).rgb,k);
-    col=mix(col,shallow,erased*carry);
-   }
+   col+=room*bulb*lamp*vec3(.064,.035,.004)*(sin(4.3*clockTime)+.63*cos(7.1*clockTime));
    float cold=(1.-k)*smoothstep(.1,.8,col.b);
    col*=mix(vec3(1.),vec3(.84,.945,1.08),cold);
    float day=disk(p,vec2(843.,368.),vec2(270.,153.));
@@ -195,8 +197,8 @@ function init(){
  }
  G.linkProgram(program);if(!G.getProgramParameter(program,G.LINK_STATUS))throw Error(G.getProgramInfoLog(program));G.useProgram(program);
  mesh=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,mesh);
- for(const [name,n,off] of [['point',3,0],['coord',2,12]]){
-  const attr=G.getAttribLocation(program,name);G.enableVertexAttribArray(attr);G.vertexAttribPointer(attr,n,G.FLOAT,false,20,off);
+ for(const [name,n,off] of [['point',3,0],['coord',2,12],['bones',3,20]]){
+  const attr=G.getAttribLocation(program,name);G.enableVertexAttribArray(attr);G.vertexAttribPointer(attr,n,G.FLOAT,false,32,off);
  }
  for(const [i,n] of ['a','b','fx','cuts','frameTex','propTex'].entries()){
   const t=G.createTexture();tex.push(t);G.activeTexture(G.TEXTURE0+i);G.bindTexture(G.TEXTURE_2D,t);
@@ -211,8 +213,8 @@ if(gl)init();
 function makeMesh(){
  const vertices=[];passes=[];
  function add(plane,box,foot,index=-1){
-  const start=vertices.length/5,[l,t,r,b]=box;
-  const nx=plane===0?1:Math.max(1,Math.ceil((r-l)/(plane===2||foot>=590?depthStep:56))),ny=plane===0?1:Math.ceil((b-t)/depthStep);
+  const start=vertices.length/8,[l,t,r,b]=box,id=cards[index]?.id,step=skinSize(id);
+  const nx=plane===0?1:Math.max(1,Math.ceil((r-l)/(step||(plane===2||foot>=590?depthStep:56)))),ny=plane===0?1:Math.ceil((b-t)/(step||depthStep));
   function v(i,j){
    const x=l+(r-l)*i/nx,y=t+(b-t)*j/ny;
    let row=plane===2?surfaceFoot(x,y):cards[index]?.terrace?terraceDepth(y):foot??y;
@@ -223,14 +225,16 @@ function makeMesh(){
    }
    if(plane===0)vertices.push(x,y,y,x/W,y/H);
    else vertices.push(uprightX(x,y,plane===3?'伞':plane===6?'侧墙':cards[index]?.id),stageY(y),stageY(row),x/W,y/H)
+   if(step)vertices.push(...skin(id,x,y));else vertices.push(0,0,0)
   }
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
    v(i,j);v(i+1,j);v(i,j+1);v(i+1,j);v(i+1,j+1);v(i,j+1)
   }
-  passes.push({plane,start,count:vertices.length/5-start,index});
+  passes.push({plane,start,count:vertices.length/8-start,index});
  }
  add(0,[0,350,W,833],null);
  add(4,[0,202,W,506],383);
+ if(!rain)add(3,[460,270,1230,512],409);
  add(5,[0,421,W,rain?710:713],null);
  cards.forEach(({box,foot,id},i)=>{
   if(id==='织坊'){
@@ -252,13 +256,14 @@ function upload(i,src){
 }
 const loc={};
 function render(t){
- paintSky(t);
+ paintSky(t);paintAir(t);
  if(gl){
   gl.clear(gl.COLOR_BUFFER_BIT);upload(2,fx);
-  for(const [n,v] of Object.entries({angle:theta,elevation:pitchView,mode:+rain,lamp,weather,flash,stone,well,wet,strokeX,strokeY,carry,t,clockTime:quiet?0:time}))gl.uniform1f(loc[n]??=gl.getUniformLocation(program,n),v);
+  for(const [n,v] of Object.entries({angle:theta,elevation:pitchView,mode:+rain,lamp,weather,flash,stone,well,wet,strokeX,strokeY,t,clockTime:quiet?0:time}))gl.uniform1f(loc[n]??=gl.getUniformLocation(program,n),v);
   gl.uniform3fv(loc.ink??=gl.getUniformLocation(program,"ink"),reflectedInk);
   gl.uniform2f(loc.landing??=gl.getUniformLocation(program,"landing"),bud[0],bud[1]);
-  if(rain)upload(5,parasolLayer);
+  gl.uniform4fv(loc.joints??=gl.getUniformLocation(program,'joints[0]'),joints);
+  upload(5,parasolLayer);
   gl.activeTexture(gl.TEXTURE3);
   const k=smooth((unfold-.04)/.92);
   for(const {plane,start,count,index} of passes){
@@ -305,10 +310,14 @@ function drawFlat(t){
  if(rain){
   haze(486,219,227,255,414,321);
   haze(779,212,73,262,733,253)
- }else haze(530,391,493,90,313,1046);
+ }else{
+  haze(530,391,493,90,313,1046);
+  flat.drawImage(parasolLayer,uprightX(0,392),stageY(0),W-2*uprightX(0,392),H*heightScale())
+ }
  flat.restore();
  for(const {box:[l,a,r,b],sprites,foot,id,terrace} of cards){
   if(!terrace)place(foot);
+  if(skinSize(id)&&!terrace)flatMotion(id,l,a,r,b);
   if(id==='织坊'){
    const px=x=>uprightX(x,510,id);
    flat.save();flat.beginPath();flat.moveTo(px(1323),stageY(30));

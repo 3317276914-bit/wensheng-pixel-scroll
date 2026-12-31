@@ -16,19 +16,20 @@ function createSeasonPlayer(host) {
     hush();
     ++loadId;
     ready = false;
-    cv.hidden = skyScreen.hidden = true;
+    cv.hidden = skyScreen.hidden = veil.hidden = true;
     selectedHue = -1;
   }
   function present(progress, interactive, studying) {
     const visible = ready && progress > .001;
     unfold = progress;
-    cv.hidden = !visible;
+    cv.hidden = veil.hidden = !visible;
     // 观锦、放平、立景和收卷共用天幕。只有前面的景物参与淡入。
     skyScreen.hidden = !visible && !(rain && ready);
     if (rain && ready && !visible) paintSky(sceneTime());
     if (!visible) return;
     const k = smooth(progress/revealEnd);
     cv.style.opacity = k;
+    veil.style.opacity = smooth((progress-.12)/.44);
     if (!rain) skyScreen.style.opacity = k;
     cv.style.pointerEvents = interactive ? 'auto' : 'none';
     if (!interactive || studying) drawStill(studying);
@@ -63,6 +64,11 @@ function createSeasonPlayer(host) {
       select(id).catch(e => host.error(e));
     },
     stop, center, reset, present, pins, label,
+    tracking(id) {
+      if(rain||!(id==='season-birds'||id==='season-cage'))return;
+      const site=currentSites().find(s=>id==='season-'+s[0]);
+      if(site)return [stageX(W-site[2],site[3])*960/W,stageY(site[3])*540/H,0]
+    },
     get coversPrint(){return ready && unfold>=revealEnd},
     get moving(){return Math.max(Math.abs(theta),Math.abs(pitchView))>.002},
     highlight(i){selectedHue=i},

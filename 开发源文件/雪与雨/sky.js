@@ -94,7 +94,7 @@ function paintSky(t){
  const mix=smooth((t-(rain?.36:.52))/(rain?.49:.34));
  const aspect=host?cv.parentElement.clientWidth/Math.max(1,cv.parentElement.clientHeight):W/H;
  const w=Math.min(3200,Math.max(W,Math.round(H*aspect))),h=Math.min(3800,Math.max(H,Math.round(W/aspect)));
- const key=[w,h,Math.round(mix*72),Math.round(flash*25)].join('/');
+ const key=[w,h,Math.round(mix*72),Math.round(flash*25),Math.floor(idleTime()*24)].join('/');
  if(skyKey===key)return;
  skyKey=key;
  if(skyScreen.width!==w)skyScreen.width=w;
@@ -119,6 +119,10 @@ function paintSky(t){
  }
  paint(skies[0]);
  if(mix>0){g.globalAlpha=mix;paint(skies[1]);g.globalAlpha=1}
+ g.save();g.translate(left,top);
+ softClouds(g,idleTime(),rain);
+ if(!rain)snowFall(g,idleTime(),mix,false);
+ g.restore();
  if(top>0){
   const f=g.createLinearGradient(0,top,0,top+85);
   f.addColorStop(0,'#081426');f.addColorStop(1,'#08142600');g.fillStyle=f;g.fillRect(0,top-1,w,88);
@@ -129,5 +133,5 @@ function paintSky(t){
 function composite(){
  const out=layer(),g=out.getContext('2d');
  g.drawImage(skyScreen,Math.floor((skyScreen.width-W)/2),Math.floor((skyScreen.height-H)/2),W,H,0,0,W,H);
- g.drawImage(cv,0,0);return out
+ g.drawImage(cv,0,0);g.drawImage(veil,0,0);return out
 }
