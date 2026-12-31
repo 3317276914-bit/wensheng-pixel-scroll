@@ -65,6 +65,7 @@ async function select(volume){
  }
  reset();let pair=await Promise.all(art[title].map(async src=>{let i=new Image();i.src=src;await i.decode();return i}));
  if(id!==loadId)return;
+ await trimReady;if(id!==loadId)return;
  pics=pair;prepareLayers();if(gl){makeMesh();pics.forEach((p,i)=>upload(i,p))}
  ready=true;effects(0);render(0);
 }
@@ -183,7 +184,8 @@ function pos(e){
  const r=cv.getBoundingClientRect(),turned=isTurned();
  const x=turned?(e.clientY-r.top)*W/r.height:(e.clientX-r.left)*W/r.width;
  const y=turned?(r.right-e.clientX)*H/r.width:(e.clientY-r.top)*H/r.height;
- return [836+((rain?x:W-x)-836)/stageScale,y-stageDrop]
+ const v=(y-stageY(0))/heightScale();
+ return [836+((rain?x:W-x)-836)/widthAt(v),v]
 }
 cv.onpointerdown=e=>{
  if(!ready||drag||e.button!==0||!e.isPrimary)return;
@@ -216,8 +218,8 @@ cv.onpointermove=e=>{
  else if((k==='wind'||k==='branch')&&d.move>28){
   extra(k,d.x,d.y);d.fired=true
  }else if(!k){
-  target=clamp(dx/370,-1,1)*.057;
-  pitchGoal=clamp(dy/245,-1,1)*.024;
+  target=Math.tanh(dx/285)*.073;
+  pitchGoal=Math.tanh(dy/235)*.035;
  }
 }
 function finish(e,cancel){
@@ -320,10 +322,13 @@ let last=0;
 function tick(ts){
  if(!host)requestAnimationFrame(tick);
  if(!ready||document.hidden||dialog?.open){last=ts;return}
- if(!drag&&ts-last<(quiet?60:16))return;
+ if(quiet&&!drag&&ts-last<50)return;
  const dt=clamp((ts-last)/1000,0,.12);time+=dt;last=ts;
- theta+=(target-theta)*(1-exp(-dt*12));
- pitchView+=(pitchGoal-pitchView)*(1-exp(-dt*12));
+ const ease=1-exp(-dt*(drag?15:10));
+ theta+=(target-theta)*ease;
+ pitchView+=(pitchGoal-pitchView)*ease;
+ if(!drag&&Math.abs(theta)<.00003)theta=0;
+ if(!drag&&Math.abs(pitchView)<.00003)pitchView=0;
  lamp+=(Number(lit)-lamp)*(1-exp(-dt*5));gust+=(Number(windOn)-gust)*(1-exp(-dt*3));
  const storm=time-stormAt;
  weather=smooth(storm*1.5)*(1-smooth((storm-4.4)/2.6));

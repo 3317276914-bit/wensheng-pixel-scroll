@@ -36,16 +36,23 @@ async function check(browser, touch) {
     // 独立的画面参考坐标，已计入卷五左右镜像与两卷的装裱留白。
     const xy=(x,y)=>[r.x+r.width*x/1280,r.y+r.height*y/720];
     const press=(x,y)=>touch?page.touchscreen.tap(...xy(x,y)):page.mouse.click(...xy(x,y));
+    const sky=page.locator('canvas[data-season-sky]');
+    assert.ok(await sky.isVisible());
+    assert.ok(await sky.evaluate(el=>el.nextElementSibling.id==='season-view'&&getComputedStyle(el).pointerEvents==='none'));
+    const sampleSky=()=>sky.evaluate(el=>el.getContext('2d').getImageData(0,125,el.width,1).data.join());
+    const atRest=await sampleSky();
+    assert.ok((await state()).layerCount >= (n===5?20:17));
     if (!touch) {
       await page.click('#hint');
       for (const dir of [-1,1]) {
-        await page.mouse.move(...xy(618,300));await page.mouse.down();
-        await page.mouse.move(...xy(618+dir*345,300+dir*194),{steps:5});
+        await page.mouse.move(...xy(618,624));await page.mouse.down();
+        await page.mouse.move(...xy(618+dir*345,396),{steps:5});
         await page.waitForFunction(()=>{
           const s=window.__WENSHENG__.state,a=s.snow||s.rain;
           return Math.abs(a.tilt)>.051 && Math.abs(a.pitch)>.02
         });
         assert.equal(Math.sign((await state()).tilt),n===5?-dir:dir);
+        assert.equal(await sampleSky(),atRest);
         await shot(n+(dir<0?'-left':'-right'));
         await page.mouse.up();
         await page.waitForFunction(()=>{
@@ -58,20 +65,29 @@ async function check(browser, touch) {
     assert.equal((await state()).phase,0);
     await shot(n+'-open');
     if (n===5) {
-      if(touch) await press(734,479);
+      if(touch) await press(729,490);
       else {
-        await page.mouse.move(...xy(734,479));await page.mouse.down();
-        await page.mouse.move(...xy(891,138),{steps:8});await page.mouse.up()
+        await page.mouse.move(...xy(729,490));await page.mouse.down();
+        await page.mouse.move(...xy(870,172),{steps:8});await page.mouse.up()
       }
     } else {
-      await press(980,311);
+      await press(923,362);
       assert.equal((await state()).dye,2);
-      await press(669,229);
+      if(touch)await press(666,294);
+      else{
+        const angle=(await state()).angle;
+        await page.mouse.move(...xy(666,294));await page.mouse.down();
+        await page.mouse.move(...xy(767,309),{steps:7});
+        assert.ok(Math.abs((await state()).angle-angle)>1);
+        await page.mouse.up()
+      }
     }
     await page.waitForFunction(()=>{
       const s=window.__WENSHENG__.state;
       return (s.rain||s.snow).completed
     });
+    assert.notEqual(await sampleSky(),atRest);
+    if(n===5&&!touch)assert.equal((await state()).site5,2);
     await shot(n+'-done');
     await page.click('#decode');await page.click('.lh-deep');
     await page.waitForFunction(()=>window.__WENSHENG__.state.studyFold===1);
@@ -89,6 +105,7 @@ async function check(browser, touch) {
     assert.equal((await state()).dye,-1);
     await page.click('#back-ws');
     await page.waitForFunction(()=>window.__WENSHENG__.state.workshopMode==='hall');
+    assert.ok(await sky.isHidden());
     assert.equal(await page.evaluate(()=>window.__WENSHENG__.state.collectedCount),n-4);
     assert.deepEqual(errors,[]);
     console.log(touch?'触屏':'桌面','卷'+n,'通过');

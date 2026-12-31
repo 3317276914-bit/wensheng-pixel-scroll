@@ -3,7 +3,7 @@ const cap={x:877,y:281,r:160,angle:.03,omega:0,lean:-.073,turn:0,tilt:0,bounce:0
 const canopy=document.createElement('canvas');canopy.width=328;canopy.height=180;
 const paint=canopy.getContext('2d'),frame=paint.createImageData(328,180);
 const beads=[],pools=[];
-let fabricMap,floralMap,afterTone=0,haloAt=-20;
+let fabricMap,floralMap,afterTone=0,haloAt=-20,canopyKey="";
 // A dye front follows the paper, even if the visitor turns the parasol mid-wash.
 const absorption=new Uint8Array(768*768);
 const pigment=new Float32Array(256*4),previousPigment=pigment.slice();
@@ -93,37 +93,42 @@ function rim(a,r=1){
 function drawCanopy(t){
  if(!fabricMap)makePaper();
  const angle=cap.angle,R=cap.r,rad=.387+cap.tilt,height=.277,ca=cos(angle),sa=sin(angle);
- const px=frame.data;px.fill(0);
+ const px=frame.data;
  const petalMix=smooth((t-.045)/.24),tinted=dye>=0||dyeAt!==null;
- // For each camera ray find the visible intersection with the curved hood.
- for(let j=0;j<180;j++){
-  const y=(j-96)/R;
-  for(let i=3;i<325;i++){
-   const x=(i-164)/R;
-   let q=rad*rad+4*height*(y+height*(1-x*x));
-   if(q<0)continue;
-   const z=(Math.sqrt(q)-rad)/(2*height),rr=x*x+z*z;
-   if(rr>1)continue;
-   const u=x*ca+z*sa,v=z*ca-x*sa,f=((383.5+u*381|0)+(383.5+v*381|0)*768)*4;
-   const id=(i+328*j)*4;
-   const lampLight=lit?.19:.09;
-   let shade=.897+x*lampLight-.14*z-.14*rr+.155*Math.cos(rr*2.3-1.93);
-   const gloss=.9*Math.max(0,1-q*6)+.32*Math.max(0,1-10*((x-.57)*(x-.57)+(z+.32)*(z+.32)));
-   let bloom=floralMap[f+3]/255*petalMix;
-   let r=fabricMap[f],g=fabricMap[f+1],b=fabricMap[f+2];
-   if(tinted&&r>g*2.05){
-    const j=4*absorption[f>>2],rose=pigment[j],ivory=pigment[j+1],jade=pigment[j+2],wetEdge=pigment[j+3];
-    g+=-.28*g*rose+(.72*r-.59*g)*ivory+(.58*r-.67*g)*jade+wetEdge*198;
-    b+=.24*r*rose+(.49*r-.43*b)*ivory+(.5*r-.56*b)*jade+wetEdge*143;
-    r=r*(1+.025*ivory-.925*jade)+wetEdge*235
+ // 静止伞面不必每帧重新计算 59,040 条相机射线；旋转/染色时保持实时更新。
+ const key=[Math.round(angle*150),Math.round(rad*1000),Math.round(petalMix*120),dye,+lit].join('/');
+ if(dyeAt!==null||key!==canopyKey){
+  canopyKey=dyeAt===null?key:"";px.fill(0);
+  // For each camera ray find the visible intersection with the curved hood.
+  for(let j=0;j<180;j++){
+   const y=(j-96)/R;
+   for(let i=3;i<325;i++){
+    const x=(i-164)/R;
+    let q=rad*rad+4*height*(y+height*(1-x*x));
+    if(q<0)continue;
+    const z=(Math.sqrt(q)-rad)/(2*height),rr=x*x+z*z;
+    if(rr>1)continue;
+    const u=x*ca+z*sa,v=z*ca-x*sa,f=((383.5+u*381|0)+(383.5+v*381|0)*768)*4;
+    const id=(i+328*j)*4;
+    const lampLight=lit?.19:.09;
+    let shade=.897+x*lampLight-.14*z-.14*rr+.155*Math.cos(rr*2.3-1.93);
+    const gloss=.9*Math.max(0,1-q*6)+.32*Math.max(0,1-10*((x-.57)*(x-.57)+(z+.32)*(z+.32)));
+    let bloom=floralMap[f+3]/255*petalMix;
+    let r=fabricMap[f],g=fabricMap[f+1],b=fabricMap[f+2];
+    if(tinted&&r>g*2.05){
+     const j=4*absorption[f>>2],rose=pigment[j],ivory=pigment[j+1],jade=pigment[j+2],wetEdge=pigment[j+3];
+     g+=-.28*g*rose+(.72*r-.59*g)*ivory+(.58*r-.67*g)*jade+wetEdge*198;
+     b+=.24*r*rose+(.49*r-.43*b)*ivory+(.5*r-.56*b)*jade+wetEdge*143;
+     r=r*(1+.025*ivory-.925*jade)+wetEdge*235
+    }
+    px[id]=(r+(floralMap[f]-r)*bloom)*shade+gloss*242;
+    px[id+1]=(g+(floralMap[f+1]-g)*bloom)*shade+gloss*209;
+    px[id+2]=(b+(floralMap[f+2]-b)*bloom)*shade+gloss*183;
+    px[id+3]=255;
    }
-   px[id]=(r+(floralMap[f]-r)*bloom)*shade+gloss*242;
-   px[id+1]=(g+(floralMap[f+1]-g)*bloom)*shade+gloss*209;
-   px[id+2]=(b+(floralMap[f+2]-b)*bloom)*shade+gloss*183;
-   px[id+3]=255;
   }
+  paint.putImageData(frame,0,0);
  }
- paint.putImageData(frame,0,0);
  c.save();c.globalAlpha=1;c.translate(877,362);c.rotate(cap.lean);c.translate(0,cap.y-362);
  inkLine([[0,-48],[0,83-cap.bounce]],5,'#75381c');inkLine([[-1,-48],[-1,83-cap.bounce]],2,'#ffcf76');
  c.fillStyle='#702024';c.beginPath();c.ellipse(0,2,R,rad*R,0,0,2*PI);c.fill();

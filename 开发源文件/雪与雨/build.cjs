@@ -17,7 +17,7 @@ function scenes(inline=true) {
 }
 
 function runtime(silk) {
-  return ['render', 'layers', 'sound', 'snow', 'parasol', 'rain', 'play']
+  return ['render', 'mount', 'sky', 'layers', 'sound', 'snow', 'parasol', 'rain', 'play']
     .map(name => read(name + '.js')).join('\n')
     .replace('/*silk*/[]', () => silk);
 }
@@ -36,7 +36,10 @@ function bundle() {
     if (!match) throw new Error('图版缺失 ' + name);
     return match[0];
   });
-  const js = 'const host=null;\n' + runtime(JSON.stringify(silk));
+  const atlas = new Function(read('../stream_pieces.js') + ';return STREAM_PIECES')();
+  const borders = Object.fromEntries(Object.entries(atlas).filter(([,spec]) => spec.kind==='border'));
+  const js = 'const host=null;\n' + runtime(JSON.stringify(silk))
+    .replace('/*brocade*/STREAM_PIECES',()=>JSON.stringify(borders));
   new Function(js);
   return read('stage.html')
     .replace('/*scene*/', () => js)

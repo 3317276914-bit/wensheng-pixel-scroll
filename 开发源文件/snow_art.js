@@ -42,10 +42,10 @@ const SNOW_HUES = [
 ];
 
 const SNOW_LABELS = [
-  { m: 3, x: 653, y: 131, d: 0, dx:   66, dy:  66, title: '斜探红梅', sub: '墨地折枝梅' },
-  { m: 0, x: 310, y: 290, d: 0, dx:   64, dy: -42, title: '骑羊太子', sub: '鞑帽冬袍' },
-  { m: 2, x: 275, y: 301, d: 0, dx:  -82, dy: -45, title: '梅枝悬笼', sub: '喜上眉梢' },
-  { m: 1, x: 350, y: 334, d: 0, dx: -116, dy:  25, title: '踏雪白羊', sub: '冬至阳生' }
+  { m: 3, x: 641, y: 154, d: 0, dx:   66, dy:  66, title: '斜探红梅', sub: '墨地折枝梅' },
+  { m: 0, x: 324, y: 300, d: 0, dx:   64, dy: -42, title: '骑羊太子', sub: '鞑帽冬袍' },
+  { m: 2, x: 291, y: 312, d: 0, dx:  -82, dy: -45, title: '梅枝悬笼', sub: '喜上眉梢' },
+  { m: 1, x: 352, y: 354, d: 0, dx: -116, dy:  25, title: '踏雪白羊', sub: '冬至阳生' }
 ];
 
 // Gentle Song-painting snow path curving from the bamboo gate across the hillside slope beneath the crimson plum canopy.

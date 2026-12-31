@@ -2,44 +2,32 @@
 const silk=/*silk*/[], $=id=>document.getElementById(id),cv=host?.canvas||$('view'),W=1672,H=941;
 const layer=()=>Object.assign(document.createElement('canvas'),{width:W,height:H}), fx=layer();
 let c=fx.getContext('2d');
-const gl=cv.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:true}),flat=gl?null:cv.getContext('2d');
+const gl=cv.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true}),flat=gl?null:cv.getContext('2d');
 const names=['踏雪寻梅','锦城听雨'], clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),smooth=t=>(t=clamp(t),t*t*(3-2*t)),{sin,cos,PI,hypot,exp}=Math;
 const quiet=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let rain=false,pics=[],ready=false,loadId=0,theta=0,target=0,pitchView=0,pitchGoal=0,time=0,age=-1,done=false,events=[],drag=null,hints=0,gesture=0,active=0,phase=0;
 let lamp=1,lit=true,gust=0,weather=0,dye=-1,flash=0,carry=0;
 const VS=`#version 300 es
 in vec3 point;
+in vec2 coord;
 out vec2 uv;
-uniform float angle, elevation, rise;
-uniform vec2 layoutScale;
-uniform float mode;
+uniform float angle,elevation,rise,mode;
 void main(){
- uv=point.xy;
- // Reconstruct camera coordinates at the ground contact. Camera pitches towards the silk.
- float horizon=mix(-1230.,-1890.,mode),f=2400.;
- float pitch=atan((470.5-horizon)/f),cp=cos(pitch),sp=sin(pitch);
- vec2 pos=uv*vec2(1672.,941.)-vec2(836.,470.5);
- float base=point.z-470.5;
- // Raise upright pieces around their own ground contacts. Flat silk never lifts.
- // At zero yaw the layers share one continuous fold, including the parasol handle.
- pos.y=mix(240.+(pos.y-240.)*.48,pos.y,rise);
- float Y=sin(pitch)*f+96.*cp;
- float z=Y/(sp+cp*base/f);
- float d=(base-pos.y)*z/f;
- z-=d*sp/max(.4,cp-pos.y*sp/f);
- vec3 V=vec3(pos*z/f,z);
- float a=V.x,b=cp*(V.z-f)-sp*(V.y-96.);
- float shift=b*(cos(angle)-1.)+a*sin(angle);
- V.x=a*cos(angle)-b*sin(angle);
- V.y-=shift*sp; V.z+=shift*cp;
- // Pitch about the same focus on the ground, leaving space for the controls.
- vec2 pivot=vec2(96.,f);
- V.yz=pivot+mat2(cos(elevation),sin(elevation),-sin(elevation),cos(elevation))*(V.yz-pivot);
- V.x*=layoutScale.x;
- V.y+=layoutScale.y*V.z/f;
- gl_Position=vec4(V.xy*vec2(f/836.,-f/470.5),0.,V.z);
- // Mirror the finished snow projection, keeping the art and effects in one coordinate system.
- if(mode<.5)gl_Position.x=-gl_Position.x;
+ uv=coord;
+ // 相机的中心在绢面中间。卷面按同一平面旋转，所有景片绕自己的足线折起。
+ const float sa=.36,ca=.9329523;
+ float side=point.x-836.,floorY=point.z-617.;
+ float depth=floorY/sa;
+ float height=(point.z-point.y)/ca;
+ float yaw=angle*1.37;
+ float xx=side*cos(yaw)+depth*sin(yaw);
+ float zz=depth*cos(yaw)-side*sin(yaw);
+ float pitch=asin(sa)+elevation*1.4;
+ float yy=617.+zz*sin(pitch)-height*cos(pitch)-angle*angle*1150.-max(elevation,0.)*335.;
+ // 展开时同一接缝只投影一次；先铺地面，再升起卷面以上的部分。
+ yy+=(1.-rise)*min(0.,yy-556.)*(-.81);
+ if(mode<.5)xx=-xx;
+ gl_Position=vec4(xx/836.,1.-yy/470.5,0.,1.);
 }`;
 const FS=`#version 300 es
 precision highp float;
@@ -47,7 +35,8 @@ in vec2 uv;
 out vec4 outColor;
 uniform sampler2D a,b,fx,cuts,frameTex,propTex;
 uniform int plane;
-uniform float reveal,angle,elevation;
+uniform float reveal;
+uniform vec4 box;
 uniform vec2 landing;
 uniform vec3 ink;
 uniform float mode,t,clockTime,lamp,weather,flash,carry,stone,well,wet,strokeX,strokeY;
@@ -57,16 +46,63 @@ float noise(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract
 void main(){
  if(plane==0){outColor=texture(frameTex,uv);return;}
  if(plane==3){outColor=texture(propTex,uv);outColor.a*=reveal;return;}
- vec4 mask=texture(cuts,uv);
- float alpha=mask.g*reveal;
- if(plane==2)alpha*=mask.r;
- if(alpha<.002)discard;
- // Fill the small regions behind moving pieces before drawing their silhouettes.
+ if(plane==2){outColor=texture(fx,uv);outColor.a*=reveal;return;}
+ vec4 mask=vec4(1.);
+ vec2 src=uv*vec2(1672.,941.);
+ if(plane==6){
+  vec2 p=src;
+  if(p.y<130.){
+   float slope=abs(p.x-1420.)*.52-22.;
+   if(p.y<slope-5.||p.x>1549.||p.y>65.)discard;
+   vec2 st=vec2(1337.+.47*(p.x-1341.),max(18.,p.y-slope+18.))/vec2(1672.,941.);
+   vec3 col=mix(texture(a,st).rgb,texture(b,st).rgb,t);
+   outColor=vec4(p.y<slope?mix(vec3(.16,.18,.17),vec3(1.,.67,.15),t):col,reveal);
+  }else{
+   if(p.y<295.||p.x<1440.||p.x>1500.-(p.y-307.)*.18)discard;
+   vec2 st=vec2(1454.+mod(p.x,40.),267.+mod(p.y,72.))/vec2(1672.,941.);
+   outColor=vec4(mix(texture(a,st).rgb,texture(b,st).rgb,t)*.68,reveal);
+  }
+  return;
+ }
+ if(plane==1)mask=texture(cuts,(src-box.xy)/box.zw);
+ else if(plane==4){
+  // 远岭从山口向两侧延伸，补足花木、院墙后的景深。
+  float x=src.x,y=src.y;
+  if(mode<.5){
+   float sun=smoothstep(.58,.87,t);
+   vec2 q=vec2(836.+(x-836.)*.86,y);
+   if(q.x>1023.)q.x=2046.-q.x;
+   if(q.x<537.)q.x=1074.-q.x;
+   vec2 st=vec2(q.x,clamp(q.y,338.,481.))/vec2(1672.,941.);
+   vec3 col=mix(texture(a,st).rgb*vec3(.84,.945,1.08),texture(b,st).rgb,sun);
+   float fade=smoothstep(389.,406.,y)*smoothstep(174.,265.,min(x,1672.-x))*(1.-smoothstep(481.,499.,y));
+   fade*=smoothstep(160.,230.,min(x,1672.-x)+(433.-y)*1.4);
+   outColor=vec4(col,fade*reveal);return;
+  }
+  float d=abs(2.*fract((x-912.)/302.)-1.);
+  vec2 st=vec2(789.+d*67.,clamp(y,224.,472.))/vec2(1672.,941.);
+  vec3 col=mix(texture(a,st).rgb,texture(b,st).rgb,smoothstep(.36,.86,t));
+  float fade=smoothstep(217.,289.,y)*smoothstep(194.,292.,min(x,1672.-x))*(1.-smoothstep(471.,495.,y));
+  outColor=vec4(col,fade*reveal);return;
+ }else if(plane==5){
+  float y=src.y;
+  float band=mode>.5 ? 232.:285.;
+  float u=abs(2.*fract((src.x-417.)/(2.*band))-1.);
+  float sx=mode>.5?688.+u*127.:554.+u*121.;
+  vec2 st=vec2(sx,clamp(y,mode>.5?486.:489.,mode>.5?704.:641.))/vec2(1672.,941.);
+  vec3 col=mix(texture(a,st).rgb,texture(b,st).rgb,smoothstep(.42,.9,t));
+  float edge=min(src.x,1672.-src.x);
+  float inset=mode>.5?228.-(y-358.)*.272:218.-(y-400.)*.358;
+  float fade=smoothstep(inset+1.,inset+5.,edge)*smoothstep(mode>.5?449.:469.,mode>.5?468.:483.,y);
+  if(mode<.5)col*=vec3(.74,.885,1.);
+  outColor=vec4(col,fade*reveal);return;
+ }
+ if(max(mask.r,mask.g)<.005)discard;
  vec2 sampleUV=uv;
- bool turned=max(abs(angle),abs(elevation))>.00005;
- if(plane==1 && turned && mask.r>.02){
-  vec2 offset=texelFetch(cuts,ivec2(uv*vec2(1672.,941.)),0).ba*255.-128.;
-  sampleUV+=offset/vec2(1672.,941.);
+ if(plane==1){
+  ivec2 pixel=clamp(ivec2(src-box.xy),ivec2(0),ivec2(box.zw)-1);
+  vec2 shift=texelFetch(cuts,pixel,0).ba*255.-128.;
+  sampleUV+=shift/vec2(1672.,941.);
  }
  vec2 p=sampleUV*vec2(1672.,941.);
  float x=p.x,y=p.y,edge=min(x,1672.-x);
@@ -140,34 +176,16 @@ void main(){
    }
    col+=town*vec3(.27,.36,.46)*flash*(1.-smoothstep(509.,695.,y));
    col+=vec3(1.,.81,.44)*water*(1.-smoothstep(.0,.096,abs((t-delay)-.063)))*(.158+.148*n);
-   col*=.32+.68*smoothstep(37.,169.,y);
+
    float outside=(1.-smoothstep(0.,23.,edge-184.+(y-359.)*.26))*smoothstep(292.,367.,y);
    col=mix(col,first,outside);
  }
- if(plane==1 && (turned||mask.r<.01)){
-   float shade=mode>.5 ? disk(p,vec2(924.,617.),vec2(85.,10.))*.34 + disk(p,vec2(372.,592.),vec2(47.,9.))*.28
-                       : disk(p,vec2(1138.,670.),vec2(113.,11.))*.20;
+ if(plane==1){
+   float shade=mode>.5 ? disk(p,vec2(924.,617.),vec2(85.,10.))*.42 + disk(p,vec2(372.,592.),vec2(47.,9.))*.28
+                       : disk(p,vec2(1138.,670.),vec2(113.,11.))*.27;
    col*=1.-shade;
  }
- vec4 light=texture(fx,sampleUV);
- col=mix(col,light.rgb,light.a);
- float vign=smoothstep(0.,114.,edge)*smoothstep(0.,mode>.5?95.:119.,y);
- if(mode<.5)vign*=1.-.65*(1.-smoothstep(15.,136.,y))*(1.-smoothstep(468.,745.,x));
- // Fade only the distant sky into the museum. The inside edge stays opaque.
- float stop=mode>.5 ? (x<836.?346.:342.) : 389.;
- float side=smoothstep(154.,245.,edge);
- float dusk=1.-smoothstep(stop-111.,stop,y);
- float maskSky=mix(dusk,1.,side);
- if(mode<.5){
-   // Preserve the contours of the snow and plum, feather the sky in between.
-   float tree=x<836.?smoothstep(196.,241.,edge):smoothstep(135.,198.,edge);
-   maskSky=mix(maskSky,tree,smoothstep(306.,stop,y));
- }else{
-   float detail=x<836.?smoothstep(-.01,.075,col.g-col.b):smoothstep(.01,.13,col.r-col.b);
-   maskSky=max(maskSky,detail);
- }
- vign*=mix(maskSky,1.,smoothstep(stop,stop+49.,y)*smoothstep(162.,212.,edge)+smoothstep(427.,475.,y)*(1.-smoothstep(162.,212.,edge)));
- outColor=vec4(mix(vec3(.012,.047,.125),col,vign),alpha);
+ outColor=vec4(col,mix(mask.r,mask.g,k)*reveal);
 }`;
 let program,mesh,passes=[],tex=[],unfold=1;
 function init(){
@@ -176,91 +194,149 @@ function init(){
   const s=G.createShader(typ);G.shaderSource(s,src);G.compileShader(s);if(!G.getShaderParameter(s,G.COMPILE_STATUS))throw Error(G.getShaderInfoLog(s));G.attachShader(program,s);
  }
  G.linkProgram(program);if(!G.getProgramParameter(program,G.LINK_STATUS))throw Error(G.getProgramInfoLog(program));G.useProgram(program);
- mesh=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,mesh);let attr=G.getAttribLocation(program,'point');G.enableVertexAttribArray(attr);G.vertexAttribPointer(attr,3,G.FLOAT,false,0,0);
+ mesh=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,mesh);
+ for(const [name,n,off] of [['point',3,0],['coord',2,12]]){
+  const attr=G.getAttribLocation(program,name);G.enableVertexAttribArray(attr);G.vertexAttribPointer(attr,n,G.FLOAT,false,20,off);
+ }
  for(const [i,n] of ['a','b','fx','cuts','frameTex','propTex'].entries()){
   const t=G.createTexture();tex.push(t);G.activeTexture(G.TEXTURE0+i);G.bindTexture(G.TEXTURE_2D,t);
   for(const k of [G.TEXTURE_MIN_FILTER,G.TEXTURE_MAG_FILTER])G.texParameteri(G.TEXTURE_2D,k,G.LINEAR);
   for(const k of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T])G.texParameteri(G.TEXTURE_2D,k,G.CLAMP_TO_EDGE);
   G.uniform1i(G.getUniformLocation(program,n),i);
  }
- G.enable(G.BLEND);G.blendFunc(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA);
- G.clearColor(.012,.047,.125,1);
+ G.enable(G.BLEND);G.blendFuncSeparate(G.SRC_ALPHA,G.ONE_MINUS_SRC_ALPHA,G.ONE,G.ONE_MINUS_SRC_ALPHA);
+ G.clearColor(0,0,0,0);
 }
 if(gl)init();
-function depth(x,y){
- // The skyline, buildings and tree trunks stand on separate contact rows.
- // The sediment at their feet merges continuously with the level water plane.
- let z=Math.max(y,rain?402:424);
- function stand(cx,rx,foot,fade=80){
-  const weight=smooth((rx+fade-Math.abs(x-cx))/fade)*smooth((foot+18-y)/36);
-  z+=(foot-z)*weight;
- }
- if(rain){
-  stand(625,126,461,108);stand(326,139,546,116);
-  stand(1300,280,532,132);
- }else{
-  stand(508,286,551,150);stand(885,120,533,100);
-  stand(1363,207,463,149);
- }
- // The brocade and the surface share the same vertices at the front edge.
- return y+(z-y)*(1-smooth((y-650)/52));
-}
 function makeMesh(){
- const vertices=[];
- passes=[];
- function add(plane,[l,t,r,b],nx,ny,contact){
-  const start=vertices.length/3;
+ const vertices=[];passes=[];
+ function add(plane,box,foot,index=-1){
+  const start=vertices.length/5,[l,t,r,b]=box;
+  const nx=plane===0?1:Math.max(1,Math.ceil((r-l)/(plane===2||foot>=590?depthStep:56))),ny=plane===0?1:Math.ceil((b-t)/depthStep);
   function v(i,j){
    const x=l+(r-l)*i/nx,y=t+(b-t)*j/ny;
-   vertices.push(x/W,y/H,contact(x,y))
+   let row=plane===2?surfaceFoot(x,y):foot??y;
+   // 低矮的竹石压在卷边，向中心过渡到直立景片。避免大角度下伸出卷外。
+   if(plane===1&&foot>=590){
+    const edge=Math.min(x,W-x);
+    row+=(y-row)*(1-smooth((edge-168)/188))*smooth((y-405)/64)
+   }
+   if(plane===0)vertices.push(x,y,y,x/W,y/H);
+   else vertices.push(uprightX(x,y,plane===3?'伞':plane===6?'侧墙':cards[index]?.id),stageY(y),stageY(row),x/W,y/H)
   }
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
    v(i,j);v(i+1,j);v(i,j+1);v(i+1,j);v(i+1,j+1);v(i,j+1)
   }
-  passes.push({plane,start,count:vertices.length/3-start});
+  passes.push({plane,start,count:vertices.length/5-start,index});
  }
- add(0,[0,330,W,790],92,42,(_,y)=>y);
- add(1,[0,0,W,714],130,78,depth);
- for(const {box,foot} of cards)add(2,box,12,12,()=>foot);
- if(rain)add(3,[655,124,1100,391],20,12,()=>616);
+ add(0,[0,350,W,833],null);
+ add(4,[0,202,W,506],383);
+ add(5,[0,421,W,rain?710:713],null);
+ cards.forEach(({box,foot,id},i)=>{
+  if(id==='织坊'){
+   add(6,[1322,-35,1549,65],foot);
+   add(6,[1439,290,1510,500],foot)
+  }
+  add(1,box,foot,i)
+ });
+ add(2,[0,0,W,714],null);
+ if(rain)add(3,[632,104,1116,401],616);
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
 }
-function upload(i,src){const G=gl;G.activeTexture(G.TEXTURE0+i);G.bindTexture(G.TEXTURE_2D,tex[i]);G.texImage2D(G.TEXTURE_2D,0,G.RGBA,G.RGBA,G.UNSIGNED_BYTE,src)}
+const textureSizes=[];
+function upload(i,src){
+ const G=gl;G.activeTexture(G.TEXTURE0+i);G.bindTexture(G.TEXTURE_2D,tex[i]);
+ const w=src.naturalWidth||src.width,h=src.naturalHeight||src.height;
+ if(textureSizes[i]?.[0]===w&&textureSizes[i]?.[1]===h)G.texSubImage2D(G.TEXTURE_2D,0,0,0,G.RGBA,G.UNSIGNED_BYTE,src);
+ else {G.texImage2D(G.TEXTURE_2D,0,G.RGBA,G.RGBA,G.UNSIGNED_BYTE,src);textureSizes[i]=[w,h]}
+}
 const loc={};
 function render(t){
+ paintSky(t);
  if(gl){
   gl.clear(gl.COLOR_BUFFER_BIT);upload(2,fx);
   for(const [n,v] of Object.entries({angle:theta,elevation:pitchView,mode:+rain,lamp,weather,flash,stone,well,wet,strokeX,strokeY,carry,t,clockTime:quiet?0:time}))gl.uniform1f(loc[n]??=gl.getUniformLocation(program,n),v);
   gl.uniform3fv(loc.ink??=gl.getUniformLocation(program,"ink"),reflectedInk);
   gl.uniform2f(loc.landing??=gl.getUniformLocation(program,"landing"),bud[0],bud[1]);
-  gl.uniform2f(loc.layoutScale??=gl.getUniformLocation(program,'layoutScale'),stageScale,stageDrop-130*Math.abs(theta));
   if(rain)upload(5,parasolLayer);
-  for(const {plane,start,count} of passes){
-   if(plane===2&&Math.max(Math.abs(theta),Math.abs(pitchView))<=.00005)continue;
-   const k=smooth((unfold-.03)/.95);
+  gl.activeTexture(gl.TEXTURE3);
+  const k=smooth((unfold-.04)/.92);
+  for(const {plane,start,count,index} of passes){
+   if(index>=0){
+    const {tex,box:[l,top,r,b]}=fields[index];
+    gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.uniform4f(loc.box??=gl.getUniformLocation(program,'box'),l,top,r-l,b-top)
+   }
    gl.uniform1i(loc.plane??=gl.getUniformLocation(program,'plane'),plane);
-   gl.uniform1f(loc.rise??=gl.getUniformLocation(program,'rise'),plane===0?1:sin(k*PI*.5));
-   gl.uniform1f(loc.reveal??=gl.getUniformLocation(program,'reveal'),plane===0?1:smooth(k*3.1));
+   gl.uniform1f(loc.rise??=gl.getUniformLocation(program,'rise'),plane===0?1:k);
+   gl.uniform1f(loc.reveal??=gl.getUniformLocation(program,'reveal'),plane===0?1:plane===2?smooth((unfold-.8)*5):smooth(k*4.));
    gl.drawArrays(gl.TRIANGLES,start,count)
   }
  }else{
-  flat.save();flat.fillStyle='#030c20';flat.fillRect(0,0,W,H);
-  flat.translate(836,stageDrop-130*Math.abs(theta));flat.scale(rain?stageScale:-stageScale,1);
-  flat.transform(1,-.66*theta,theta*.78,1+pitchView*.9,-836-theta*440,theta*552-pitchView*480);
-  flat.drawImage(mount,0,0);
-  flat.clip(terrainPath);
-  flat.drawImage(pics[0],0,0,W,H);
-  if(t>0){
-   if(t>=1)flat.drawImage(pics[1],0,0,W,H);
-   else for(let i=0;i<32;i++){
-    const v=i/32;
-    flat.globalAlpha=smooth((t-.12-(rain?1-v:v)*.55)/.31);
-    if(rain)flat.drawImage(pics[1],0,i*29,1672,29,0,i*29,1672,29);
-    else flat.drawImage(pics[1],i*52,0,52,941,i*52,0,52,941);
+  drawFlat(t)
+ }
+}
+// 无 WebGL2 时继续使用同一张天幕和逐片轮廓。每张景片绕自己的落脚线转动。
+function drawFlat(t){
+ const yaw=theta*1.37,lean=pitchView*1.4;
+ flat.clearRect(0,0,W,H);
+ flat.save();flat.translate(836,617);flat.scale(rain?1:-1,1);
+ function place(foot){
+  const ground=foot===null;
+  const z=ground?0:(stageY(foot)-617)/.36;
+  flat.save();
+  flat.transform(cos(yaw),-sin(yaw)*(.36+lean),ground?sin(yaw)/.36:0,ground?1+lean/.36:1,
+    z*sin(yaw),z*lean-1150*theta*theta-335*Math.max(0,pitchView));
+  flat.translate(-836,-617)
+ }
+ place(null);flat.drawImage(mount,0,0);flat.restore();
+ const art=pics[t>.67?1:0];
+ place(383);
+ // 远景顶部羽化到天幕，取景避开前排人物和塔尖。
+ function haze(x,y,w,h,left,width){
+  const pad=rain?52:16;
+  for(let i=0;i<pad;i+=4){
+   flat.globalAlpha=smooth(i/pad);
+   flat.drawImage(art,x,y+i,w,4,left,stageY(y+i),width,4*heightScale()+.4)
+  }
+  flat.globalAlpha=1;
+  flat.drawImage(art,x,y+pad,w,h-pad,left,stageY(y+pad),width,(h-pad)*heightScale())
+ }
+ if(rain){
+  haze(486,219,227,255,414,321);
+  haze(779,212,73,262,733,253)
+ }else haze(530,391,493,90,313,1046);
+ flat.restore();
+ for(const {box:[l,a,r,b],sprites,foot,id} of cards){
+  place(foot);
+  if(id==='织坊'){
+   const px=x=>uprightX(x,510,id);
+   flat.save();flat.beginPath();flat.moveTo(px(1323),stageY(30));
+   flat.lineTo(px(1420),stageY(-27));flat.lineTo(px(1546),stageY(41));
+   flat.lineTo(px(1546),stageY(67));flat.lineTo(px(1323),stageY(67));
+   flat.closePath();flat.clip();
+   flat.drawImage(art,1320,6,223,100,px(1323),stageY(-28),px(1547)-px(1323),96*heightScale());
+   flat.restore();
+   flat.fillStyle='#36252a';flat.fillRect(px(1448),stageY(266),31,146)
+  }
+  const h=foot==null?5:b>440?10:b-a;
+  for(let y=a;y<b;y+=h){
+   const row=Math.min(h,b-y),mid=y+row/2;
+   const x=uprightX(l,mid,id),w=uprightX(r,mid,id)-x;
+   for(const i of [0,1]){
+    if(i===1&&t===0||i===0&&t===1)continue;
+    flat.globalAlpha=i?t:1;
+    flat.drawImage(sprites[i],0,y-a,r-l,row,x,stageY(y),w,stageY(row)-stageY(0)+.6)
    }
   }
-  flat.globalAlpha=1;flat.drawImage(fx,0,0);
-  if(rain)flat.drawImage(parasolLayer,0,0);
-  flat.restore();
+  flat.restore()
  }
+ for(const img of rain?[fx,parasolLayer]:[fx]){
+  const cap=img===parasolLayer;
+  place(cap?616:null);
+  const x=uprightX(0,cap?576:485);
+  flat.drawImage(img,x,stageY(0),W-2*x,stageY(H)-stageY(0));
+  flat.restore()
+ }
+ flat.restore()
 }

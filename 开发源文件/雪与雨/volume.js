@@ -15,16 +15,16 @@ function createSeasonPlayer(host) {
     hush();
     ++loadId;
     ready = false;
-    cv.hidden = true;
+    cv.hidden = skyScreen.hidden = true;
     selectedHue = -1;
   }
   function present(progress, interactive, studying) {
     const visible = ready && progress > .001;
-    cv.hidden = !visible;
+    cv.hidden = skyScreen.hidden = !visible;
     if (!visible) return;
     unfold = progress;
     const k = smooth(progress/.24);
-    cv.style.opacity = k;
+    cv.style.opacity = skyScreen.style.opacity = k;
     cv.style.pointerEvents = interactive ? 'auto' : 'none';
     if (!interactive || studying) drawStill(studying);
   }
@@ -40,7 +40,7 @@ function createSeasonPlayer(host) {
     render(t);
   }
   function pins() {
-    return currentSites().map(([id,,x,y]) => [id,guidance(id),stageX(rain?x:W-x)*960/W,stageY(y)*540/H,0,42]);
+    return currentSites().map(([id,,x,y]) => [id,guidance(id),stageX(rain?x:W-x,y)*960/W,stageY(y)*540/H,0,42]);
   }
   return {
     load(id,enabled) {
@@ -60,11 +60,18 @@ function createSeasonPlayer(host) {
     setSound(on){music=on;if(!on)hush();else if(rain)awakenStreet()},
     pause(){center();hush()},
     tick(now){tick(now)},
-    capture(){center();drawStill();return cv},
+    capture(){center();drawStill();return composite()},
+    geometry(){return {rear:back()*540/H,front:front*540/H,a:rearHalf()*960/W,z:frontHalf*960/W}},
+    trim(c,x,y,g){
+      if(!trim.capR)return false;
+      c.save();c.translate(x,y);c.scale(960/W,540/H);
+      frameOnSilk(c,0,g.curBackY*H/540,g.curFrontY*H/540,g.curTopW*W/960,g.curBotW*W/960,g.lay);
+      c.restore();return true
+    },
     activate(id){const s=currentSites().find(s=>s[0]===id);if(s)keyboardAction(s)},
     get ready(){return ready},
     get state(){
-      return {ready,phase,completed:done,activated:[phase>=1,phase>=2,phase>=3],
+      return {ready,phase,completed:done,layerCount:cards.length,activated:[phase>=1,phase>=2,phase>=3],
         sites:[...seen],dye,lit,birdOut,strokes:traces.length,notes:historyNotes.map(q=>q.i),
         angle:cap.angle,droplets:beads.length,site5,tilt:theta,pitch:pitchView};
     }

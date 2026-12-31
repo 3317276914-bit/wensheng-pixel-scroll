@@ -259,10 +259,11 @@
     const folded = isKunlun() ? .44 : isStream() ? .42 : .34;
     const studyStand = easeInOutCubic((studyFold - folded) / (1-folded));
     const lay = introLay * (1 - studyStand);
-    const curBackY = lerp(66, isPlate()?plate().cfg.backY:backY, lay);
-    const curFrontY = lerp(474, isPlate()?plate().cfg.frontY:frontY, lay);
-    const fullTopW = lerp(300, isLantern() ? LA_BACK_HALF : isKunlun() ? kunlun.scroll.rearHalf : isStream() ? STREAM_REAR_HALF : 306, lay);
-    const fullBotW = lerp(300, isLantern() ? LA_HALF : isKunlun() ? kunlun.scroll.frontHalf : isStream() ? STREAM_FRONT_HALF : 414, lay);
+    const scenePlane = seasonActive() ? seasons.geometry() : null;
+    const curBackY = lerp(66, scenePlane ? scenePlane.rear : isPlate()?plate().cfg.backY:backY, lay);
+    const curFrontY = lerp(474, scenePlane ? scenePlane.front : isPlate()?plate().cfg.frontY:frontY, lay);
+    const fullTopW = lerp(300, scenePlane ? scenePlane.a : isLantern() ? LA_BACK_HALF : isKunlun() ? kunlun.scroll.rearHalf : isStream() ? STREAM_REAR_HALF : 306, lay);
+    const fullBotW = lerp(300, scenePlane ? scenePlane.z : isLantern() ? LA_HALF : isKunlun() ? kunlun.scroll.frontHalf : isStream() ? STREAM_FRONT_HALF : 414, lay);
     const curTopW = lerp(28, fullTopW, unroll);
     const curBotW = lerp(28, fullBotW, unroll);
     return { unroll, lay, studyStand, curBackY, curFrontY, fullTopW, fullBotW, curTopW, curBotW };
@@ -1024,7 +1025,7 @@
       ctx.scale(displayZoom, displayZoom);
       ctx.translate(-X + artPanX, -(Y + 270) + artPanY);
     }
-    if (!isLantern() && !isKunlun() && !isStream()) edges(g, behindWillow ? [-1] : undefined);
+    if (!isLantern() && !isKunlun() && !isStream() && !(seasonActive() && seasons.trim(ctx,X+stageShiftX,Y,g))) edges(g, behindWillow ? [-1] : undefined);
     if (zActive) ctx.restore();
 
     if (!seasonActive() && creek && P.renderFront && opening > 0.002) {

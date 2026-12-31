@@ -43,10 +43,10 @@ const RAIN_HUES = [
 ];
 
 const RAIN_LABELS = [
-  { m: 0, x: 635, y: 187, d: 0, dx:  -98, dy: -68, title: '檐下雨丝', sub: '白经渐染' },
-  { m: 3, x: 743, y: 233, d: 0, dx:   58, dy: -40, title: '织坊垂锦', sub: '彩条晕裥' },
-  { m: 1, x: 763, y: 318, d: 0, dx:  -84, dy:  48, title: '雨中白菊', sub: '缎地纬浮花' },
-  { m: 2, x: 490, y: 149, d: 0, dx: -100, dy:  14, title: '伞上菊纹', sub: '松针细菊' }
+  { m: 0, x: 610, y: 224, d: 0, dx:  -98, dy: -68, title: '檐下雨丝', sub: '白经渐染' },
+  { m: 3, x: 700, y: 271, d: 0, dx:   58, dy: -40, title: '织坊垂锦', sub: '彩条晕裥' },
+  { m: 1, x: 720, y: 343, d: 0, dx:  -84, dy:  48, title: '雨中白菊', sub: '缎地纬浮花' },
+  { m: 2, x: 500, y: 191, d: 0, dx: -100, dy:  14, title: '伞上菊纹', sub: '松针细菊' }
 ];
 
 // Sculpted pixel-art white weft-float chrysanthemum with natural tilt, buds, & layered celadon-to-ivory petals!
