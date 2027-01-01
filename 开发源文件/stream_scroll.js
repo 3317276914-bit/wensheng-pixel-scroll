@@ -139,6 +139,44 @@ function createStreamScroll(pieces, photoScroll) {
     const det = xx * yy - yx * xy || 1;
     c.imageSmoothingEnabled = true;
 
+    // 3D 卷面两侧米金内绫边（独立于岸坡景片绘制，与左右卷杆严丝合缝，彻底杜绝岸坡精灵烤入卷杆！）
+    if (lay > .18) {
+      const bevelAlpha = smooth((lay - .18) / .45);
+      c.save();
+      c.globalAlpha *= bevelAlpha;
+      for (const side of [-1, 1]) {
+        const outTop = 480 + side * (a - 19 * lay);
+        const inTop  = 480 + side * (a - 31.2 * lay);
+        const outBot = 480 + side * (z - 27 * lay);
+        const inBot  = 480 + side * (z - 40.5 * lay);
+        const y0 = t + 3 * lay, y1 = b - 4 * lay;
+        // 米金绫面底带（由外卷杆折阴影平滑过渡到内侧暖米绢面）
+        const gSilk = c.createLinearGradient(outBot, y1, inBot, y1);
+        gSilk.addColorStop(0, '#967b58');
+        gSilk.addColorStop(.28, '#cfb58b');
+        gSilk.addColorStop(.78, '#e3cea5');
+        gSilk.addColorStop(1, '#ba8e54');
+        c.fillStyle = gSilk;
+        c.beginPath();
+        c.moveTo(outTop, y0); c.lineTo(inTop, y0);
+        c.lineTo(inBot, y1);  c.lineTo(outBot, y1);
+        c.closePath();
+        c.fill();
+        // 内缘一道精致金赭细滚边与画心微阴影，衔接岸坡苔草利落干脆
+        c.strokeStyle = '#6f4b2a';
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(inTop, y0); c.lineTo(inBot, y1);
+        c.stroke();
+        c.strokeStyle = 'rgba(255,240,204,0.52)';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(inTop + side * 2.2, y0); c.lineTo(inBot + side * 2.4, y1);
+        c.stroke();
+      }
+      c.restore();
+    }
+
     // 绛红绣花底边：2D 时刚好 16px 贴合下边不遮原图，3D 时完整舒展为原画 27.5px 锦边
     const botHem = pieces.hemBot;
     if (botHem) {

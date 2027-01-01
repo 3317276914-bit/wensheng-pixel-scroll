@@ -161,6 +161,26 @@ function classifyMaterial(kind, r, g, b) {
     if (g > b + 10 && r > b + 4) return 'moss';
     return 'stone';
   }
+  if (kind === 'figure') {
+    if (r > 180 && g > 135 && b > 105 && r >= g && g >= b - 10) return 'wood';
+    if (r > g * 1.32 && r > b * 1.45 && r > 95) return 'cloth';
+    if (r > 175 && g > 140 && b < 130) return 'gold';
+    if (g > r + 4 || b > r + 4) return 'jade';
+    return 'stone';
+  }
+  if (kind === 'crane') {
+    if (r > g * 1.38 && r > b * 1.42 && r > 95) return 'cloth';
+    if (r > 170 && g > 130 && b < 138 && (r - b) > 26) return 'gold';
+    if (b >= r + 4 && g >= r - 2) return 'tile';
+    if (luma(r, g, b) > 165) return 'stone';
+    return 'tile';
+  }
+  if (kind === 'silk') {
+    if (g > r + 2 && b > r - 4) return 'jade';
+    if (r > 165 && g > 120 && (g - b) > 18) return 'gold';
+    if (r > g * 1.24 && r > 75) return 'cloth';
+    return 'wood';
+  }
   // bank / rock / grass（严格区分纯红野花与暖赭土路/灯火）
   if (r > g * 1.48 && r > b * 1.65 && r > 115) return 'blossom';
   if (r > 185 && g > 140 && b < 130) return 'gold';
@@ -239,8 +259,8 @@ function pixelizeSprite(spec, rgba1672, x0, y0, w0, h0) {
       const bayer = (BAYER4[(gy & 3) * 4 + (gx & 3)] + .5) / 16;
       const ditherAmt = spec.kind === 'sky' ? .55 : spec.kind === 'water' ? .48 : isFoliage ? .46 : .34;
       const col = frac > (.5 + (bayer - .5) * ditherAmt) ? hi : lo;
-      // 保留 28% 原画精准色相微差 + 72% 统一宋画真像素色阶（对齐卷四质感同时保住原画丰富色彩！）
-      const keepOrig = spec.kind === 'sky' ? .38 : spec.kind === 'water' ? .42 : spec.kind === 'border' ? .34 : .26;
+      // 保留原画精准色相微差 + 宋画真像素色阶（人物保留更多细腻肤色与轮廓，对齐卷四人物质感！）
+      const keepOrig = spec.kind === 'figure' ? .56 : spec.kind === 'sky' ? .38 : spec.kind === 'water' ? .42 : spec.kind === 'border' ? .34 : .26;
       out[m] = clamp(round(col[0] * (1 - keepOrig) + r * keepOrig), 0, 255);
       out[m + 1] = clamp(round(col[1] * (1 - keepOrig) + g * keepOrig), 0, 255);
       out[m + 2] = clamp(round(col[2] * (1 - keepOrig) + b * keepOrig), 0, 255);
@@ -285,10 +305,15 @@ function inPoly(poly, x, y) {
   return inside;
 }
 
-// 卷面内梯形边界（略伸入左右卷杆内缘 18px，杜绝任何黑缝与视差漏边）
-const scrollInnerL = y => 236 - (y - 404) * (162 / 452);
-const scrollInnerR = y => 1436 + (y - 404) * (162 / 452);
+// 卷面洁净内缘（严格切在左右米金内绫边内侧，绝不把青碧卷杆或米白绫边烤进岸坡精灵！）
+// 原画实测内缘：y=420 时左=284、右=1388；y=845 时左=152、右=1518，斜率严格对称 0.3106
+const scrollCleanL = y => 286 - (y - 420) * 0.3106;
+const scrollCleanR = y => 1386 + (y - 420) * 0.3106;
+// 略向外延展 12px（仅用内侧洁净草石像素向外延展，供藏于卷框绫边下防黑缝）
+const scrollInnerL = y => scrollCleanL(y) - 12;
+const scrollInnerR = y => scrollCleanR(y) + 12;
 const inScroll = (x, y) => y >= 408 && y <= 858 && x >= scrollInnerL(y) && x <= scrollInnerR(y);
+const inCleanScroll = (x, y) => y >= 416 && y <= 845 && x >= scrollCleanL(y) && x <= scrollCleanR(y);
 
 // 判定像素是否为冷/暖天空或远山雾气（用于把竹叶、红花树冠透空处的天空干净抠透明）
 function isSkyPixel(x, y) {
@@ -305,17 +330,32 @@ function isSkyPixel(x, y) {
   if (y < 185 && b >= r - 8 && b >= g - 8 && r < 115 && g < 115 && b < 135) return true;
   return false;
 }
+// 暖橙粉朝霞天空（用于从树冠外缘泛洪剔除粘连在左冠的粉橙天空三角，不误伤右冠内部花瓣！）
+function isWarmSunriseSky(x, y) {
+  if (isSkyPixel(x, y)) return true;
+  if (y >= 340) return false;
+  const i = (y * W + x) * 4;
+  const r = tex[i], g = tex[i + 1], b = tex[i + 2];
+  return r > 175 && g > 118 && b > 80 && (g - b) > 15;
+}
+
+// 共享前景独立建筑/物件多边形（供后方岸坡补地与后景修竹严裁防重影）
+const PAVILION_POLY = [332,374, 412,304, 434,296, 544,284, 578,334, 658,364, 654,405, 640,468, 612,516, 594,560, 576,580, 505,588, 456,574, 344,548, 348,434];
+const BRIDGE_POLY = [586,568, 616,560, 706,528, 774,524, 838,536, 945,578, 1068,646, 1072,728, 956,790, 916,766, 868,722, 854,756, 818,756, 814,690, 742,652, 718,708, 688,708, 684,650, 650,672, 608,668, 588,630];
+const BASKET_POLY = [1150,554, 1216,506, 1318,506, 1345,545, 1408,576, 1405,638, 1326,658, 1272,658, 1152,622];
+const LAMP_L_POLY = [666,494, 702,494, 702,566, 666,566];
+const TREE_TRUNK_POLY = [1154,430, 1345,430, 1372,508, 1148,508];
 
 // ==================== 4. 景片精确定义（按由远至近层序，直接对照 stream_grid.png 标定） ====================
 const SPECS = [
   // --- A. 卷外远天与祥云 ---
   { id: 'skyBg', title: '春晓 · 远山朝霞', kind: 'sky', special: 'skyBg', foot: [] },
   { id: 'cloudL', title: '卷外 · 左侧金云', kind: 'cloud', softAlpha: true, foot: [],
-    poly: [0,355, 222,355, 198,465, 148,605, 0,605],
-    keep: (x, y, r, g, b) => r + g > b * 1.48 && (r > 52 || g > 56) && x < scrollInnerL(y) - 62 },
+    poly: [0,392, 174,392, 170,458, 148,605, 0,605],
+    keep: (x, y, r, g, b) => r + g > b * 1.48 && (r > 52 || g > 56) && x < scrollCleanL(y) - 102 && !(y < 438 && x > 170) },
   { id: 'cloudR', title: '卷外 · 右侧金云', kind: 'cloud', softAlpha: true, foot: [],
-    poly: [1450,355, 1672,355, 1672,625, 1522,625, 1474,475],
-    keep: (x, y, r, g, b) => r + g > b * 1.48 && (r > 52 || g > 56) && x > scrollInnerR(y) + 62 },
+    poly: [1498,392, 1672,392, 1672,625, 1522,625, 1498,458],
+    keep: (x, y, r, g, b) => r + g > b * 1.48 && (r > 52 || g > 56) && x > scrollCleanR(y) + 102 && !(y < 438 && x < 1502) },
 
   // --- B. 中远景竹林与瀑布山崖 ---
   { id: 'farBambooC', title: '远谷 · 晨雾竹影', kind: 'bamboo', softAlpha: true, foot: [908, 404],
@@ -326,131 +366,105 @@ const SPECS = [
   // --- C. 连续溪水基底（单独用智能补水生成，无缝穿过桥底/分水石/浣锦台） ---
   { id: 'water', title: '浣花溪 · 翡翠清流', kind: 'water', special: 'water', foot: [836, 660] },
 
-  // --- D. 左岸地形（后草坪与桥头石径，严抠桥头灯与前景岸区防重影，terrain 贴卷面零漏边） ---
-  { id: 'bankBackL', title: '左岸 · 竹亭苔坪', kind: 'bank', terrain: true, foot: [460, 560],
+  // --- D. 左岸地形（后草坪与桥头石径：洁净补地去除亭/桥/桥灯/卷杆重影，视差零穿帮！） ---
+  { id: 'bankBackL', title: '左岸 · 竹亭苔坪', kind: 'bank', terrain: true, special: 'bankBackL', foot: [460, 560],
     axis: [165, 585, 765, 520], fold: [0.05, 0.34, -0.04],
-    poly: [140,408, 650,408, 725,478, 764,538, 738,572, 622,608, 594,642, 464,630, 456,554, 130,540],
-    keep: (x, y) => {
-      if (!inScroll(x, y)) return false;
-      // 剔除独立景片 bridgeLampL 所在框，避免 ±15° 视差时出现重影桥灯！
-      if (x >= 660 && x <= 708 && y >= 490 && y <= 570) return false;
+    poly: [140,408, 650,408, 725,478, 764,538, 738,572, 622,608, 594,642, 464,630, 456,554, 130,540] },
+
+  // --- E. 右上三级青崖瀑布（斜轨无缝贴合树坡，并自然补齐被上沿红花枝遮挡的山崖与水帘！） ---
+  { id: 'waterfall', title: '溪源 · 三级飞瀑', kind: 'waterfall', special: 'waterfall', foot: [1045, 500],
+    axis: [872, 492, 1218, 506], rail: [872, 492, 1218, 506], fold: [0.08, 0.44, 0.05],
+    poly: [856,435, 922,358, 978,288, 1148,282, 1222,292, 1255,342, 1226,482, 1178,546, 1048,554, 920,518, 862,482] },
+
+  // --- F. 左岸后景翠竹（严扣亭檐/悬灯/卷杆，防重影与黑边） ---
+  { id: 'bambooBackL', title: '左岸 · 亭畔修竹', kind: 'bamboo', special: 'bambooBackL', foot: [332, 534],
+    axis: [228, 534, 430, 534], rail: [228, 534, 430, 534], fold: [0.14, 0.54, -0.08],
+    poly: [178,128, 496,136, 486,330, 385,375, 378,552, 232,556, 228,412] },
+  { id: 'bambooBackR', title: '亭右 · 晓光嫩竹', kind: 'bamboo', special: 'bambooBackR', foot: [642, 476],
+    axis: [565, 476, 728, 476], rail: [565, 476, 728, 476], fold: [0.16, 0.55, 0.07],
+    poly: [555,208, 738,225, 734,458, 652,482, 560,468] },
+
+  // --- G. 浣花竹亭（独立主建筑，斜轨紧贴左岸苔坪，剔除右阶外暗绿灌木碎角） ---
+  { id: 'pavilion', title: '左岸 · 浣花竹亭', kind: 'pavilion', foot: [498, 556],
+    axis: [350, 548, 618, 566], rail: [350, 548, 618, 566], fold: [0.22, 0.62, -0.09],
+    poly: PAVILION_POLY,
+    keep: (x, y, r, g, b) => !(y < 340 && isSkyPixel(x, y)) && !(x > 618 && y > 475 && g > r + 14 && r < 110) && !(x > 588 && y > 520 && g >= r - 4 && r < 86) },
+
+  // --- H. 溪心分水青石（#foam 锚点，抠净底部绿水裙边，让活水贴石流淌！） ---
+  { id: 'stoneDiv', title: '溪心 · 分水青石', kind: 'rock', foot: [834, 506],
+    axis: [780, 506, 888, 506], rail: [780, 506, 888, 506], fold: [0.24, 0.56, 0.06],
+    poly: [778,498, 788,468, 822,452, 864,462, 884,488, 884,510, 840,514, 786,510],
+    keep: (x, y, r, g, b) => {
+      if (y < 464 && b > 105 && r > 110 && g > 130) return false;
+      // 剔除底部一圈绿水裙边，保留青灰岩石本身
+      if (y > 498 && (g - r) > 15 && b > r + 4) return false;
       return true;
     } },
 
-  // --- E. 右上三级青崖瀑布 ---
-  { id: 'waterfall', title: '溪源 · 三级飞瀑', kind: 'waterfall', foot: [1045, 528],
-    axis: [872, 515, 1218, 540], fold: [0.08, 0.44, 0.05],
-    poly: [856,435, 922,358, 978,288, 1148,282, 1222,292, 1255,342, 1226,482, 1178,546, 1048,554, 920,518, 862,482],
-    keep: (x, y, r, g, b) => !isSkyPixel(x, y) && !(r > g + 34 && r > 125 && y < 325) },
-
-  // --- F. 左岸后景翠竹（亭左与亭右） ---
-  { id: 'bambooBackL', title: '左岸 · 亭畔修竹', kind: 'bamboo', foot: [340, 540],
-    axis: [195, 540, 480, 540], fold: [0.14, 0.54, -0.08],
-    poly: [178,128, 496,136, 486,330, 385,375, 378,552, 232,556, 228,412],
-    keep: (x, y, r, g, b) => !isSkyPixel(x, y) && (g >= r - 18 || (r < 55 && g < 65 && b < 60)) },
-  { id: 'bambooBackR', title: '亭右 · 晓光嫩竹', kind: 'bamboo', foot: [642, 496],
-    axis: [565, 496, 728, 496], fold: [0.16, 0.55, 0.07],
-    poly: [555,208, 738,225, 734,475, 650,515, 558,495],
-    keep: (x, y, r, g, b) => !isSkyPixel(x, y) && (g >= r - 14 || (r < 58 && g < 68)) },
-
-  // --- G. 浣花竹亭（独立主建筑） ---
-  { id: 'pavilion', title: '左岸 · 浣花竹亭', kind: 'pavilion', foot: [498, 556],
-    axis: [350, 545, 622, 560], fold: [0.22, 0.62, -0.09],
-    poly: [332,374, 412,304, 434,296, 544,284, 578,334, 658,364, 654,405, 640,468, 616,522, 594,578, 505,588, 456,574, 344,548, 348,434],
-    keep: (x, y, r, g, b) => !(y < 340 && isSkyPixel(x, y)) && !(x > 618 && y > 475 && g > r + 14 && r < 110) },
-
-  // --- H. 溪心分水青石（#foam 锚点） ---
-  { id: 'stoneDiv', title: '溪心 · 分水青石', kind: 'rock', foot: [834, 514],
-    axis: [780, 514, 888, 514], fold: [0.24, 0.56, 0.06],
-    poly: [778,498, 788,468, 822,452, 864,462, 884,488, 884,518, 840,524, 786,518],
-    keep: (x, y, r, g, b) => !(y < 464 && b > 105 && r > 110 && g > 130) },
-
-  // --- I. 桥头左岸小木灯 ---
+  // --- I. 桥头左岸小木灯（干净剔除右下角草/桥柱杂边） ---
   { id: 'bridgeLampL', title: '桥头 · 临溪木灯', kind: 'pavilion', foot: [684, 562],
-    axis: [668, 562, 702, 562], fold: [0.30, 0.62, -0.06],
-    poly: [662,492, 706,492, 706,568, 662,568],
+    axis: [668, 562, 700, 562], rail: [668, 562, 700, 562], fold: [0.30, 0.62, -0.06],
+    poly: [664,494, 704,494, 704,548, 694,568, 672,568, 664,548],
     keep: (x, y, r, g, b) => (r > g + 6) || (r < 92 && g < 85 && b < 78) || (r > 175 && g > 140) },
 
-  // --- J. 左岸前景石岸、竹脚草丛与岸灯（terrain 贴卷面防视差脱离左卷杆） ---
-  { id: 'bankMidL', title: '左岸 · 岸灯苔石', kind: 'bank', terrain: true, foot: [410, 682],
+  // --- J. 左岸前景石岸、竹脚草丛与岸灯（严剔左卷杆与米白绫边，向外柔延草石防缝！） ---
+  { id: 'bankMidL', title: '左岸 · 岸灯苔石', kind: 'bank', terrain: true, special: 'cleanTerrainL', foot: [410, 682],
     axis: [155, 686, 616, 670], fold: [0.11, 0.40, -0.05],
-    poly: [130,536, 458,546, 472,626, 612,638, 618,686, 480,702, 365,716, 125,720],
-    keep: (x, y) => inScroll(x, y) },
+    poly: [130,536, 458,546, 472,626, 612,638, 618,686, 480,702, 365,716, 125,720] },
 
-  // --- K. 右岸花树脚石坡（terrain 贴卷面，精准按竹篮多边形镂空，保住石台后侧苔花且防双篮重影！） ---
-  { id: 'bankTreeR', title: '右岸 · 树根石坡', kind: 'bank', terrain: true, foot: [1265, 535],
+  // --- K. 右岸花树脚石坡（洁净补齐树干后苔坡并去卷杆，留空水面桥台下水区） ---
+  { id: 'bankTreeR', title: '右岸 · 树根石坡', kind: 'bank', terrain: true, special: 'bankTreeR', foot: [1265, 535],
     axis: [1085, 545, 1495, 545], fold: [0.13, 0.42, 0.05],
-    poly: [1072,530, 1140,468, 1215,436, 1460,410, 1520,540, 1535,648, 1390,655, 1210,595, 1085,555],
-    keep: (x, y) => {
-      if (!inScroll(x, y)) return false;
-      // 仅剔除竹篮与石台本体多边形，完好保留右上方红花与青苔草坡！
-      const basketPoly = [1150,554, 1216,506, 1318,506, 1345,545, 1408,576, 1405,638, 1326,658, 1272,658, 1152,622];
-      if (inPoly(basketPoly, x, y)) return false;
-      return true;
-    } },
+    poly: [1072,530, 1140,468, 1215,436, 1460,410, 1520,540, 1535,648, 1390,655, 1210,595, 1085,555] },
 
-  // --- L. 宋式朱栏曲木拱桥（#bridge 英雄景片） ---
+  // --- L. 宋式朱栏曲木拱桥（#bridge 英雄景片，真实斜轨 rail 锁死左右双岸！） ---
   { id: 'bridge', title: '溪上 · 朱栏拱桥', kind: 'bridge', foot: [825, 684],
-    axis: [610, 632, 1038, 756], fold: [0.38, 0.74, 0.08],
-    poly: [586,568, 616,560, 706,528, 774,524, 838,536, 945,578, 1068,646, 1072,728, 956,790, 916,766, 868,722, 854,756, 818,756, 814,690, 742,652, 718,708, 688,708, 684,650, 650,672, 608,668, 588,630],
+    axis: [610, 632, 1038, 756], rail: [610, 632, 1038, 756], fold: [0.38, 0.74, 0.08],
+    poly: BRIDGE_POLY,
     keep: (x, y, r, g, b) => {
-      // 保留桥体、红栏、木柱与桥墩，把桥洞下方与栏杆上沿外侧的纯水/岸草透空
-      if (y > 652 && x > 652 && x < 686 && g > r + 10) return false;
-      if (y > 662 && x > 720 && x < 814 && g > r + 6 && b > r - 4) return false;
-      if (y > 708 && x > 856 && x < 918 && g > r + 6) return false;
-      // 栏杆镂空透水区略微保结构，只清上方极外侧的纯水像素
-      if (y < 572 && x < 672 && g > r + 18 && b > r + 10) return false;
+      // 抠净桥洞下方与栏杆最外缘的纯绿水/杂草像素，保住朱栏与木桥墩
+      if (y > 636 && x > 642 && x < 688 && (g - r) > 12 && b > r - 2) return false;
+      if (y > 652 && x > 716 && x < 816 && (g - r) > 8 && b > r - 4) return false;
+      if (y > 698 && x > 852 && x < 926 && (g - r) > 8 && b > r - 4) return false;
+      if (y > 756 && x > 955 && (g - r) > 12) return false;
+      if (y < 572 && x < 672 && g > r + 16 && b > r + 8) return false;
       return true;
     } },
 
-  // --- M. 右岸青石浣锦台与竹篮（#basket 英雄景片） ---
-  { id: 'basket', title: '右岸 · 浣锦石台与竹篮', kind: 'basket', foot: [1268, 634],
-    axis: [1152, 634, 1396, 634], fold: [0.44, 0.78, 0.09],
-    poly: [1150,554, 1216,506, 1318,506, 1345,545, 1408,576, 1405,638, 1326,658, 1272,658, 1152,622],
+  // --- M. 右岸青石浣锦台与竹篮（#basket 英雄景片，抠净石柱间翡翠水块，让活水在石柱下流淌！） ---
+  { id: 'basket', title: '右岸 · 浣锦石台与竹篮', kind: 'basket', foot: [1268, 632],
+    axis: [1152, 622, 1396, 638], rail: [1152, 622, 1396, 638], fold: [0.44, 0.78, 0.09],
+    poly: BASKET_POLY,
     keep: (x, y, r, g, b) => {
-      // 抠净平台左上方露出的一角绿水
-      if (y < 556 && x < 1215 && g > r + 12 && b > r + 4) return false;
-      if (y > 624 && x < 1192 && g > r + 10 && b > r + 6) return false;
+      if (y < 556 && x < 1215 && (g - r) > 12 && b > r + 2) return false;
+      // 石台立柱之间与底部翡翠溪水全部抠透明（石柱中性灰 g-r<=15，溪水 g-r>=20）
+      if (y > 594 && x < 1344 && (g - r) > 17 && b > r + 4) return false;
+      if (y > 634 && x < 1280 && (g - r) > 14) return false;
       return true;
     } },
 
-  // --- N. 右上苍干盘曲绛花老树（#bough 英雄景片，冠探画幅外缘） ---
-  { id: 'tree', title: '右岸 · 绛花老树', kind: 'tree', foot: [1265, 488],
-    axis: [1185, 488, 1342, 488], fold: [0.48, 0.90, 0.14],
-    poly: [848,225, 920,145, 1025,65, 1155,14, 1275,18, 1390,95, 1480,192, 1512,265, 1468,325, 1388,332, 1318,358, 1318,430, 1368,494, 1280,506, 1156,494, 1168,448, 1215,382, 1236,304, 1142,298, 1048,298, 965,274, 882,256],
-    keep: (x, y, r, g, b) => {
-      if (isSkyPixel(x, y)) return false;
-      // 剔除树枝镂空处露出的远山青影、瀑布白水与树干右侧暗绿灌木块
-      if (y < 330 && b > r + 6 && g > r + 4 && r < 115) return false;
-      if (x < 1228 && y > 282 && b > r + 12 && g > r + 14) return false;
-      if (x > 1300 && y > 325 && y < 440 && g >= r - 6 && r < 95) return false;
-      return true;
-    } },
+  // --- N. 右上苍干盘曲绛花老树（#bough 英雄景片，泛洪抠净左冠粉橙朝霞三角 + 剔除右侧上锦边碎块！） ---
+  { id: 'tree', title: '右岸 · 绛花老树', kind: 'tree', special: 'tree', foot: [1265, 502],
+    axis: [1156, 498, 1368, 506], rail: [1156, 498, 1368, 506], fold: [0.48, 0.90, 0.14],
+    poly: [848,225, 920,145, 1025,65, 1155,14, 1275,18, 1390,95, 1480,192, 1512,265, 1468,325, 1388,332, 1318,358, 1318,430, 1368,494, 1280,506, 1156,494, 1168,448, 1215,382, 1236,304, 1142,298, 1048,298, 965,274, 882,256] },
 
-  // --- O. 右下汀步小径与前缘花草坡（与其余地形同步先展平，杜绝开卷中段露空！） ---
-  { id: 'bankFrontR', title: '右前 · 汀步野花坡', kind: 'bank', terrain: true, foot: [1220, 795],
+  // --- O. 右下汀步小径与前缘花草坡（洁净补地去除右上桥栏残影与右卷杆，排在 bridge 之前！） ---
+  { id: 'bankFrontR', title: '右前 · 汀步野花坡', kind: 'bank', terrain: true, special: 'bankFrontR', foot: [1220, 795],
     axis: [940, 845, 1580, 845], fold: [0.16, 0.46, 0.05],
-    poly: [945,768, 1055,688, 1155,682, 1285,658, 1388,626, 1545,620, 1590,858, 922,858],
-    keep: (x, y) => inScroll(x, y) },
+    poly: [945,768, 1055,688, 1155,682, 1285,658, 1388,626, 1545,620, 1590,858, 922,858] },
 
-  // --- P. 前景左角苔石芦草、中下桥头花石、右角蕨草（terrain 贴卷缘防视差脱边） ---
-  { id: 'frontL', title: '前景 · 左岸芦苇苔石', kind: 'rock', terrain: true, foot: [285, 844],
+  // --- P. 前景左角苔石芦草、中下桥头花石、右角蕨草（严剔左右卷杆，纯真前景苔石野花！） ---
+  { id: 'frontL', title: '前景 · 左岸芦苇苔石', kind: 'rock', terrain: true, special: 'cleanTerrainL', foot: [285, 844],
     axis: [92, 844, 435, 844], fold: [0.44, 0.78, -0.07],
     poly: [88,858, 130,680, 224,686, 286,708, 304,768, 376,742, 424,782, 442,858],
-    keep: (x, y, r, g, b) => {
-      if (!inScroll(x, y)) return false;
-      // 剔除芦苇缝隙间的平净绿水
-      if (y < 785 && b > 95 && g > 115 && r < 95 && g - r > 18) return false;
-      return true;
-    } },
-  { id: 'frontC', title: '前景 · 桥畔红花石', kind: 'rock', terrain: true, foot: [882, 846],
+    keep: (x, y, r, g, b) => !(y < 785 && b > 95 && g > 115 && r < 95 && g - r > 18) },
+  { id: 'frontC', title: '前景 · 桥畔红花石', kind: 'rock', terrain: true, special: 'cleanTerrainC', foot: [882, 846],
     axis: [758, 846, 1012, 846], fold: [0.48, 0.80, 0.05],
     poly: [748,858, 795,808, 848,768, 928,768, 995,792, 1018,858],
-    keep: (x, y, r, g, b) => inScroll(x, y) && !(y < 792 && b > 105 && g > 125 && r < 90) },
-  { id: 'frontR', title: '前景 · 右岸蕨叶苔石', kind: 'rock', terrain: true, foot: [1418, 846],
+    keep: (x, y, r, g, b) => !(y < 792 && b > 105 && g > 125 && r < 90) },
+  { id: 'frontR', title: '前景 · 右岸蕨叶苔石', kind: 'rock', terrain: true, special: 'cleanTerrainR', foot: [1418, 846],
     axis: [1305, 846, 1585, 846], fold: [0.50, 0.82, 0.06],
-    poly: [1302,858, 1345,768, 1396,708, 1560,708, 1590,858],
-    keep: (x, y) => inScroll(x, y) },
+    poly: [1302,858, 1345,768, 1396,708, 1560,708, 1590,858] },
 
   // --- Q. 实绘豪华锦面装裱（上下锦边 + 左右卷杆、顶轴头、底轴头，严格剔除深蓝外影四角！） ---
   { id: 'hemTop', title: '装裱 · 上沿金锦', kind: 'border', special: 'hemTop', foot: [836, 412] },
@@ -485,14 +499,17 @@ function buildSkyBg() {
   const occ = new Uint8Array(W * h);
   const occPolys = [
     [168,124, 510,132, 742,214, 746,456, 168,456], // 左竹与竹亭
-    [822,226, 896,134, 1002,52, 1152,8, 1402,88, 1524,248, 1482,350, 1412,456, 822,456] // 贴合红花树冠及外缘红晕
+    [822,226, 896,134, 1002,52, 1152,8, 1402,88, 1524,248, 1482,350, 1412,456, 822,456], // 贴合红花树冠及外缘红晕
+    [165,342, 294,342, 294,456, 165,456],          // 左后金轴头（彻底清除云上方残影！）
+    [1380,342, 1510,342, 1510,456, 1380,456]       // 右后金轴头
   ];
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < W; x++) {
       const idx = (y * W + x) * 4;
       const r = tex[idx], g = tex[idx + 1], b = tex[idx + 2];
       const warmEdge = y > 240 && r > g + 16 && r > b + 20;
-      const blocked = (occPolys.some(p => inPoly(p, x, y)) && (!isSkyPixel(x, y) || warmEdge)) || (y > 320 && x > 136 && x < 248 && r > g + 12);
+      const inFinial = (y >= 342 && ((x >= 165 && x <= 294) || (x >= 1380 && x <= 1510))) || (y >= 390 && x >= 195 && x <= 1480);
+      const blocked = inFinial || (occPolys.some(p => inPoly(p, x, y)) && (!isSkyPixel(x, y) || warmEdge));
       if (blocked) {
         occ[y * W + x] = 1;
       } else {
@@ -745,6 +762,417 @@ function buildHemTop() {
   return { x0, y0, w0, h0, rgba };
 }
 
+// ==================== 5b. 通用洁净补地与精抠工具（杜绝重影、黑洞、粉天粘连与卷杆烤入！） ====================
+function inpaintMasked(rgba, validMask, holeMask, w0, h0, fallbackRGB, grainAmt = 5, smoothPasses = 2) {
+  // 对 holeMask 中每一个空洞像素，取水平+垂直最近洁净邻域均值平滑插值并叠加自然苔石微粒
+  const horiz = Buffer.from(rgba);
+  const hasH = new Uint8Array(w0 * h0);
+  const cleanRunAvg = (row, start, dir, maxSpan = 10) => {
+    let rr = 0, gg = 0, bb = 0, cnt = 0;
+    for (let s = 0; s < maxSpan; s++) {
+      const ii = start + dir * s;
+      if (ii < 0 || ii >= w0) break;
+      const idx = row * w0 + ii;
+      if (!validMask[idx] || holeMask[idx]) continue;
+      const k = idx * 4;
+      rr += rgba[k]; gg += rgba[k + 1]; bb += rgba[k + 2]; cnt++;
+    }
+    return cnt ? [rr / cnt, gg / cnt, bb / cnt] : null;
+  };
+  for (let j = 0; j < h0; j++) {
+    let i = 0;
+    while (i < w0) {
+      if (!holeMask[j * w0 + i]) { i++; continue; }
+      const i0 = i;
+      while (i < w0 && holeMask[j * w0 + i]) i++;
+      const i1 = i - 1;
+      let li = i0 - 1, ri = i1 + 1;
+      while (li >= 0 && (!validMask[j * w0 + li] || holeMask[j * w0 + li])) li--;
+      while (ri < w0 && (!validMask[j * w0 + ri] || holeMask[j * w0 + ri])) ri++;
+      const colL = li >= 0 ? cleanRunAvg(j, li, -1) : null;
+      const colR = ri < w0 ? cleanRunAvg(j, ri, 1) : null;
+      const span = max(1, i1 - i0 + 1);
+      for (let u = i0; u <= i1; u++) {
+        const f = (u - i0 + 1) / (span + 1);
+        const dst = (j * w0 + u) * 4;
+        if (colL && colR) {
+          for (let c = 0; c < 3; c++) horiz[dst + c] = round(colL[c] * (1 - f) + colR[c] * f);
+          hasH[j * w0 + u] = 1;
+        } else if (colL) {
+          for (let c = 0; c < 3; c++) horiz[dst + c] = round(colL[c]);
+          hasH[j * w0 + u] = 1;
+        } else if (colR) {
+          for (let c = 0; c < 3; c++) horiz[dst + c] = round(colR[c]);
+          hasH[j * w0 + u] = 1;
+        }
+      }
+    }
+  }
+  const vert = Buffer.from(rgba);
+  const hasV = new Uint8Array(w0 * h0);
+  const cleanColAvg = (col, start, dir, maxSpan = 10) => {
+    let rr = 0, gg = 0, bb = 0, cnt = 0;
+    for (let s = 0; s < maxSpan; s++) {
+      const jj = start + dir * s;
+      if (jj < 0 || jj >= h0) break;
+      const idx = jj * w0 + col;
+      if (!validMask[idx] || holeMask[idx]) continue;
+      const k = idx * 4;
+      rr += rgba[k]; gg += rgba[k + 1]; bb += rgba[k + 2]; cnt++;
+    }
+    return cnt ? [rr / cnt, gg / cnt, bb / cnt] : null;
+  };
+  for (let i = 0; i < w0; i++) {
+    let j = 0;
+    while (j < h0) {
+      if (!holeMask[j * w0 + i]) { j++; continue; }
+      const j0 = j;
+      while (j < h0 && holeMask[j * w0 + i]) j++;
+      const j1 = j - 1;
+      let tj = j0 - 1, bj = j1 + 1;
+      while (tj >= 0 && (!validMask[tj * w0 + i] || holeMask[tj * w0 + i])) tj--;
+      while (bj < h0 && (!validMask[bj * w0 + i] || holeMask[bj * w0 + i])) bj++;
+      const colT = tj >= 0 ? cleanColAvg(i, tj, -1) : null;
+      const colB = bj < h0 ? cleanColAvg(i, bj, 1) : null;
+      const span = max(1, j1 - j0 + 1);
+      for (let v = j0; v <= j1; v++) {
+        const f = (v - j0 + 1) / (span + 1);
+        const dst = (v * w0 + i) * 4;
+        if (colT && colB) {
+          for (let c = 0; c < 3; c++) vert[dst + c] = round(colT[c] * (1 - f) + colB[c] * f);
+          hasV[v * w0 + i] = 1;
+        } else if (colT) {
+          for (let c = 0; c < 3; c++) vert[dst + c] = round(colT[c]);
+          hasV[v * w0 + i] = 1;
+        } else if (colB) {
+          for (let c = 0; c < 3; c++) vert[dst + c] = round(colB[c]);
+          hasV[v * w0 + i] = 1;
+        }
+      }
+    }
+  }
+  for (let j = 0; j < h0; j++) {
+    for (let i = 0; i < w0; i++) {
+      const idx = j * w0 + i;
+      if (!holeMask[idx]) continue;
+      const k = idx * 4;
+      const texNoise = (sin(i * .27 + j * .19) * .6 + cos(i * .13 - j * .31) * .4) * grainAmt;
+      let rr, gg, bb;
+      if (hasH[idx] && hasV[idx]) {
+        rr = (horiz[k] + vert[k]) * .5;
+        gg = (horiz[k + 1] + vert[k + 1]) * .5;
+        bb = (horiz[k + 2] + vert[k + 2]) * .5;
+      } else if (hasH[idx]) {
+        rr = horiz[k]; gg = horiz[k + 1]; bb = horiz[k + 2];
+      } else if (hasV[idx]) {
+        rr = vert[k]; gg = vert[k + 1]; bb = vert[k + 2];
+      } else {
+        [rr, gg, bb] = fallbackRGB;
+      }
+      rgba[k] = clamp(round(rr + texNoise * .8), 10, 245);
+      rgba[k + 1] = clamp(round(gg + texNoise), 14, 248);
+      rgba[k + 2] = clamp(round(bb + texNoise * .7), 12, 242);
+      rgba[k + 3] = 255;
+    }
+  }
+  for (let pass = 0; pass < smoothPasses; pass++) {
+    const tmp = Buffer.from(rgba);
+    for (let j = 3; j < h0 - 3; j++) {
+      for (let i = 3; i < w0 - 3; i++) {
+        if (!holeMask[j * w0 + i]) continue;
+        let rr = 0, gg = 0, bb = 0, cnt = 0;
+        for (let dy = -3; dy <= 3; dy += 3) for (let dx = -3; dx <= 3; dx += 3) {
+          const k = ((j + dy) * w0 + (i + dx)) * 4;
+          if (tmp[k + 3]) { rr += tmp[k]; gg += tmp[k + 1]; bb += tmp[k + 2]; cnt++; }
+        }
+        if (cnt) {
+          const d = (j * w0 + i) * 4;
+          rgba[d] = round(rr / cnt); rgba[d + 1] = round(gg / cnt); rgba[d + 2] = round(bb / cnt);
+        }
+      }
+    }
+  }
+}
+
+// 通用洁净岸坡生成器：严剔左右卷杆与米白绫边 + 补齐被遮挡的亭/桥/桥灯/树根地表 + 向外柔延 10px 洁净草石防缝
+function buildBackfilledTerrain(spec, isHoleFn, fallbackRGB, padSide = null, skipFn = null) {
+  const { x0, y0, w: w0, h: h0, mask } = polyMask(spec.poly);
+  const rgba = Buffer.alloc(w0 * h0 * 4);
+  const valid = new Uint8Array(w0 * h0);
+  const holes = new Uint8Array(w0 * h0);
+
+  for (let j = 0; j < h0; j++) {
+    const y = y0 + j;
+    for (let i = 0; i < w0; i++) {
+      if (!mask[j * w0 + i]) continue;
+      const x = x0 + i;
+      if (!inScroll(x, y)) continue;
+      if (skipFn && skipFn(x, y)) continue;
+      const idx = j * w0 + i;
+      // 严剔卷杆与米白内绫边区：只保留真正洁净的画心草石，卷杆内侧 12px 改由洁净草石向外复制延展！
+      const outsideClean = !inCleanScroll(x, y);
+      const src = (y * W + x) * 4;
+      const r = tex[src], g = tex[src + 1], b = tex[src + 2];
+      if (!outsideClean && spec.keep && !spec.keep(x, y, r, g, b)) continue;
+      valid[idx] = 1;
+      if (outsideClean) {
+        // 仅在卷框边 12px 处先留待水平延展，绝不烤入米白绫边
+        continue;
+      }
+      if (isHoleFn && isHoleFn(x, y, r, g, b)) {
+        holes[idx] = 1;
+      } else {
+        const dst = idx * 4;
+        rgba[dst] = r; rgba[dst + 1] = g; rgba[dst + 2] = b; rgba[dst + 3] = 255;
+      }
+    }
+  }
+  // 把空洞向外膨胀（吃掉物体边缘的抗锯齿与光晕残边）
+  if (isHoleFn) {
+    const rad = spec.id === 'bankBackL' ? 8 : 4;
+    const dil = new Uint8Array(holes);
+    for (let j = rad; j < h0 - rad; j++) {
+      for (let i = rad; i < w0 - rad; i++) {
+        if (!holes[j * w0 + i]) continue;
+        for (let dy = -rad; dy <= rad; dy += 2) for (let dx = -rad; dx <= rad; dx += 2) {
+          const n = (j + dy) * w0 + (i + dx);
+          if (valid[n] && inCleanScroll(x0 + i + dx, y0 + j + dy)) dil[n] = 1;
+        }
+      }
+    }
+    for (let k = 0; k < holes.length; k++) holes[k] = dil[k];
+    inpaintMasked(rgba, valid, holes, w0, h0, fallbackRGB, 6, 2);
+  }
+  // 底部 y=846..858（藏于底锦边 hemBot 下方）：从 y=844..845 洁净草石向下延展，彻底消除 2px 金边线！
+  if (y0 + h0 > 845) {
+    const cleanRow = min(h0 - 1, 844 - y0);
+    if (cleanRow >= 0) {
+      for (let i = 0; i < w0; i++) {
+        let srcJ = cleanRow;
+        while (srcJ >= 0 && !rgba[(srcJ * w0 + i) * 4 + 3]) srcJ--;
+        if (srcJ < 0) continue;
+        const sk = (srcJ * w0 + i) * 4;
+        for (let j = cleanRow + 1; j < h0; j++) {
+          if (!valid[j * w0 + i]) continue;
+          const dk = (j * w0 + i) * 4;
+          rgba[dk] = rgba[sk]; rgba[dk + 1] = rgba[sk + 1]; rgba[dk + 2] = rgba[sk + 2]; rgba[dk + 3] = 255;
+        }
+      }
+    }
+  }
+  // 把紧邻米白内绫边 12px 宽的边缘用内侧洁净草石平滑向外延展（既彻底去卷杆又绝不漏黑缝！）
+  if (padSide === 'L' || padSide === 'both') {
+    for (let j = 0; j < h0; j++) {
+      const y = y0 + j;
+      const cx = Math.ceil(scrollCleanL(y)) - x0;
+      let srcI = max(0, cx);
+      while (srcI < w0 && !rgba[(j * w0 + srcI) * 4 + 3]) srcI++;
+      if (srcI >= w0) continue;
+      for (let i = max(0, cx - 12); i < min(w0, cx + 1); i++) {
+        if (!valid[j * w0 + i]) continue;
+        const refI = min(w0 - 1, srcI + ((cx - i) % 6));
+        const sk = (j * w0 + (rgba[(j * w0 + refI) * 4 + 3] ? refI : srcI)) * 4;
+        const dk = (j * w0 + i) * 4;
+        rgba[dk] = rgba[sk]; rgba[dk + 1] = rgba[sk + 1]; rgba[dk + 2] = rgba[sk + 2]; rgba[dk + 3] = 255;
+      }
+    }
+  }
+  if (padSide === 'R' || padSide === 'both') {
+    for (let j = 0; j < h0; j++) {
+      const y = y0 + j;
+      const cx = floor(scrollCleanR(y)) - x0;
+      let srcI = min(w0 - 1, cx);
+      while (srcI >= 0 && !rgba[(j * w0 + srcI) * 4 + 3]) srcI--;
+      if (srcI < 0) continue;
+      for (let i = max(0, cx); i < min(w0, cx + 13); i++) {
+        if (!valid[j * w0 + i]) continue;
+        const refI = max(0, srcI - ((i - cx) % 6));
+        const sk = (j * w0 + (rgba[(j * w0 + refI) * 4 + 3] ? refI : srcI)) * 4;
+        const dk = (j * w0 + i) * 4;
+        rgba[dk] = rgba[sk]; rgba[dk + 1] = rgba[sk + 1]; rgba[dk + 2] = rgba[sk + 2]; rgba[dk + 3] = 255;
+      }
+    }
+  }
+  return { x0, y0, w0, h0, rgba };
+}
+
+function buildBankBackL(spec) {
+  const res = buildBackfilledTerrain(spec, (x, y, r, g, b) => {
+    // 剔除竹亭、桥头木灯、拱桥左端与左竹林重影，全部补成自然青苔草坪与石径！
+    if (inPoly(PAVILION_POLY, x, y)) return true;
+    if (inPoly(LAMP_L_POLY, x, y)) return true;
+    if (inPoly(BRIDGE_POLY, x, y)) return true;
+    if (x > 565 && y > 548 && r > g + 14 && r > 86) return true; // 桥头残红栏
+    if (x < 370 && y < 540) return true; // 亭左竹干区补成林下幽暗苔地
+    if (y < 432 && r > g + 12) return true; // 上沿金红锦边压痕
+    return false;
+  }, [58, 92, 58], 'L');
+  const { x0, y0, w0, h0, rgba } = res;
+  // 1) 桥头木灯正后方按行水平插值（上方保青草、下方保暖黄石径，彻底消除绿色竖块！）
+  for (let y = 492; y <= 570; y++) {
+    const j = y - y0;
+    if (j < 0 || j >= h0) continue;
+    const lx = max(0, 658 - x0), rx = min(w0 - 1, 710 - x0);
+    if (!rgba[(j * w0 + lx) * 4 + 3] || !rgba[(j * w0 + rx) * 4 + 3]) continue;
+    const lk = (j * w0 + lx) * 4, rk = (j * w0 + rx) * 4;
+    for (let i = lx + 1; i < rx; i++) {
+      const f = (i - lx) / (rx - lx);
+      const dk = (j * w0 + i) * 4;
+      if (!rgba[dk + 3]) continue;
+      const n = sin(i * .3 + j * .25) * 4;
+      rgba[dk] = clamp(round(rgba[lk] * (1 - f) + rgba[rk] * f + n), 14, 240);
+      rgba[dk + 1] = clamp(round(rgba[lk + 1] * (1 - f) + rgba[rk + 1] * f + n), 18, 242);
+      rgba[dk + 2] = clamp(round(rgba[lk + 2] * (1 - f) + rgba[rk + 2] * f + n * .7), 16, 236);
+    }
+  }
+  // 2) 柔和压匀竹亭正后方补绘区，避免底部暖黄石径垂直渗入亭后幽绿苔坪
+  for (let j = 0; j < h0; j++) {
+    const y = y0 + j;
+    if (y > 558) continue;
+    for (let i = 0; i < w0; i++) {
+      const x = x0 + i;
+      if (!inPoly(PAVILION_POLY, x, y) && !(x < 370 && y < 540)) continue;
+      const k = (j * w0 + i) * 4;
+      if (!rgba[k + 3]) continue;
+      const moss = [52 + sin(x * .09 + y * .07) * 7, 88 + cos(x * .06 - y * .08) * 9, 58 + sin(x * .05) * 5];
+      rgba[k] = clamp(round(rgba[k] * .32 + moss[0] * .68), 16, 220);
+      rgba[k + 1] = clamp(round(rgba[k + 1] * .32 + moss[1] * .68), 24, 230);
+      rgba[k + 2] = clamp(round(rgba[k + 2] * .32 + moss[2] * .68), 20, 220);
+    }
+  }
+  return res;
+}
+
+function buildBankTreeR(spec) {
+  // 留空竹篮前侧入水立柱区，只补齐树干后苔坡、石台右后方草花与右侧洁净卷缘！
+  const basketWaterFront = [1148,556, 1218,522, 1326,548, 1344,648, 1148,632];
+  return buildBackfilledTerrain(spec, (x, y, r, g, b) => {
+    if (inPoly(TREE_TRUNK_POLY, x, y) && (r > g + 6 || (r > 72 && g < 78))) return true;
+    if (inPoly(BASKET_POLY, x, y)) return true;
+    if (y < 428 && r > g + 12) return true;
+    return false;
+  }, [58, 92, 60], 'R', (x, y) => inPoly(basketWaterFront, x, y));
+}
+
+function buildBankFrontR(spec) {
+  return buildBackfilledTerrain(spec, (x, y, r, g, b) => {
+    if (inPoly(BRIDGE_POLY, x, y)) return true;
+    if (x < 1095 && y < 795 && r > g + 22 && r > 96) return true; // 剔除拱桥右落脚朱栏残影！
+    return false;
+  }, [88, 108, 68], 'R');
+}
+
+function buildWaterfallLayer(spec) {
+  const { x0, y0, w: w0, h: h0, mask } = polyMask(spec.poly);
+  const rgba = Buffer.alloc(w0 * h0 * 4);
+  const valid = new Uint8Array(w0 * h0);
+  const holes = new Uint8Array(w0 * h0);
+  for (let j = 0; j < h0; j++) {
+    const y = y0 + j;
+    for (let i = 0; i < w0; i++) {
+      if (!mask[j * w0 + i]) continue;
+      const x = x0 + i;
+      const src = (y * W + x) * 4;
+      const r = tex[src], g = tex[src + 1], b = tex[src + 2];
+      if (isSkyPixel(x, y)) continue;
+      const idx = j * w0 + i;
+      valid[idx] = 1;
+      // 瀑布上沿 (y<352) 被老树垂枝压住的红花/暗红枝条不抠成缺口，而是自然补回青崖与水帘！
+      if (y < 352 && r > g + 18 && r > 86) {
+        holes[idx] = 1;
+      } else {
+        const dst = idx * 4;
+        rgba[dst] = r; rgba[dst + 1] = g; rgba[dst + 2] = b; rgba[dst + 3] = 255;
+      }
+    }
+  }
+  inpaintMasked(rgba, valid, holes, w0, h0, [92, 128, 120], 4, 2);
+  return { x0, y0, w0, h0, rgba };
+}
+
+function buildBambooLayer(spec, side) {
+  const { x0, y0, w: w0, h: h0, mask } = polyMask(spec.poly);
+  const rgba = Buffer.alloc(w0 * h0 * 4);
+  for (let j = 0; j < h0; j++) {
+    const y = y0 + j;
+    for (let i = 0; i < w0; i++) {
+      if (!mask[j * w0 + i]) continue;
+      const x = x0 + i;
+      // 严格排除竹亭多边形（彻底消除竹林景片上粘连的屋檐青瓦与暖红悬灯！）
+      if (inPoly(PAVILION_POLY, x, y)) continue;
+      // 亭左修竹严格排除左卷杆、金轴头、米白绫边区与左外暗青远山块
+      if (side === 'L' && y > 358 && x < scrollCleanL(max(420, y)) + 2) continue;
+      const src = (y * W + x) * 4;
+      const r = tex[src], g = tex[src + 1], b = tex[src + 2];
+      if (isSkyPixel(x, y)) continue;
+      if (side === 'L' && x < 268 && y > 255 && y < 385 && (g - r) < 10 && r < 74) continue;
+      // 亭右嫩竹剔除底部平铺浅绿草坪块与右侧 3px 草边条
+      if (side === 'R' && ((y > 438 && g > 105 && r > 72 && (g - b) > 12) || (y > 426 && x > 646 && g > 96 && r > 66 && (g - b) > 10))) continue;
+      // 剔除竹亭屋檐阴影外溢的暗蓝瓦色、红木与灯晕暖色
+      if (side === 'R' && x < 642 && y > 335 && y < 485) {
+        if (r > g + 8) continue;
+        if (b >= g - 2 && g < 115) continue;
+        if (r > 185 && g > 145 && b < 140) continue;
+      }
+      if (side === 'L' && x > 330 && y > 345 && (r > g + 10 || (b > g + 2 && r < 95))) continue;
+      if (!(g >= r - 14 || (r < 54 && g < 66 && b < 58))) continue;
+      const dst = (j * w0 + i) * 4;
+      rgba[dst] = r; rgba[dst + 1] = g; rgba[dst + 2] = b; rgba[dst + 3] = 255;
+    }
+  }
+  return { x0, y0, w0, h0, rgba };
+}
+
+function buildTreeLayer(spec) {
+  const { x0, y0, w: w0, h: h0, mask } = polyMask(spec.poly);
+  const rgba = Buffer.alloc(w0 * h0 * 4);
+  // 1) 从树冠外框四边向外连接域泛洪：同时剔除冷灰蓝天与左冠粘连的粉橙朝霞三角，绝不误伤右冠内部高亮花瓣！
+  const skyFlood = new Uint8Array(w0 * h0);
+  const qx = new Int32Array(w0 * h0), qy = new Int32Array(w0 * h0);
+  let head = 0, tail = 0;
+  const push = (i, j) => {
+    const idx = j * w0 + i;
+    if (skyFlood[idx]) return;
+    const x = x0 + i, y = y0 + j;
+    if (!mask[idx] || isWarmSunriseSky(x, y)) {
+      skyFlood[idx] = 1;
+      qx[tail] = i; qy[tail] = j; tail++;
+    }
+  };
+  for (let i = 0; i < w0; i++) { push(i, 0); push(i, h0 - 1); }
+  for (let j = 0; j < h0; j++) { push(0, j); push(w0 - 1, j); }
+  while (head < tail) {
+    const ci = qx[head], cj = qy[head]; head++;
+    if (ci > 0) push(ci - 1, cj);
+    if (ci + 1 < w0) push(ci + 1, cj);
+    if (cj > 0) push(ci, cj - 1);
+    if (cj + 1 < h0) push(ci, cj + 1);
+  }
+
+  for (let j = 0; j < h0; j++) {
+    const y = y0 + j;
+    for (let i = 0; i < w0; i++) {
+      const idx = j * w0 + i;
+      if (!mask[idx] || skyFlood[idx]) continue;
+      const x = x0 + i;
+      const src = (y * W + x) * 4;
+      const r = tex[src], g = tex[src + 1], b = tex[src + 2];
+      if (isSkyPixel(x, y)) continue;
+      // 剔除左冠与中左枝杈内部被细枝完全包围的亮粉橙/米黄朝霞空隙
+      if (x < 1180 && y > 130 && y < 275 && r > 192 && g > 132 && b > 86 && (g - b) > 12) continue;
+      // 剔除右树干旁粘连的上沿金红锦边碎块 (y=394..430, x>1288)
+      if (x > 1288 && y >= 392 && y <= 432) continue;
+      // 剔除树枝镂空处露出的远山青影、瀑布白水与树干右侧暗绿灌木块
+      if (y < 330 && b > r + 6 && g > r + 4 && r < 115) continue;
+      if (x < 1228 && y > 282 && b > r + 12 && g > r + 14) continue;
+      if (x > 1296 && y > 325 && y < 445 && g >= r - 6 && r < 105) continue;
+      const dst = idx * 4;
+      rgba[dst] = r; rgba[dst + 1] = g; rgba[dst + 2] = b; rgba[dst + 3] = 255;
+    }
+  }
+  return { x0, y0, w0, h0, rgba };
+}
+
 function buildPolygonLayer(spec) {
   const { x0, y0, w: w0, h: h0, mask } = polyMask(spec.poly);
   const rgba = Buffer.alloc(w0 * h0 * 4);
@@ -776,6 +1204,16 @@ for (const spec of SPECS) {
   const rawLayer = spec.special === 'skyBg' ? buildSkyBg()
     : spec.special === 'water' ? buildWaterLayer()
     : spec.special === 'hemTop' ? buildHemTop()
+    : spec.special === 'bankBackL' ? buildBankBackL(spec)
+    : spec.special === 'bankTreeR' ? buildBankTreeR(spec)
+    : spec.special === 'bankFrontR' ? buildBankFrontR(spec)
+    : spec.special === 'cleanTerrainL' ? buildBackfilledTerrain(spec, null, [58, 92, 60], 'L')
+    : spec.special === 'cleanTerrainC' ? buildBackfilledTerrain(spec, null, [58, 92, 60], null)
+    : spec.special === 'cleanTerrainR' ? buildBackfilledTerrain(spec, null, [58, 92, 60], 'R')
+    : spec.special === 'waterfall' ? buildWaterfallLayer(spec)
+    : spec.special === 'bambooBackL' ? buildBambooLayer(spec, 'L')
+    : spec.special === 'bambooBackR' ? buildBambooLayer(spec, 'R')
+    : spec.special === 'tree' ? buildTreeLayer(spec)
     : buildPolygonLayer(spec);
   const px = pixelizeSprite(spec, rawLayer.rgba, rawLayer.x0, rawLayer.y0, rawLayer.w0, rawLayer.h0);
   const pngBuf = writePNG(px.w, px.h, px.rgba);
@@ -789,6 +1227,7 @@ for (const spec of SPECS) {
     h: px.h,
     foot: spec.foot || [],
     ...(spec.axis ? { axis: spec.axis } : {}),
+    ...(spec.rail ? { rail: spec.rail } : {}),
     ...(spec.fold ? { fold: spec.fold } : {}),
     ...(spec.terrain ? { terrain: true } : {}),
     png: pngBuf.toString('base64')
@@ -814,7 +1253,203 @@ for (const spec of SPECS) {
   console.log(`  [${spec.id.padEnd(12)}] ${px.w}x${px.h} @(${px.x},${px.y})  PNG=${(pngBuf.length / 1024).toFixed(1)} KB`);
 }
 
-const outJs = '// 由 stream_compile.cjs 生成：卷三《浣花春晓》836×470 真像素分层景片。\nconst STREAM_PIECES = ' + JSON.stringify(compiled) + ';\n';
+// 通用纯品红去背 + 去紫边 + 宋画真像素量化精灵编译器（支持固定画布配准，用于人物、四帧振翼瑞鹤与天际浮锦）
+function compileChromaSprite(srcPngObj, opts) {
+  const {
+    xStart = 0, xEnd = srcPngObj.width, yStart = 0, yEnd = srcPngObj.height,
+    targetW, targetH, kind, title, footMasterX = 836, footMasterY = 200, keepOrig = .54,
+    // 固定骨架配准模式：把同一角色的多帧精灵按喙尖 (beakX, beakY) 锁死在同一输出画布像素上，确保振翼绝不跳动！
+    register = null
+  } = opts;
+  const { width: fw, height: fh, data: fd } = srcPngObj;
+  // 精准判定纯品红及 JPEG 边缘品红溢色
+  const isMagenta = (r, g, b) => r > 122 && b > 112 && g < min(r, b) * .82 && (r + b - 2 * g) > 95;
+
+  let minX = xEnd, maxX = xStart, minY = yEnd, maxY = yStart;
+  const alphaMask = new Uint8Array(fw * fh);
+  for (let y = yStart; y < yEnd; y++) {
+    for (let x = xStart; x < xEnd; x++) {
+      const k = (y * fw + x) * 4;
+      if (!isMagenta(fd[k], fd[k + 1], fd[k + 2])) {
+        alphaMask[y * fw + x] = 1;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  // 2 轮边缘品红抗锯齿修边，彻底消灭紫边晕！
+  let curMask = alphaMask;
+  for (let pass = 0; pass < 2; pass++) {
+    const nextMask = new Uint8Array(curMask);
+    for (let y = max(yStart + 1, minY); y < min(yEnd - 1, maxY + 1); y++) {
+      for (let x = max(xStart + 1, minX); x < min(xEnd - 1, maxX + 1); x++) {
+        if (!curMask[y * fw + x]) continue;
+        if (!curMask[y * fw + x - 1] || !curMask[y * fw + x + 1] ||
+            !curMask[(y - 1) * fw + x] || !curMask[(y + 1) * fw + x]) {
+          const k = (y * fw + x) * 4;
+          const r = fd[k], g = fd[k + 1], b = fd[k + 2];
+          if ((r + b - 2 * g) > (pass === 0 ? 36 : 56) && b > g + 16) nextMask[y * fw + x] = 0;
+        }
+      }
+    }
+    curMask = nextMask;
+  }
+
+  let pw, ph, srcOx, srcOy, scaleX, scaleY, beakMeta = null, pivotMeta = null;
+  if (register) {
+    // 用丹顶鹤头顶朱红顶冠 (r>155 && r-g>65 && r-b>65) 质心配准四帧骨架，并精确测出修边后的真实喙尖位置！
+    let crX = 0, crY = 0, crN = 0, postMaxX = xStart, beakY = 0, beakN = 0;
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        if (!curMask[y * fw + x]) continue;
+        if (x > postMaxX) postMaxX = x;
+        const k = (y * fw + x) * 4;
+        if (fd[k] > 150 && (fd[k] - fd[k + 1]) > 65 && (fd[k] - fd[k + 2]) > 65) {
+          crX += x; crY += y; crN++;
+        }
+      }
+    }
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = max(minX, postMaxX - 10); x <= postMaxX; x++) {
+        if (curMask[y * fw + x]) { beakY += y; beakN++; }
+      }
+    }
+    const anchorX = crN ? crX / crN : postMaxX - 36;
+    const anchorY = crN ? crY / crN : (beakN ? beakY / beakN - 6 : (minY + maxY) * .5);
+    pw = register.outW;
+    ph = register.outH;
+    scaleX = register.scale;
+    scaleY = register.scale;
+    srcOx = anchorX - register.crownOut[0] / scaleX;
+    srcOy = anchorY - register.crownOut[1] / scaleY;
+    const outBeakX = round((postMaxX - srcOx) * scaleX);
+    const outBeakY = round(((beakN ? beakY / beakN : anchorY + 6) - srcOy) * scaleY);
+    beakMeta = [outBeakX, outBeakY];
+    pivotMeta = register.pivotOut;
+  } else {
+    const bw = max(1, maxX - minX + 1), bh = max(1, maxY - minY + 1);
+    pw = targetW ? targetW : max(8, round(targetH * bw / bh));
+    ph = targetH ? targetH : max(8, round(targetW * bh / bw));
+    srcOx = minX;
+    srcOy = minY;
+    scaleX = pw / bw;
+    scaleY = ph / bh;
+  }
+
+  const surf = new Float32Array(pw * ph * 4);
+  for (let j = 0; j < ph; j++) {
+    const sy0 = srcOy + j / scaleY, sy1 = srcOy + (j + 1) / scaleY;
+    for (let i = 0; i < pw; i++) {
+      const sx0 = srcOx + i / scaleX, sx1 = srcOx + (i + 1) / scaleX;
+      let rr = 0, gg = 0, bb = 0, hit = 0, tot = 0, darkCnt = 0;
+      for (let sy = floor(sy0); sy < Math.ceil(sy1); sy++) {
+        if (sy < yStart || sy >= yEnd) continue;
+        for (let sx = floor(sx0); sx < Math.ceil(sx1); sx++) {
+          if (sx < xStart || sx >= xEnd) continue;
+          tot++;
+          if (!curMask[sy * fw + sx]) continue;
+          const k = (sy * fw + sx) * 4;
+          let r = fd[k], g = fd[k + 1], b = fd[k + 2];
+          // 压净残留品红杂色（保留正常红锦与鹤顶朱红！）
+          if (r > g + 22 && b > g + 22 && b > 88) { b = min(b, round((r + g) * .42)); }
+          rr += r; gg += g; bb += b; hit++;
+          if (luma(r, g, b) < 58) darkCnt++;
+        }
+      }
+      if (!tot || hit / tot < .36) continue;
+      const idx = (j * pw + i) * 4;
+      const inkPull = darkCnt / hit > .34 ? .78 : 1;
+      surf[idx] = (rr / hit) * inkPull;
+      surf[idx + 1] = (gg / hit) * inkPull;
+      surf[idx + 2] = (bb / hit) * inkPull;
+      surf[idx + 3] = 1;
+    }
+  }
+
+  const out = Buffer.alloc(pw * ph * 4);
+  const sLuma = idx => luma(surf[idx], surf[idx + 1], surf[idx + 2]);
+  for (let j = 0; j < ph; j++) {
+    for (let i = 0; i < pw; i++) {
+      const m = (j * pw + i) * 4;
+      if (!surf[m + 3]) continue;
+      const r = surf[m], g = surf[m + 1], b = surf[m + 2];
+      const lum = luma(r, g, b);
+      let av = 0, n = 0;
+      if (i > 0 && surf[m - 1] > 0) { av += sLuma(m - 4); n++; }
+      if (i + 1 < pw && surf[m + 7] > 0) { av += sLuma(m + 4); n++; }
+      if (j > 0 && surf[m - pw * 4 + 3] > 0) { av += sLuma(m - pw * 4); n++; }
+      if (j + 1 < ph && surf[m + pw * 4 + 3] > 0) { av += sLuma(m + pw * 4); n++; }
+      const edge = clamp(lum - (n ? av / n : lum), -36, 36);
+      const targetLum = clamp(lum + edge * .34, 0, 255);
+      const mat = classifyMaterial(kind, r, g, b);
+      const [lo, hi, frac] = INKS[mat][clamp(round(targetLum * 3), 0, 767)];
+      const bayer = (BAYER4[(j & 3) * 4 + (i & 3)] + .5) / 16;
+      const col = frac > (.5 + (bayer - .5) * .32) ? hi : lo;
+      const isSkin = kind === 'figure' && r > 180 && g > 135 && b > 105 && r >= g && g >= b - 10;
+      const keep = isSkin ? .76 : keepOrig;
+      out[m] = clamp(round(col[0] * (1 - keep) + r * keep), 0, 255);
+      out[m + 1] = clamp(round(col[1] * (1 - keep) + g * keep), 0, 255);
+      out[m + 2] = clamp(round(col[2] * (1 - keep) + b * keep), 0, 255);
+      out[m + 3] = 255;
+    }
+  }
+
+  const xMaster = round(footMasterX - pw);
+  const yMaster = round(footMasterY - ph * 2);
+  return {
+    title,
+    kind,
+    x: xMaster,
+    y: yMaster,
+    w: pw,
+    h: ph,
+    foot: [footMasterX, footMasterY],
+    ...(beakMeta ? { beak: beakMeta } : {}),
+    ...(pivotMeta ? { pivot: pivotMeta } : {}),
+    png: writePNG(pw, ph, out).toString('base64')
+  };
+}
+
+const figPath = path.join(__dirname, '浣花春晓·人物原画.png');
+if (fs.existsSync(figPath)) {
+  const figPng = readPNG(fs.readFileSync(figPath));
+  compiled.maiden = compileChromaSprite(figPng, { xStart: 0, xEnd: floor(figPng.width / 2), targetH: 36, kind: 'figure', title: '人物 · 石台浣锦女', footMasterX: 1324, footMasterY: 582, keepOrig: .52 });
+  compiled.lady = compileChromaSprite(figPng, { xStart: floor(figPng.width / 2), xEnd: figPng.width, targetH: 40, kind: 'figure', title: '人物 · 亭前赏春仕女', footMasterX: 530, footMasterY: 524, keepOrig: .52 });
+  console.log(`  [maiden      ] ${compiled.maiden.w}x${compiled.maiden.h} @(${compiled.maiden.x},${compiled.maiden.y})  PNG=${(Buffer.from(compiled.maiden.png, 'base64').length / 1024).toFixed(1)} KB`);
+  console.log(`  [lady        ] ${compiled.lady.w}x${compiled.lady.h} @(${compiled.lady.x},${compiled.lady.y})  PNG=${(Buffer.from(compiled.lady.png, 'base64').length / 1024).toFixed(1)} KB`);
+}
+
+// ==================== 6c. 编译终章核心真像素奇观精灵（四帧振翼瑞鹤 crane0..crane3 & 三维天际流锦 skySilk） ====================
+const craneSheetPath = path.join(__dirname, '浣花春晓·瑞鹤振翼原画.png');
+if (fs.existsSync(craneSheetPath)) {
+  const csPng = readPNG(fs.readFileSync(craneSheetPath));
+  const hw = floor(csPng.width / 2), hh = floor(csPng.height / 2);
+  // 统一骨架配准：148×140 共享画布，按丹顶朱冠锁死 [126, 70]、胸肩枢轴 [84, 78]，四帧振翼绝对零跳动！
+  const reg = { outW: 148, outH: 140, scale: 142 / 456, crownOut: [126, 70], pivotOut: [84, 78] };
+  const frames = [
+    ['crane0', 0,  0,  hw, hh, '终章 · 瑞鹤振翼（高举蓄力）'],
+    ['crane1', hw, 0,  csPng.width, hh, '终章 · 瑞鹤振翼（中翼下扑）'],
+    ['crane2', 0,  hh, hw, csPng.height, '终章 · 瑞鹤振翼（低翼蓄升）'],
+    ['crane3', hw, hh, csPng.width, csPng.height, '终章 · 瑞鹤振翼（展翼滑翔）']
+  ];
+  for (const [id, xs, ys, xe, ye, title] of frames) {
+    compiled[id] = compileChromaSprite(csPng, {
+      xStart: xs, yStart: ys, xEnd: xe, yEnd: ye,
+      kind: 'crane', title, keepOrig: .50, register: reg
+    });
+    console.log(`  [${id.padEnd(12)}] ${compiled[id].w}x${compiled[id].h} beak=${JSON.stringify(compiled[id].beak)}  PNG=${(Buffer.from(compiled[id].png, 'base64').length / 1024).toFixed(1)} KB`);
+  }
+}
+const silkPath = path.join(__dirname, '浣花春晓·天锦原画.png');
+if (fs.existsSync(silkPath)) {
+  const sPng = readPNG(fs.readFileSync(silkPath));
+  compiled.skySilk = compileChromaSprite(sPng, { xStart: 0, xEnd: sPng.width, targetW: 420, kind: 'silk', title: '终章 · 落花流水天际浮锦', footMasterX: 836, footMasterY: 210, keepOrig: .46 });
+  console.log(`  [skySilk     ] ${compiled.skySilk.w}x${compiled.skySilk.h}  PNG=${(Buffer.from(compiled.skySilk.png, 'base64').length / 1024).toFixed(1)} KB`);
+}
+
+const outJs = '// 由 stream_compile.cjs 生成：卷三《浣花春晓》836×470 真像素分层景片与人物精灵。\nconst STREAM_PIECES = ' + JSON.stringify(compiled) + ';\n';
 fs.writeFileSync(path.join(__dirname, 'stream_pieces.js'), outJs, 'utf8');
 console.log(`Compiled ${SPECS.length} pixel layers -> stream_pieces.js (${(Buffer.byteLength(outJs) / 1024).toFixed(1)} KB, raw PNGs ${(totalPngBytes / 1024).toFixed(1)} KB)`);
 

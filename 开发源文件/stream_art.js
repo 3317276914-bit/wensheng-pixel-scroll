@@ -17,8 +17,8 @@ const STREAM_FRONT_HALF = 405.4; // (836 - 74)  * STREAM_SX
 const streamD = y => clamp(2 * (y - STREAM_BACK) / (STREAM_FRONT - STREAM_BACK) - 1, -1.35, 1.15);
 
 const STREAM_BORDER = [
-  [-30, -60], [990, -60], [990, 213], [804, 213],
-  [886, 438], [74, 438], [156, 213], [-30, 213]
+  [-60, -90], [1020, -90], [1020, 213], [840, 213],
+  [930, 520], [30, 520], [120, 213], [-60, 213]
 ];
 
 const STREAM_MOTIFS = [
@@ -219,7 +219,7 @@ function createStreamSprites(onReady) {
 
   // 参照卷一 star.js twilight()：保留亭窗/木灯的琥珀暖光与红花的深绛，只把天雾、山岚、溪水与竹岸调入微明青晓。
   function makePreDawn(id, spec, srcCtx) {
-    if (spec.kind === 'border' || spec.kind === 'cloud') return null;
+    if (spec.kind === 'border' || spec.kind === 'cloud' || spec.kind === 'crane' || spec.kind === 'silk') return null;
     const w = srcCtx.canvas.width, h = srcCtx.canvas.height;
     const im = srcCtx.getImageData(0, 0, w, h), d = im.data;
     const out = sheet(w, h);
@@ -234,35 +234,35 @@ function createStreamSprites(onReady) {
       const v = .28 * r + .58 * g + .14 * b;
       let nr, ng, nb;
       if (isSky) {
-        // 微明晓天：柔化强烈橘金，让山谷覆上淡淡天青岚雾，待三段完成后朝霞喷薄而出！
-        const warm = clamp((r - b - 12) / 110);
-        nr = r * (.74 - .12 * warm) + b * .14 + 8;
-        ng = g * (.84 - .05 * warm) + b * .10 + 9;
-        nb = b * .96 + v * .16 + warm * 24 + 10;
+        // 开篇静景即有宋画天青微熹的清润朝岚，保留淡杏金地平微光；待三段完成后再绽放满天晓霞流锦！
+        const warm = clamp((r - b - 16) / 115);
+        nr = r * (.80 - .10 * warm) + b * .10 + 7;
+        ng = g * (.88 - .04 * warm) + b * .08 + 7;
+        nb = b * .98 + v * .13 + warm * 18 + 8;
       } else if (isWater) {
-        nr = r * .72 + b * .12;
-        ng = g * .88 + b * .09;
-        nb = b * 1.02 + v * .08 + 6;
+        nr = r * .78 + b * .10;
+        ng = g * .92 + b * .07;
+        nb = b * 1.03 + v * .06 + 5;
       } else if (isLampBearer) {
-        // 亭内纸窗、悬灯与桥头木灯的暖金像素 100% 留暖发光，其余青瓦木构入微明冷色！
-        const lampGlow = clamp((r - 155) / 65) * clamp((g - 105) / 70) * clamp((165 - b) / 80);
-        const cr = r * .76 + b * .08;
-        const cg = g * .84 + b * .09;
-        const cb = b * .96 + v * .12 + 5;
+        // 亭内纸窗、悬灯与桥头木灯的暖金像素 100% 留暖发光，其余青瓦木构清润典雅！
+        const lampGlow = clamp((r - 150) / 65) * clamp((g - 100) / 70) * clamp((168 - b) / 80);
+        const cr = r * .82 + b * .06;
+        const cg = g * .88 + b * .07;
+        const cb = b * .97 + v * .09 + 4;
         nr = cr + (r - cr) * lampGlow;
         ng = cg + (g - cg) * lampGlow;
         nb = cb + (b - cb) * lampGlow;
       } else if (isTree) {
-        // 绛花保鲜明朱红，枝干与暗影略带晨露微凉
-        const bloom = clamp((r - g - 18) / 80);
-        nr = r * (.82 + .12 * bloom) + b * .05;
-        ng = g * .82 + b * .08;
-        nb = b * .94 + v * .10 + 4;
+        // 绛花开篇即保鲜明宝石红，枝干与暗影微带晨露清凉
+        const bloom = clamp((r - g - 16) / 76);
+        nr = r * (.86 + .11 * bloom) + b * .04;
+        ng = g * .86 + b * .06;
+        nb = b * .95 + v * .08 + 3;
       } else {
-        // 竹林、石桥、青石、瀑布与花岸：柔和微明青岚（约 20% 冷调），保持像素锐度
-        nr = r * .78 + b * .08;
-        ng = g * .88 + b * .08;
-        nb = b * .98 + v * .10 + 5;
+        // 竹林、石桥、青石、瀑布与花岸：清润晨雾（约 14% 冷调），开篇静态便足够赏心悦目！
+        nr = r * .84 + b * .06;
+        ng = g * .91 + b * .06;
+        nb = b * .98 + v * .07 + 4;
       }
       d[i] = clamp(round(nr), 0, 255);
       d[i + 1] = clamp(round(ng), 0, 255);

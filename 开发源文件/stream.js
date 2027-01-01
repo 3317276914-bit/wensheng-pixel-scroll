@@ -9,8 +9,10 @@ function createStream(audio, onChange = () => {}, quiet = false) {
   const scrollRig = createStreamScroll(pieces, photoScroll);
   const folds = createStreamFolds(STREAM_PIECES, streamX, streamY, streamD);
   const waterRig = createStreamWater(pieces);
+  const life = createStreamLife(pieces);
   const dawnFx = createStreamDawn(pieces);
-  const weave = createStreamWeave();
+  const weave = createStreamWeave(pieces);
+  const finale = createStreamFinale(pieces);
 
   // 兼容旧版 world.js 对 P.sky 的占位读取（实际天幕由 drawSky 直接绘制）
   const skyPlaceholder = sheet(1, 1);
@@ -58,16 +60,16 @@ function createStream(audio, onChange = () => {}, quiet = false) {
   let age = 0, started = false, completed = false, completedAt = -100;
   let focusHue = -1, pavilionLit = true;
   let boughShake = 0, brushAmt = 0, rinseAt = -100, nextTrack = 0, lastTraceAt = -100;
+  let pavilionCheerAt = -100, swallowSwoopAt = -100, waterfallSurgeAt = -100, bridgeGlowAt = -100;
   let koiLure = null;
 
-  // 景片绘制分层顺序（区分贴卷地形 TERRAIN 与直立纸景 STANDING，所有贴卷地形统一裁入内卷边界，±15° 拖动零脱边！）
+  // 严格按物理真实前后深度分层排序（杜绝树遮竹篮、右前坡切桥头等遮挡错乱！）：
+  // 远竹(d=-1.04) → 水面与后岸 → 飞瀑/修竹/老树(d≈-0.62) → 分水石/竹亭/桥灯 → 中前左岸与右前汀步坡 → 浣锦台+锁点红丝 → 斜轨拱桥 → 前景三石
   const TERRAIN_BACK = ['bankBackL', 'bankTreeR'];
-  const STANDING_BACK = ['farBambooC', 'waterfall', 'bambooBackL', 'bambooBackR', 'pavilion'];
-  const STANDING_MID = ['stoneDiv', 'bridgeLampL'];
-  const STANDING_HERO = ['bridge', 'basket', 'tree'];
-  const TERRAIN_FRONT = ['bankFrontR', 'frontL', 'frontC', 'frontR'];
-  const ALL_CASTERS = [...STANDING_BACK, ...STANDING_MID, ...STANDING_HERO];
-  const WATER_PUNCH_LAYERS = ['bankBackL', 'stoneDiv', 'bankMidL', 'bankTreeR', 'bridge', 'basket', 'bankFrontR', 'frontL', 'frontC', 'frontR'];
+  const TERRAIN_MID = ['bankMidL', 'bankFrontR'];
+  const TERRAIN_FRONT = ['frontL', 'frontC', 'frontR'];
+  const ALL_CASTERS = ['farBambooC', 'waterfall', 'bambooBackR', 'bambooBackL', 'tree', 'stoneDiv', 'pavilion', 'bridgeLampL', 'basket', 'bridge'];
+  const WATER_PUNCH_LAYERS = ['bankBackL', 'stoneDiv', 'bankMidL', 'bankTreeR', 'bankFrontR', 'basket', 'bridge', 'frontL', 'frontC', 'frontR'];
 
   function addRipple(x, y, scale = 1) {
     rings.push({ x, y, born: age, scale });
@@ -120,19 +122,22 @@ function createStream(audio, onChange = () => {}, quiet = false) {
       audio?.playStar(3, .73); // 493.88 Hz（徵 · 契约第 2 音）
     } else if (i === 1) {
       addRipple(450, 326, 1.15);
+      bridgeGlowAt = age;
+      pavilionCheerAt = age;
+      swallowSwoopAt = age;
       audio?.playStar(2, .73); // 369.99 Hz（角 · 契约第 3 音）
     } else if (i === 2) {
       addRipple(325, 380, 1.35);
+      pavilionCheerAt = age;
+      swallowSwoopAt = age;
+      bridgeGlowAt = age;
+      life.triggerGust(1.35);
+      spawnGust(656, 114, 14);
       audio?.playStar(0, .73); // 440×0.975=429 Hz（羽古琴滑音起音 · 契约第 4 音）
       audio?.playInteraction('lake', -.64);
       completed = true;
       completedAt = age;
-      if (!quiet) {
-        audio?.playStreamNote(587.33, -.15, 'flute', .045);
-        setTimeout(() => { if (completed) audio?.playStreamNote(739.99, .10, 'flute', .042); }, 360);
-        setTimeout(() => { if (completed) audio?.playStreamNote(880.00, .24, 'flute', .048); }, 720);
-        setTimeout(() => { if (completed) audio?.playInteraction('egret', .14); }, 980);
-      }
+      finale.start(quiet);
       onChange(true);
       return;
     }
@@ -141,6 +146,7 @@ function createStream(audio, onChange = () => {}, quiet = false) {
 
   function triggerBough(sx = 656, sy = 114) {
     boughShake = 1;
+    life.triggerGust(1.25);
     spawnGust(sx, sy, completed ? 8 : 11);
     if (!started) {
       started = true;
@@ -173,10 +179,17 @@ function createStream(audio, onChange = () => {}, quiet = false) {
     }
     if (id === 'pavilion') {
       pavilionLit = !pavilionLit;
+      pavilionCheerAt = age;
       audio?.playStreamNote(pavilionLit ? 659.25 : 587.33, -.38, 'chime', .04);
       return;
     }
-    // 主交互完成前，除花枝与竹亭外不提前触发落花或解锁进度（严守 stream.cjs 契约！）
+    if (id === 'waterfall') {
+      waterfallSurgeAt = age;
+      addRipple(586, 260, 1.2);
+      audio?.playInteraction('silkRinse', .18);
+      return;
+    }
+    // 主交互完成前，除花枝、竹亭与飞瀑彩蛋外不提前触发落花或解锁进度（严守 stream.cjs 契约！）
     if (!completed) return;
 
     if (id === 'foam') {
@@ -184,6 +197,9 @@ function createStream(audio, onChange = () => {}, quiet = false) {
       spawnPetal(1, false, 479, 256, .24);
       audio?.playStreamNote(739.99, .02, 'chime', .046);
     } else if (id === 'bridge') {
+      bridgeGlowAt = age;
+      swallowSwoopAt = age;
+      pavilionCheerAt = age;
       addRipple(450, 326, 1.2);
       spawnPetal(2, false, 450, 326, .42);
       audio?.playStreamNote(880.00, -.06, 'chime', .046);
@@ -194,6 +210,7 @@ function createStream(audio, onChange = () => {}, quiet = false) {
       audio?.playStreamNote(587.33, -.34, 'chime', .046);
     } else if (id === 'basket') {
       rinseAt = age;
+      life.triggerGust(.7);
       addRipple(640, 314, 1.05);
       spawnPetal(2, false, 640, 314, .18);
       audio?.playInteraction('silkRinse', .36);
@@ -236,22 +253,39 @@ function createStream(audio, onChange = () => {}, quiet = false) {
     // 2) 竹亭（点击切换灯笼暖亮，非第 6 锚点）
     const [px, py] = at(streamD(276));
     if (px >= 232 && px <= 376 && py >= 154 && py <= 292) return 'pavilion';
-    // 3) 浣锦石台与竹篮
+    // 3) 浣锦石台、竹篮与石台浣锦女（点击浣锦女同样触发扬锦浣丝！）
     const [kx, ky] = at(streamD(322));
-    if (abs(kx - 709) <= 58 && abs(ky - 285) <= 44) return 'basket';
+    if (kx >= 650 && kx <= 762 && ky >= 242 && ky <= 326) return 'basket';
     // 4) 宋式朱栏拱桥
     const [bx, by] = at(streamD(346));
     if (bx >= 360 && bx <= 592 && by >= 266 && by <= 394 && abs((by - 326) - (bx - 468) * .26) <= 42) return 'bridge';
-    // 5) 溪心分水青石（其余开阔水面交由 waterMask 与水丝划水手势响应）
+    // 5) 溪心分水青石
     const [fx, fy] = at(streamD(263));
     if (hypot((fx - 479) / 34, (fy - 250) / 22) <= 1) return 'foam';
+    // 6) 三级飞瀑彩蛋（严避开花枝与空水面测试点）
+    const [wx, wy] = at(streamD(258));
+    if (wx >= 518 && wx <= 608 && wy >= 180 && wy <= 254) return 'waterfall';
     return '';
   }
 
   function tick(dt) {
     age += dt;
+    life.tickWind(dt);
     if (boughShake > 0) boughShake = max(0, boughShake - dt * 1.45);
-    weave.updateKoi(dt, age, koiLure, quiet);
+    weave.updateKoi(dt, age, koiLure, getClimax(), quiet);
+    finale.tick(dt, {
+      rinse: () => {
+        rinseAt = age;
+        addRipple(638, 314, 1.05);
+        audio?.playInteraction('silkRinse', .34);
+      },
+      cheer: () => { pavilionCheerAt = age; },
+      swoop: () => { swallowSwoopAt = age; bridgeGlowAt = age; },
+      gust: s => { life.triggerGust(s); boughShake = max(boughShake, .55); },
+      petalBurst: () => { spawnGust(656, 114, 16); },
+      note: (f, p, k, v) => audio?.playStreamNote(f, p, k, v),
+      egret: p => audio?.playInteraction('egret', p)
+    });
 
     for (let i = heroes.length - 1; i >= 0; i--) {
       const h = heroes[i];
@@ -287,6 +321,10 @@ function createStream(audio, onChange = () => {}, quiet = false) {
     const a = getStageAmounts();
     return clamp((a[0] + a[1] + a[2]) / 3);
   }
+  function getClimax() {
+    if (!completed) return 0;
+    return quiet ? 1 : smooth((age - completedAt) / 1.8);
+  }
 
   function reset() {
     activated.fill(false);
@@ -296,8 +334,10 @@ function createStream(audio, onChange = () => {}, quiet = false) {
     age = 0; started = completed = false; completedAt = -100;
     focusHue = -1; pavilionLit = true;
     boughShake = 0; brushAmt = 0; rinseAt = -100; nextTrack = 0; lastTraceAt = -100;
+    pavilionCheerAt = swallowSwoopAt = waterfallSurgeAt = bridgeGlowAt = -100;
     koiLure = null;
     weave.resetKoi();
+    finale.reset();
   }
 
   // ==================== 卷面地面投影与单层真像素双时辰绘制 ====================
@@ -313,11 +353,12 @@ function createStream(audio, onChange = () => {}, quiet = false) {
   }
 
   function clipScrollInterior(c, point) {
+    // 严格裁在左右米金内绫边下方，岸坡与溪水藏入绫边 9px 零缝隙、零溢出卷杆！
     const pts = [
-      point(480 - STREAM_REAR_HALF + 3, STREAM_BACK + 1, -1),
-      point(480 + STREAM_REAR_HALF - 3, STREAM_BACK + 1, -1),
-      point(480 + STREAM_FRONT_HALF - 5, STREAM_FRONT - 3, 1),
-      point(480 - STREAM_FRONT_HALF + 5, STREAM_FRONT - 3, 1)
+      point(480 - STREAM_REAR_HALF + 22, STREAM_BACK + 1, -1),
+      point(480 + STREAM_REAR_HALF - 22, STREAM_BACK + 1, -1),
+      point(480 + STREAM_FRONT_HALF - 30, STREAM_FRONT - 3, 1),
+      point(480 - STREAM_FRONT_HALF + 30, STREAM_FRONT - 3, 1)
     ];
     c.beginPath();
     pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
@@ -346,13 +387,18 @@ function createStream(audio, onChange = () => {}, quiet = false) {
     const p = pieces[id];
     if (!p) return;
     folds.project(c, id, point, (q, h) => {
-      // 树冠被点触/轻拂时围绕树脚轻盈摇曳
-      const isTree = id === 'tree' && !matte && !quiet && (boughShake > .005 || brushAmt > .005);
-      if (isTree) {
+      // 修竹、远竹与绛花老树绕各自真实地脚同步随春风微摆（点触/轻拂花树叠加弹性摇曳）
+      if (!matte && !quiet && p.spec.foot?.length) {
         const fx = streamX(p.spec.foot[0]), fy = streamY(p.spec.foot[1]);
-        q.translate(fx, fy);
-        q.rotate(sin(boughShake * PI * 4.5) * .026 * boughShake - brushAmt * .022);
-        q.translate(-fx, -fy);
+        let ang = life.swayAngle(id, fx, age, quiet);
+        if (id === 'tree' && (boughShake > .005 || brushAmt > .005)) {
+          ang += sin(boughShake * PI * 4.5) * .026 * boughShake - brushAmt * .022;
+        }
+        if (abs(ang) > .0004) {
+          q.translate(fx, fy);
+          q.rotate(ang);
+          q.translate(-fx, -fy);
+        }
       }
       // 折起过程中的立体纸页高光沿（对齐卷一 star.js！）
       if (!matte && h.cos > .03 && p.edge) {
@@ -386,128 +432,188 @@ function createStream(audio, onChange = () => {}, quiet = false) {
     }
   }
 
-  // ==================== 对接 world.js 的完整绘制接口 ====================
-  let lastG = null;
+  // ==================== 对接 world.js 的完整绘制接口（内置终章多幕电影运镜） ====================
+  let lastG = null, lastX = 480, lastY = 0, lastOpening = 0, lastStudy = false;
+
+  function getCamera(opening = lastOpening, study = lastStudy) {
+    return finale.cameraTransform(opening, study, quiet);
+  }
+
+  function applyCameraCtx(c, cam) {
+    if (!cam.active) return;
+    c.translate(lastX, lastY + 270);
+    c.scale(cam.zoom, cam.zoom);
+    c.translate(-lastX + cam.panX, -(lastY + 270) + cam.panY);
+  }
+
+  function makeParallaxPoint(point, cam) {
+    if (!cam.active || (abs(cam.yawPan) < 1e-4 && abs(cam.pitchPan) < 1e-4)) return point;
+    const slantAdd = cam.yawPan * .024;
+    const stretchAdd = 1 - .015 * cam.yawPan * cam.yawPan;
+    return (x, y, d) => {
+      const [px, py] = point(x, y, d);
+      return [
+        px - 20 * d * cam.yawPan + (x - 480) * (stretchAdd - 1),
+        py + 5.2 * d * cam.pitchPan + slantAdd * (x - 480)
+      ];
+    };
+  }
 
   function drawSky(ctx, X, Y, point, opening, study) {
+    lastX = X; lastY = Y; lastOpening = opening; lastStudy = !!study;
     if (!sprites.ready) return;
-    dawnFx.drawSky(ctx, X, Y, point, getDawnLevel(), quiet ? 0 : age, opening, quiet, study);
+    const dawn = getDawnLevel(), climax = getClimax();
+    const cam = getCamera(opening, study);
+    const pt = makeParallaxPoint(point, cam);
+    // 先铺满全屏深青晓空底层（不受运镜缩限），彻底避免拉远运镜时画面四周出现任何接缝！
+    dawnFx.drawBackdrop(ctx, X, Y, dawn, climax);
+    ctx.save();
+    applyCameraCtx(ctx, cam);
+    dawnFx.drawSky(ctx, X, Y, pt, dawn, quiet ? 0 : age, opening, quiet, study, climax);
+    finale.drawSky(ctx, X, Y, pt, opening, study);
+    if (!study && opening > .45) finale.captureSky(ctx, X, Y);
+    ctx.restore();
   }
 
   function drawScroll(ctx, point, g, opening, introTime, studyFold) {
     lastG = g;
     if (!sprites.ready) return;
-    scrollRig.backCloth(ctx, point, g, opening, introTime, studyFold);
+    const cam = getCamera(opening, studyFold > .001 || lastStudy);
+    const pt = makeParallaxPoint(point, cam);
+    ctx.save();
+    applyCameraCtx(ctx, cam);
+    scrollRig.backCloth(ctx, pt, g, opening, introTime, studyFold);
     // 平展 2D 阶段（开卷 / 研习观锦）直接在 frame() 内绘出前层实绘卷杆与红锦底边，支持 artZoom 同步缩放！
     if (opening <= .002) {
-      scrollRig.over(ctx, point, g);
+      scrollRig.over(ctx, pt, g);
     }
+    ctx.restore();
   }
 
   function render({ ctx, point, opening, hover, study, guides }) {
     if (!sprites.ready) return;
     folds.update(opening);
     const dawn = getDawnLevel();
+    const climax = getClimax();
     const stageAmt = getStageAmounts();
+    const cam = getCamera(opening, study);
+    const pt = makeParallaxPoint(point, cam);
 
-    // 1) 翡翠溪水层 + 后中景贴卷地形（统一裁入内卷梯形，±15° 极速拖动时绝无任何岸边滑出卷杆！）
+    ctx.save();
+    applyCameraCtx(ctx, cam);
+
+    // 1) 远谷晨雾竹影（立于卷背上沿之外，最远景深 d=-1.04）
+    drawFoldedPiece(ctx, pt, 'farBambooC', dawn);
+
+    // 2) 翡翠溪水层 + 后景贴卷地形（统一裁入内卷米金绫边下方，±15° 拖动零脱边、零重影！）
     const waterVis = smooth((opening - .14) / .34);
     if (waterVis > .005) {
       ctx.save();
-      clipScrollInterior(ctx, point);
-      ground(ctx, point, q => {
+      clipScrollInterior(ctx, pt);
+      ground(ctx, pt, q => {
         q.save();
         q.globalAlpha *= waterVis;
         waterRig.draw(q, quiet ? 0 : age, dawn, opening, quiet);
+        finale.reflectWater(q, opening);
         if (opening > .35) {
           const wAlpha = smooth((opening - .35) / .45);
           q.save();
           q.globalAlpha *= wAlpha;
-          weave.drawKoi(q, age, quiet);
-          weave.drawBrocadeWater(q, stageAmt, age, focusHue, quiet);
-          weave.drawRipplesAndTrace(q, rings, tracePts, age, quiet);
-          weave.drawWaterPetals(q, heroes, age, quiet);
+          weave.renderWaterOverlay(q, stageAmt, stageAt, age, focusHue, rings, tracePts, heroes, climax, quiet);
           q.restore();
         }
         paperShadows(q);
         q.restore();
       });
-      // 后中景贴卷岸坡严格随卷面深度贴合且裁入内卷
-      for (const id of TERRAIN_BACK) drawFoldedPiece(ctx, point, id, dawn);
+      for (const id of TERRAIN_BACK) drawFoldedPiece(ctx, pt, id, dawn);
       ctx.restore();
     }
 
-    // 2) 远中景直立纸景（远竹、飞瀑、修竹、浣花竹亭）
-    for (const id of STANDING_BACK) {
-      if (id === 'waterfall') {
-        drawFoldedPiece(ctx, point, id, dawn, false, q => dawnFx.drawWaterfallLive(q, age, dawn, quiet));
-      } else {
-        drawFoldedPiece(ctx, point, id, dawn);
-      }
-    }
+    // 3) 远中景直立纸景（严格按由远及近景深排序：飞瀑 d=-0.65 → 亭右竹/亭左竹 → 绛花老树 d=-0.61，老树枝冠自然探出飞瀑上方且位于竹篮后方！）
+    drawFoldedPiece(ctx, pt, 'waterfall', dawn, false, q => {
+      dawnFx.drawWaterfallLive(q, age, dawn, waterfallSurgeAt, climax, quiet);
+      finale.drawWaterfallRainbow(q);
+    });
+    drawFoldedPiece(ctx, pt, 'bambooBackR', dawn);
+    drawFoldedPiece(ctx, pt, 'bambooBackL', dawn);
+    drawFoldedPiece(ctx, pt, 'tree', dawn);
 
-    // 2b) 左岸中景苔石岸灯坡（严裁入内卷，自然压住竹脚）+ 分水青石与桥头木灯
+    // 4) 溪心分水石 (d=-0.56) → 浣花竹亭+赏春仕女 (斜轨 d=-0.41..-0.33) → 桥头木灯 (d=-0.35)
+    drawFoldedPiece(ctx, pt, 'stoneDiv', dawn);
+    drawFoldedPiece(ctx, pt, 'pavilion', dawn, false, q => life.drawPavilionFigure(q, age, dawn, pavilionLit, pavilionCheerAt, climax, quiet));
+    drawFoldedPiece(ctx, pt, 'bridgeLampL', dawn);
+
+    // 5) 左右中前景贴卷岸坡（bankMidL 与 bankFrontR 必须在 bridge 与 basket 之前绘制，确保桥台与石阶稳落汀步土路之上！）
     ctx.save();
-    clipScrollInterior(ctx, point);
-    drawFoldedPiece(ctx, point, 'bankMidL', dawn);
+    clipScrollInterior(ctx, pt);
+    for (const id of TERRAIN_MID) drawFoldedPiece(ctx, pt, id, dawn);
     ctx.restore();
-    for (const id of STANDING_MID) drawFoldedPiece(ctx, point, id, dawn);
 
-    // 3) 英雄前景直立纸景（宋式朱栏拱桥、浣锦石台竹篮 + 活水浣丝红缎、苍干绛花老树）
-    drawFoldedPiece(ctx, point, 'bridge', dawn);
-    drawFoldedPiece(ctx, point, 'basket', dawn);
+    // 6) 浣锦石台竹篮 + 浣锦女 (斜轨 d=-0.08..-0.01) + 严格锁点于竹篮口的活水浣丝红缎（零脱离！）
+    drawFoldedPiece(ctx, pt, 'basket', dawn, false, q => life.drawWashingMaiden(q, age, dawn, rinseAt, focusHue, climax, quiet));
     if (opening > .55) {
       ctx.save();
-      clipScrollInterior(ctx, point);
-      ground(ctx, point, q => {
-        q.save();
-        q.globalAlpha *= smooth((opening - .55) / .35);
-        weave.drawWashingSilk(q, age, rinseAt, focusHue, quiet);
-        q.restore();
-      });
+      clipScrollInterior(ctx, pt);
+      ctx.globalAlpha *= smooth((opening - .55) / .35);
+      weave.drawWashingSilk(ctx, folds, pt, age, rinseAt, focusHue, climax, quiet);
       ctx.restore();
     }
-    drawFoldedPiece(ctx, point, 'tree', dawn);
 
-    // 4) 前景贴卷花坡与四角苔石（严格裁入内卷，紧贴卷杆与底锦边，零飘出！）
+    // 7) 宋式朱栏曲木拱桥（斜轨 rail 锁死左岸 bankMidL d=-0.04 与右岸 bankFrontR d=+0.50，落脚严丝合缝！）
+    drawFoldedPiece(ctx, pt, 'bridge', dawn);
+
+    // 8) 最前景贴卷花石（frontL、frontC、frontR 压住画卷前缘与拱桥右下角微沿，形成地道立体纵深！）
     ctx.save();
-    clipScrollInterior(ctx, point);
-    for (const id of TERRAIN_FRONT) drawFoldedPiece(ctx, point, id, dawn);
+    clipScrollInterior(ctx, pt);
+    for (const id of TERRAIN_FRONT) drawFoldedPiece(ctx, pt, id, dawn);
     ctx.restore();
 
-    // 5) 悬停微光反馈（克制雅致，不抢像素质感）
+    // 9) 悬停微光反馈（克制雅致，不抢像素质感）
     if (guides && hover && opening > .92) {
       const target = anchors.find(a => a[0] === hover);
       if (target) {
-        const [hx, hy] = point(target[2], target[3], target[4]);
+        const [hx, hy] = pt(target[2], target[3], target[4]);
         pixelGlow(ctx, hx, hy, target[5] * .45, target[5] * .3, '#ffe79c52', 5, 1.5, .72);
       }
     }
+
+    ctx.restore();
   }
 
   function renderFront({ ctx, point, opening, guides }) {
     if (!sprites.ready) return;
     const dawn = getDawnLevel();
-    // 1) 前景实绘豪华卷框（绛红绣花边 + 左右青碧花锦卷杆 + 雕刻金木轴头）自然包住溪谷边缘
+    const climax = getClimax();
+    const cam = getCamera(opening, lastStudy);
+    const pt = makeParallaxPoint(point, cam);
+    ctx.save();
+    applyCameraCtx(ctx, cam);
+    // 1) 前景实绘豪华卷框（米金内绫边 + 绛红绣花边 + 左右青碧花锦卷杆 + 雕刻金木轴头）自然包住溪谷边缘
     if (lastG && opening > .002) {
-      scrollRig.over(ctx, point, lastG);
+      scrollRig.over(ctx, pt, lastG);
     }
-    // 2) 亭窗与桥头暖灯呼吸晕、绛花树冠金粉流光、空中飘落花瓣与首次轻拂引导弧
+    // 2) 亭窗与桥头暖灯呼吸晕、清潭锦鲤跃波戏花、剪水三紫燕、绛花树冠花雨流光、空中飘落花瓣与首次轻拂引导弧
     if (opening > .22) {
-      dawnFx.drawLanternGlows(ctx, folds, point, age, dawn, pavilionLit, quiet);
-      dawnFx.drawCanopyAtmosphere(ctx, folds, point, age, dawn, focusHue, quiet);
-      weave.drawAirPetalsAndGuide(ctx, heroes, gusts, folds, point, age, started, opening, guides, quiet);
+      dawnFx.drawLanternGlows(ctx, folds, pt, age, dawn, pavilionLit, bridgeGlowAt, climax, quiet);
+      finale.drawLeapingKoi(ctx, pt, opening, (rx, ry) => addRipple(rx, ry, 1.15));
+      life.drawSwallows(ctx, pt, age, dawn, swallowSwoopAt, opening, climax, quiet);
+      dawnFx.drawCanopyAtmosphere(ctx, folds, pt, age, dawn, focusHue, climax, quiet);
+      weave.drawAirPetalsAndGuide(ctx, heroes, gusts, folds, pt, age, started, opening, guides, quiet);
     }
+    ctx.restore();
   }
 
-  // 精确可点与 WebGL2 折射水面蒙版：铺设实绘 water 轮廓并用岸坡/桥/石/篮台镂空；静止姿态缓存结果大幅提速！
+  // 精确可点与 WebGL2 折射水面蒙版：铺设实绘 water 轮廓并用岸坡/桥/石/篮台镂空；
+  // 运镜期间直接对缓存蒙版做矩阵推拉，零重复光栅化，全端保持高帧率！
   let maskCache = null, maskKey = '';
   function mask(c, onCardCtx, point) {
     if (!sprites.ready || !point) return;
+    const cam = getCamera(lastOpening, lastStudy);
     const cw = c.canvas.width, ch = c.canvas.height;
     const [ax, ay] = point(480, STREAM_BACK, -1);
     const [bx, by] = point(480, STREAM_FRONT, 1);
-    const key = `${cw}x${ch}|${round(ax * 2)},${round(ay * 2)}|${round(bx * 2)},${round(by * 2)}|${folds.byName.get('frontR')?.s.toFixed(3)}`;
+    const foldStep = round((folds.byName.get('frontR')?.s || 0) * 10);
+    const key = `${cw}x${ch}|${round(ax)},${round(ay)}|${round(bx)},${round(by)}|${foldStep}`;
     if (!maskCache || maskCache.canvas.width !== cw || maskCache.canvas.height !== ch) {
       maskCache = sheet(cw, ch);
       maskKey = '';
@@ -524,7 +630,14 @@ function createStream(audio, onChange = () => {}, quiet = false) {
       }
       maskCache.restore();
     }
-    c.drawImage(maskCache.canvas, 0, 0);
+    if (cam.active) {
+      c.save();
+      applyCameraCtx(c, cam);
+      c.drawImage(maskCache.canvas, 0, 0);
+      c.restore();
+    } else {
+      c.drawImage(maskCache.canvas, 0, 0);
+    }
   }
 
   function setColorHighlight(idx) { focusHue = idx; }
@@ -562,6 +675,13 @@ function createStream(audio, onChange = () => {}, quiet = false) {
         pavilionLit,
         luring: !!(koiLure && age - koiLure.t < 2.2),
         ready: sprites.ready,
+        finale: {
+          active: finale.active,
+          age: finale.age,
+          progress: finale.progress,
+          camera: finale.cameraTransform(lastOpening, lastStudy, quiet),
+          cranes: finale.craneTelemetry()
+        },
         folds: folds.snapshot()
       };
     },

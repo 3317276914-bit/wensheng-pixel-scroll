@@ -10,10 +10,19 @@ function createStreamFolds(specs, X, Y, depth) {
     const x0 = X(u0), y0 = Y(v0), x1 = X(u1), y1 = Y(v1);
     const m = abs(x1 - x0) < 1e-4 ? 0 : (y1 - y0) / (x1 - x0);
     const q = y0 - m * x0;
+    const [ru0, rv0, ru1, rv1] = spec.rail || spec.axis;
+    const rx0 = X(ru0), ry0 = Y(rv0), rx1 = X(ru1), ry1 = Y(rv1);
     const [start, end, lean] = spec.fold;
     const terrain = !!spec.terrain;
-    const d = spec.id === 'farBambooC' ? -1.16 : undefined;
-    const h = { id, m, q, axis: spec.axis, start, end, lean, terrain, d, local: identity, s: 0, cos: 1 };
+    const dFixed = id === 'farBambooC' ? -1.04 : undefined;
+    const d0 = dFixed !== undefined ? dFixed : depth(ry0);
+    const d1 = dFixed !== undefined ? dFixed : depth(ry1);
+    const oblique = !terrain && abs(rx1 - rx0) > 1e-2 && abs(d1 - d0) > 1e-4;
+    const h = {
+      id, m, q, rx0, ry0, rx1, ry1, d0, d1, oblique,
+      axis: spec.axis, start, end, lean, terrain, d: dFixed,
+      local: identity, s: 0, cos: 1
+    };
     hinges.push(h);
     byName.set(id, h);
     return h;
@@ -63,8 +72,16 @@ function createStreamFolds(specs, X, Y, depth) {
       const span = STREAM_FRONT - STREAM_BACK;
       c.transform((r - a) / 100, (g - b) / 100, (j - a) / span, (k - b) / span, a, b);
       c.translate(-480, -STREAM_BACK);
+    } else if (h.oblique) {
+      // 真实斜轨双端景深投影（对齐卷四 lantern_fold.js）：
+      // 拱桥、竹亭、飞瀑、浣锦台与老树两端地脚各自按真实深度投影，±15° 倾斜绝不滑脱双岸！
+      const [px0, py0] = point(h.rx0, 0, h.d0);
+      const [px1, py1] = point(h.rx1, 0, h.d1);
+      const u = (px1 - px0) / (h.rx1 - h.rx0);
+      const v = (py1 - py0) / (h.rx1 - h.rx0);
+      c.transform(u, v, 0, 1, px0 - u * h.rx0, py0 - v * h.rx0);
     } else {
-      const d = axisDepth(h, 480, 0);
+      const d = h.d0;
       const [x, y] = point(480, 0, d);
       const [r, b] = point(580, 0, d);
       c.transform((r - x) / 100, (b - y) / 100, 0, 1, x, y);
@@ -76,13 +93,28 @@ function createStreamFolds(specs, X, Y, depth) {
     c.restore();
   }
 
-  // 返回绑定在某件景片上的发光点/花枝点在折起过程中的实时坐标，避免光晕比灯笼早升起。
+  // 返回绑定在某件景片上的发光点/花枝点/浣锦红丝起点在折起与倾斜过程中的精确屏幕坐标（与 project() 同矩阵，零错位！）
   function pin(id, x, y, point) {
     const h = byName.get(id);
     if (!h) return [...point(x, y, depth(y)), 1];
     const [a, b, c, d, e, f] = h.local;
-    const u = a * x + c * y + e, v = b * x + d * y + f;
-    return [...point(u, v, axisDepth(h, u, v)), h.s];
+    const qx = a * x + c * y + e, qy = b * x + d * y + f;
+    if (h.terrain) {
+      const [ax, ay] = point(480, STREAM_BACK, -1);
+      const [rx, ry] = point(580, STREAM_BACK, -1);
+      const [jx, jy] = point(480, STREAM_FRONT, 1);
+      const span = STREAM_FRONT - STREAM_BACK;
+      const dx = qx - 480, dy = qy - STREAM_BACK;
+      return [ax + (rx - ax) / 100 * dx + (jx - ax) / span * dy, ay + (ry - ay) / 100 * dx + (jy - ay) / span * dy, h.s];
+    }
+    if (h.oblique) {
+      const [px0, py0] = point(h.rx0, 0, h.d0);
+      const [px1, py1] = point(h.rx1, 0, h.d1);
+      const u = (px1 - px0) / (h.rx1 - h.rx0);
+      const v = (py1 - py0) / (h.rx1 - h.rx0);
+      return [px0 + u * (qx - h.rx0), py0 + v * (qx - h.rx0) + qy, h.s];
+    }
+    return [...point(qx, qy, h.d0), h.s];
   }
 
   function snapshot() {
