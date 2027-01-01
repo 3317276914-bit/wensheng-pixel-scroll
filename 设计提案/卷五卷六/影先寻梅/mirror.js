@@ -18,11 +18,11 @@ back.style.cssText='pointer-events:none;position:absolute;inset:0;width:100%;hei
 screen.hidden=back.hidden=true;
 cv.after(screen);cv.before(back);
 let skyCache="",time=0,age=-1,phase=0,last=0,ready=false,generation=0,progress=0,dye=-1,done=false;
-let pressed=null,yaw=0,tilt=0,dx=0,dy=0,lit=true,shake=-50,sniff=-50,call=-50;
-let message='',until=0,score=0,seen=new Set(),strokes=[],lastChime=-3,shine=-1,hover='',guide=false;
+let pressed=null,yaw=0,tilt=0,dx=0,dy=0,lit=true,shake=-50,sniff=-50;
+let message='',until=0,score=0,seen=new Set(),secret=null,shine=-1,hover='',guide=false;
 const t=()=>quiet?0:time,at=(start,len,p=age)=>smooth((p-start)/len),arc=(a,b)=>sin(PI*at(a,b));
 const bloom=8.21,end=11.32;
-let legs=[],reachHand,art=null,land=[],lake=[],nightIce,plum,body,face,robe,arm,child,cage,pole,mask=sheet(),over=sheet(),frostStamp=sheet(240,160),moonStamp=sheet(124,110),breeze=0;
+let legs=[],reachHand,art=null,land=[],lake=[],nightIce,plum,body,face,robe,arm,child,cage,pole,over=sheet(),breeze=0;
 const glow=(ctx,x,y,r,a,col='#ffc255',ratio=1)=>{
  if(a<.002||r<=0)return;
  ctx.save();ctx.translate(x,y);ctx.scale(1,ratio);ctx.globalCompositeOperation='screen';ctx.globalAlpha*=clamp(a);
@@ -133,7 +133,7 @@ function prepare(){
    ctx.fillStyle=fog;ctx.fillRect(X-200,262,400,410)
   }
   ctx.restore();
-  land.push(ctx.canvas);lake.push(ice.canvas)
+  cutScene(ctx,i);land.push(ctx.canvas);lake.push(ice.canvas)
  }
  const ni=sheet();ni.drawImage(lake[0],0,0);
  ni.save();ni.clip(icePath);
@@ -162,47 +162,54 @@ function prepare(){
   line(ni,pts,.87,'#c2dcff')
  }
  ni.restore();nightIce=ni.canvas;
- const fall=frostStamp.createRadialGradient(120,80,37,120,80,117);
- fall.addColorStop(0,'white');fall.addColorStop(.8,'#fff9');fall.addColorStop(1,'#fff0');
- frostStamp.fillStyle=fall;frostStamp.fillRect(0,0,240,160);
- glow(moonStamp,62,54,54,.6,'#fbcb76');
- moonStamp.fillStyle='#fff7c2';moonStamp.beginPath();moonStamp.arc(62,54,35,.82,4.79);moonStamp.bezierCurveTo(33,26,48,77,85.8,79.5);moonStamp.fill()
+
 }
 
 // 蹄的支撑期在世界坐标保持不动，膝关节和飞节各自折转。主角和镜中角色共享骨架。
 const actor=sheet(304,262),echo=sheet(304,262);
+let entered=0;
+function waiting(){
+ const z=age<0?t():entered,fade=quiet?0:1-at(0,.56);
+ const v=quiet?1:at(0,3.65,z),p=(z+5.6)%9.2;
+ const bow=fade*at(1.15,.89,p)*(1-at(2.69,.85,p));
+ const look=fade*at(4.32,.87,p)*(1-at(6.49,.83,p));
+ const paw=fade*at(1.36,.5,p)*(1-at(2.47,.44,p));
+ return {v,bow,look,paw,fade,slow:sin(PI*v)*fade}
+}
 function stepAt(u){
  const x=at(.23,1.95,u),z=at(6.24,1.54,u);
- return {walk:x+z*.8,lift:Math.max(sin(PI*x),sin(PI*z)),x:475+105*x+84*z}
+ const idle=waiting();
+ return {lift:Math.max(idle.slow,sin(PI*x),sin(PI*z)),x:475+105*x+84*z-94*(1-idle.v)*(1-x)}
 }
 function piece(h,s,px,py,rot=0,x=0,y=0){
  h.save();h.translate(px+x,py+y);h.rotate(rot);h.drawImage(s.im,s.x-px,s.y-py);h.restore()
 }
-function leg(h,front,far,q,speed){
- const p=(q+(front?.25:0)+(far?.5:0))%1,r=clamp((p-.55)/.45);
+function leg(h,front,far,q,speed,paw){
+ const p=(q+(front?.25:0)+(far?.5:0)+2)%1,r=clamp((p-.55)/.45);
  const reach=(p<.55?.275-p:-.275+smooth(r)*.55)*54*speed;
  const lift=sin(PI*r)*speed;
  const id=(front?2:0)+(far?1:0),leg=legs[id];
  const hip=[510,532,602,621][id],anchor=[608,633,704,722][id];
  h.save();h.translate(hip,502);
+ if(front&&!far){h.rotate(-.43*paw);h.scale(1,1-.22*paw)}
  h.rotate(-Math.atan2(reach,48));h.scale(1,(1-.26*lift)/cos(Math.atan2(reach,48)));
  h.drawImage(leg.im,leg.x-anchor,leg.y-503);h.restore()
 }
 function rider(h,u,mirrored,flap){
- const {x,walk,lift}=stepAt(u),extra=mirrored?at(2,1.92,u)*(1-at(6.18,1.65,u)):0;
+ const idle=waiting(),{x,lift}=stepAt(u),extra=mirrored?at(2,1.92,u)*(1-at(6.18,1.65,u)):0;
  const speed=mirrored?Math.max(lift,sin(PI*at(2,1.92,u)),sin(PI*at(6.18,1.65,u))):lift;
  const shift=x+(mirrored?246*extra:0),q=(shift-475)/54;
- const bounce=sin(q*4*PI)*2.4*speed+sin(t()*2.13)*1.34;
- const gaze=at(5.58,1.16)*(1-.82*at(12.1,1.82)),dip=Math.max(1-cos(PI*at(.3,1.4)),0)*.5*(1-gaze);
+ const bounce=sin(q*4*PI)*3.25*speed+sin(t()*2.13)*(1.34+.8*idle.fade)+idle.bow*3;
+ const gaze=Math.max(handLift(),at(5.58,1.16)*(1-.82*at(12.1,1.82))),dip=Math.max(1-cos(PI*at(.3,1.4)),0)*.5*(1-gaze);
  const sniffing=Math.max(0,1-(time-sniff)*.53)*sin((time-sniff)*4);
  h.clearRect(0,0,304,262);h.save();h.translate(-396,-313);
- for(let far of [true,false]){leg(h,false,far,q,speed);leg(h,true,far,q,speed)}
+ for(let far of [true,false]){leg(h,false,far,q,speed,0);leg(h,true,far,q,speed,idle.paw)}
  h.translate(0,bounce);
  piece(h,body,563,481);
- piece(h,face,614,475, .062*sin(t()*2.04)+.235*dip-.16*gaze+.168*sniffing+.06*speed*cos(q*PI*2));
+ piece(h,face,614,475, .44*idle.bow-.143*idle.look+.062*sin(t()*2.04)+.235*dip-.16*gaze+.168*sniffing+.06*speed*cos(q*PI*2));
  h.translate(0,bounce*.45);
  piece(h,robe,552,447,.012*sin(t()*2));
- const turns=-.63*gaze+.084*dip+.025*sin(t()*1.76);
+ const turns=-.37*idle.look+.157*idle.bow-.63*gaze+.084*dip+.025*sin(t()*1.76);
  piece(h,child,578,396,turns);
  const sw=.082*sin(t()*2.3)+.18*speed*sin(q*PI*2);
  piece(h,pole,554,391,.015*sin(t()*1.83));
@@ -211,7 +218,7 @@ function rider(h,u,mirrored,flap){
  piece(h,cage,512,385);
  h.strokeStyle='#ffca55';h.lineWidth=2;h.strokeRect(525,404,4+14*flap,21);h.restore();
  // 手臂随鸟起身，由肩到手腕伸出。
- h.save();h.translate(574,409);h.rotate(-.37*gaze-.07*speed);h.scale(1+.19*gaze,1);
+ h.save();h.translate(574,409);h.rotate(-.37*gaze-.07*speed-.24*idle.look+.19*idle.bow);h.scale(1+.19*gaze,1);
  h.drawImage(arm.im,arm.x-574,arm.y-409);h.restore();
  h.save();h.globalAlpha=gaze;h.drawImage(reachHand.im,579,381);h.restore();
  h.restore();
@@ -277,9 +284,9 @@ function snow(h,near,day){
 
 function camera(foot){
  // 同一地面投影，立景以落脚线决定深度。相机只在视线追鸟时轻轻靠近。
- const y=foot??615,a=yaw*.119,C=cos(a),S=sin(a),scale=quiet?1:1+.037*arc(1.8,4.6)+.023*arc(6.27,2.9);
+ const y=foot??615,a=yaw*.137,C=cos(a),S=sin(a),scale=quiet?1:1+.037*arc(1.8,4.6)+.023*arc(6.27,2.9);
  g.translate(836,506);g.scale(scale,scale);g.translate(0,109);
- g.transform(C,-.36*S,foot==null?S/.36:0,foot==null?C+.12*tilt:1,(y-615)*S/.36,(y-615)*(C+.12*tilt));
+ g.transform(C,-.36*S,foot==null?S/.36:0,foot==null?C+.082*tilt:1,(y-615)*S/.36,(y-615)*(C+.082*tilt));
  g.translate(-836,-y)
 }
 function withPlane(foot,paint){
@@ -302,7 +309,7 @@ function setSky(d){
    sky.drawImage(im,W-4,0,4,454,W-.5,0,left+1,454)
   }
  }
- skyPart(land[0],1);skyPart(land[1],d);
+ skyPart(planes[0].heaven,1);skyPart(planes[1].heaven,d);
  sky.globalAlpha=1;
  const edge=sky.createLinearGradient(0,317,0,454);edge.addColorStop(0,'#08142a00');edge.addColorStop(1,'#040e24');
  sky.fillStyle=edge;sky.fillRect(-left,317,w,167);
@@ -314,43 +321,150 @@ function dawnWash(s,src,x,y,r,blur){
  s.globalCompositeOperation='destination-in';const l=s.createRadialGradient(x,y,Math.max(0,r-blur),x,y,r);
  l.addColorStop(0,'#fff');l.addColorStop(1,'#fff0');s.fillStyle=l;s.fillRect(0,0,W,H);s.restore()
 }
-const branchPath=new Path2D('M596 82H1505V419H1154L1140 326L953 253L830 252L723 293L626 316Z');
-const ridgePath=new Path2D('M0 0H1672V420L1490 428L1356 450L1140 432L1059 396L890 386L620 388L445 406L263 460L0 439Z');
-
-const hutPath=new Path2D('M161 400L180 167L302 138L512 141L549 264L584 371L530 413L278 454Z');
+// 远天、山脊、对岸、亭岛和梅树分别取景。天幕不保留近景的第二份轮廓。
+const planes=[];
+function cutScene(ctx,day){
+ const h=460,src=ctx.canvas;
+ const peak=sheet(W,h),hill=sheet(W,h),hut=sheet(W,h),tree=sheet(W,h),heaven=sheet(W,h);
+ const srcPixels=ctx.getImageData(0,0,W,h),p=srcPixels.data;
+ const empty=heaven.createImageData(W,h),data=empty.data;
+ // 从无遮挡的天隙取同高处的色彩。远山从山口向两侧续出，填补转动后露出的部分。
+ for(let y=0;y<h;y++){
+  const Y=Math.min(y,280),row=Y*W;
+  for(let x=0;x<W;x++){
+   const j=4*(y*W+x),edge=x<836?32:W-40;
+   const mix=smooth(Math.abs(x-810)/810),a=4*(row+edge+(x%21)),b=4*(row+589+(x%13));
+   for(let k=0;k<3;k++)data[j+k]=p[a+k]*mix+p[b+k]*(1-mix);
+   data[j+3]=255
+  }
+ }
+ heaven.putImageData(empty,0,0);
+ const base=sheet(W,h);
+ base.filter='blur(12px)';base.drawImage(heaven.canvas,0,0);base.filter='none';
+ const feather=(c,path,soft,source=src)=>{
+  const mask=sheet(W,h);mask.filter='blur('+soft+'px)';mask.fill(new Path2D(path));
+  c.save();c.drawImage(mask.canvas,0,0);c.globalCompositeOperation='source-in';c.drawImage(source,0,0);c.restore()
+ };
+ // 月牙及画幅两侧原有星空保留在最远处。
+ heaven.drawImage(base.canvas,0,0);
+ const stars=sheet(W,h);
+ feather(stars,'M-60 -60H1740V341L1500 313L1480 88L694 36L614 195L534 183L472 135L363 79L136 102L117 333H-60Z',13);
+ heaven.drawImage(stars.canvas,0,0);
+ if(!day){
+  const moon=sheet(W,h);feather(moon,'M488 96H570V176H488Z',6);heaven.drawImage(moon.canvas,0,0)
+ }
+ for(let j=0;j<105;j++){
+  const x=164+1314*rng(j+287),y=56+174*rng(j+160);
+  oval(heaven,x,y,.45+rng(j),.45+rng(j),'#d9eaff94')
+ }
+ const range=sheet(W,h);
+ range.drawImage(heaven.canvas,0,0);
+ const distant=sheet(W,h);
+ distant.drawImage(src,day?785:698,309,326,92,190,306,465,116);
+ distant.drawImage(src,day?898:902,305,204,92,1093,310,351,116);
+ const fog=sheet(W,h);
+ feather(fog,'M287 295H541V388H303Z M1118 300H1306V396H1128Z',18,distant.canvas);
+ range.drawImage(fog.canvas,0,0)
+ // 用地平线下的远山覆盖延展区域，山巅保持独立于天幕。
+ const middle=sheet(W,h);
+ feather(middle,day?'M526 274L558 275L626 318L750 309L881 237L1005 285L1098 303L1169 297L1145 410H483Z':'M523 272L619 270L748 293L895 265L1085 275L1179 304L1132 419H499Z',7);
+ range.drawImage(middle.canvas,0,0);
+ // 侧面的山势渐暗，卷杆外始终没有水面。
+ for(const [sx,sw,tx,tw] of [[0,139,0,460],[1500,172,1202,470]]){
+  const edge=sheet(W,h);
+  edge.fillStyle='#040e24';edge.fillRect(tx,281,tw,190);
+  edge.drawImage(art[day],sx,263,sw,195,tx,263,tw,195);
+  edge.globalCompositeOperation='destination-in';
+  const ramp=edge.createLinearGradient(tx,0,tx+tw,0);
+  ramp.addColorStop(0,tx?'#0000':'#000');ramp.addColorStop(tx?.39:.69,'#000');ramp.addColorStop(1,tx?'#000':'#0000');
+  edge.fillStyle=ramp;edge.fillRect(tx,0,tw,h);
+  range.drawImage(edge.canvas,0,0)
+ }
+ feather(peak,'M-45 281L204 290L421 280L705 281L924 255L1159 286L1500 285L1730 274V485H-45Z',11,range.canvas);
+ peak.save();peak.globalCompositeOperation='destination-in';
+ const tail=peak.createLinearGradient(0,358,0,440);
+ tail.addColorStop(0,'#000');tail.addColorStop(1,'#0000');
+ peak.fillStyle=tail;peak.fillRect(0,0,W,h);peak.restore();
+ feather(hill,'M383 395L490 337L704 355L834 371L992 357L1118 342L1214 388L1382 429L1076 408H555L298 421Z',6);
+ // 在树冠外沿用局部色差提取细枝和雪粒，树干与亭身保持实心。
+ const detail=ctx.getImageData(0,0,W,h),rgba=detail.data;
+ for(let y=65;y<453;y++)for(let x=101;x<1518;x++){
+  if(y>283){
+   const j=(y*W+x)*4;
+   // 树根和松石之外留出天隙，轮廓按离岸距离淡出。
+   if(x>1292&&y<375){
+    const foliage=smooth((y-317-Math.max(x-1370,0)*.75)/14);
+    const trunk=1-smooth((x-1292-.7*(y-292))/51);
+    rgba[j+3]*=Math.max(foliage,trunk,1-smooth((y-283)/14))
+   }
+   if(x<284&&y>292){
+    const stones=smooth((y-304-Math.max(240-x,0)*.61)/16);
+    rgba[j+3]*=Math.max(stones,smooth((x-220)/64),1-smooth((y-292)/19))
+   }
+   if(x<570&&x>Math.max(245-(y-314)*.9,174))continue;
+   if(x>1120&&x<1353+(y-308)*.65&&y>300)continue;
+   if(x<570||x>1290){
+    // 岸外只保留竹叶与岩石，剔除画中相邻的远山、卷杆。
+    rgba[j+3]*=smooth((p[j]+p[j+1]+p[j+2]-179)/96);
+    if(y>=432&&(x<298||x>1390))rgba[j+3]=0;
+    continue
+   }
+  }
+  const j=(y*W+x)*4;
+  if(y<211&&p[j]>117&&p[j+1]>111&&Math.abs(p[j+2]-p[j])<47&&p[j+2]>=p[j]){
+   let dark=0;
+   for(const step of [5,-5,5*W,-5*W])if(p[j+step*4]<58)dark++;
+   if(dark===4){rgba[j+3]=0;continue}
+  }
+  let contrast=0;
+  for(const off of [-4,4,-W*4,W*4]){
+   const q=j+off*4;
+   contrast=Math.max(contrast,Math.abs(p[j]-p[q])+Math.abs(p[j+1]-p[q+1])+Math.abs(p[j+2]-p[q+2]))
+  }
+  const insideHut=x>294&&x<450&&y>207;
+  const clearSky=(x<200&&y<227)||(x>1296&&y<156)||(x>570&&x<708&&y<198)
+   ||(x>1330&&y<205&&(!day||p[j]<70))||(x<198&&y<256)||(x>556&&x<755&&y<196&&p[j]<75)
+   ||(x>1380&&y>296)||(x<178&&y>284);
+  rgba[j+3]*=clearSky?0:insideHut?1:smooth((contrast-29)/57)
+ }
+ const wood=sheet(W,h);wood.putImageData(detail,0,0);
+ feather(hut,'M111 415L124 218L206 106L355 89L386 130L470 146L568 231L559 294L507 332L530 376L414 401L247 450Z',4,wood.canvas);
+ feather(tree,'M561 187L722 113L998 54L1317 64L1480 169L1464 266L1385 303L1500 411L1472 444L1391 449L1100 427L1132 346L1190 331L1184 301L1029 288L868 248L742 322L580 322Z',3,wood.canvas);
+ planes.push({heaven:heaven.canvas,peak:peak.canvas,hill:hill.canvas,hut:hut.canvas,tree:tree.canvas})
+}
+function landscape(key,d){
+ g.drawImage(planes[0][key],0,0);
+ if(d){g.globalAlpha=d;g.drawImage(planes[1][key],0,0);g.globalAlpha=1}
+}
+function crown(){
+ const fall=time-Math.max(shake,secret?.landed??-50);
+ const sway=quiet?0:.0036*breeze+.015*sin(fall*15)*exp(-3*fall)+.011*sin((age-bloom)*14)*exp(-2*Math.abs(age-bloom));
+ g.translate(1409,436);g.transform(1+.052*yaw,0,-.086*yaw,1,0,0);g.rotate(sway);g.translate(-1409,-436)
+}
 function terrain(d){
- // 远山上方铺一层同色雾，给枝头和亭台的侧转留出遮挡余量。
+ // 天际线不随卷面倾倒。远山缓移，对岸逐渐进入地面透视。
+ g.save();g.translate(-18*yaw,-9*tilt);g.translate(836,310);g.scale(1.04,1);g.translate(-836,-310);
+ landscape('peak',d);g.restore();
  withPlane(null,()=>{
-  // 原画中的青碧卷杆和绛红锦边处在最低一层。
   g.clip(new Path2D('M234 424H1432L1590 739Q1613 793 1541 793H133Q64 793 81 737Z'));g.drawImage(art[0],0,424,W,375,0,424,W,375)
  });
- withPlane(404,()=>{
-  g.clip(ridgePath);
-  for(const side of [0,1]){
-   g.drawImage(land[0],side?1670:0,0,2,415,side?W:-160,0,160,415);
-   if(d){g.globalAlpha=d;g.drawImage(land[1],side?1670:0,0,2,415,side?W:-160,0,160,415);g.globalAlpha=1}
-  }
-  g.drawImage(land[0],0,0);
-  if(d){g.globalAlpha=d;g.drawImage(land[1],0,0);g.globalAlpha=1}
- });
- // 以画面中最前面的物体为遮挡面，卷杆从岸后伸出。
- const shakeTime=time-shake;
- const sway=quiet?0:.0022*breeze+.012*sin(shakeTime*15)*exp(-3*shakeTime)+.011*sin((age-bloom)*14)*exp(-2*Math.abs(age-bloom));
- withPlane(434,()=>{
-  g.translate(1239,404);g.rotate(sway);g.translate(-1239,-404);
-  g.clip(branchPath);g.drawImage(land[0],0,0);
-  const reveal=at(bloom-.1,1.98);
-  if(reveal>0&&reveal<1){
-   dawnWash(over,land[1],694,248,1+reveal*1024,193);g.drawImage(over.canvas,0,0)
-  }else if(reveal)g.drawImage(land[1],0,0)
- });
- withPlane(437,()=>{
-  g.clip(hutPath);g.drawImage(land[0],0,0);
-  if(d){g.globalAlpha=d;g.drawImage(land[1],0,0);g.globalAlpha=1}
-  if(lit)glow(g,365,291,108,.16+.037*sin(t()*3),'#ff9626');
+ withPlane(389,()=>landscape('hill',d));
+ withPlane(405,()=>{
+  g.translate(250,433);g.transform(1-.035*yaw,0,.052*yaw,1,0,0);g.translate(-250,-433);
+  landscape('hut',d);
+  if(lit)glow(g,365,291,108,.16+.04*sin(t()*3),'#ff9626');
   else{g.fillStyle='#141833c9';g.fillRect(303,254,118,81)}
+ });
+ withPlane(434,()=>{
+  crown();
+  const reveal=at(bloom-.1,1.98);
+  if(reveal<1)g.drawImage(planes[0].tree,0,0);
+  if(reveal>0&&reveal<1){
+   dawnWash(over,planes[1].tree,694,248,1+reveal*1024,193);g.drawImage(over.canvas,0,0)
+  }else if(reveal)g.drawImage(planes[1].tree,0,0)
  })
 }
+
 function iceArt(d){
  g.save();g.clip(icePath);
  g.drawImage(nightIce,0,0);
@@ -391,30 +505,7 @@ function iceArt(d){
    ringAt(x,y,12+u*52,.74*(1-u/2));glow(g,x,y,36,.4*(1-u/2),'#fdcb70',.25)
   }
  }
- if(strokes.length){
-  mask.clearRect(0,0,W,H);
-  for(const {x,y,stamp} of strokes){
-   const a=1-at(.77,1.56,time-stamp);
-   if(!a)continue;
-   mask.drawImage(frostStamp.canvas,x-138*a,y-81*a,276*a,162*a)
-  }
-  mask.save();mask.globalCompositeOperation='source-in';mask.drawImage(nightIce,0,0);
-  mask.globalCompositeOperation='source-atop';
-  mask.fillStyle='#05153b88';mask.fillRect(0,380,W,380);
-  const latest=strokes.at(-1);
-  for(let j=0;j<530;j++){
-   const u=205+1216*rng(j+332),v=390+((rng(j+43)*379+zNight(j))%379);
-   mask.globalAlpha=.51+.4*sin(t()*3.68+j);
-   oval(mask,u,v,1+(j%4)*.46,1.28,'#e3faff')
-  }
-  function zNight(j){return t()*(22+23*rng(j))}
-  mask.globalAlpha=.91;
-  const pX=latest.x-17,pY=latest.y;
-  for(let i=0;i<110;i+=3)mask.drawImage(moonStamp.canvas,0,i,124,3,pX-62+2*sin(i+t()*4),pY+36-.68*i,124,2.3);
-  mask.restore();
-  g.drawImage(mask.canvas,0,0);
-  const p=strokes.at(-1);ringAt(p.x,p.y,43+60*(time-p.stamp),.57*clamp(1-(time-p.stamp)),'#d5eaff')
- }
+ flock(true);
  g.restore()
 }
 function petals(d){
@@ -439,17 +530,145 @@ function petals(d){
  }
 }
 
+// 叩雪听梅。三个花心随树移动，鸟脚落在各自下方的横枝。
+const tips=[[701,249,736,244,587],[952,166,982,182,784],[1325,230,1282,246,988]];
+const twig=i=>'twig'+i;
+const hand=[719,375],nest=[1104,212];
+function nextTap(){
+ if(!done)return 'ice';
+ if(!secret||secret.home)return 'cage';
+ const i=tips.findIndex((_,i)=>!secret.visited.has(i)&&!secret.queue.includes(i)&&secret.to!==i);
+ return i<0?'':twig(i)
+}
+function summon(){
+ if(secret&&secret.end!==null&&!secret.home)return;
+ if(secret&&!secret.home){announce('轻点发亮的梅花，引鹊落枝');return}
+ const v=clamp((age-9.65)/4.3);
+ const start=secret?hand:v<.93?[810+463*v,296-221*v+29*sin(PI*v*2)]:[588,401];
+ secret={queue:[],visited:new Map(),from:start,pos:start,to:null,end:null,home:false,dir:1,started:time};
+ guide=false;host.hideHints();host.pins();hop(-1);announce('轻点三处梅花，听鹊叩雪',2.2)
+}
+function hop(i){
+ const s=secret;
+ s.from=s.pos;s.to=i;s.depart=time;
+ s.goal=i===-2?hand:i===-1?nest:tips[i].slice(2,4);
+ const delta=s.goal[0]-s.from[0];
+ s.dir=delta>0?1:-1;s.duration=quiet?0:i===-2?1.58:.42+Math.abs(delta)*.00088;
+ if(!quiet)rustle(1470,.39,.082,0,s.from[0]/836-1);
+ if(quiet)advance()
+}
+function choose(i){
+ const s=secret;
+ if(!s||s.end!==null||s.queue.includes(i)||s.to===i)return;
+ if(s.visited.has(i)){twitter(tips[i][0]/836-1);return}
+ s.queue.push(i);note(tips[i][4]*2,0,.043,.55,tips[i][0]/836-1);
+ if(s.to===null)hop(s.queue.shift())
+}
+function advance(){
+ const s=secret;
+ if(!s||s.home)return;
+ if(s.to!==null&&time-s.depart>=s.duration){
+  const i=s.to;s.to=null;s.pos=s.goal;s.landed=time;
+  if(i===-2){s.home=true;twitter(-.14);host.pins();announce('喜上眉梢，鹊归掌心',3);return}
+  if(i>=0){
+   const [x,,,,f]=tips[i],pan=x/836-1;
+   s.visited.set(i,time);
+   rustle(2890,.81,.13,0,pan);note(f,0,.101,2,pan);
+   tone(f*2.8,.14,.041,.24,pan,f*3.6,.035);tone(f*3.3,.29,.036,.19,pan,f*2.6,.033);
+   if(s.visited.size===tips.length){
+    s.end=time;guide=false;host.hideHints();announce('一枝春动，群鹊来朝',3.8);
+    if(!quiet){
+     twitter(.52,.41);twitter(-.54,1.23);
+     for(const [j,f] of [294,440,587,784,988,1175,1568].entries())note(f,.11+j*.135,.082,3,.6-j*.19)
+    }
+   }else announce(s.visited.size===1?'一枝雪落，另两枝在等它':'还有一枝梅未醒',1.5)
+   host.pins()
+  }
+ }
+ if(s.to!==null)return;
+ if(s.end!==null){if(quiet||time-s.end>=1.95)hop(-2)}
+ else if(s.queue.length&&(quiet||time-s.landed>.13))hop(s.queue.shift())
+}
+function handLift(){
+ if(!secret)return 0;
+ return secret.home?1:secret.end===null?0:at(1.81,1.27,time-secret.end)
+}
+function snowBough(i){
+ const [x,y]=tips[i],s=secret,hit=s.visited.get(i),z=t();
+ const lit=hit!==undefined,u=lit?time-hit:0,pulse=.5+.5*cos(z*3.74-i*1.7);
+ const bright=s.to===i||s.queue.includes(i)||hover===twig(i);
+ const a=lit?quiet?0:1-at(.28,.93,u):bright?1:.32+.56*pulse;
+ glow(g,x,y,lit?103:65,a*.95,'#ffad28');
+ if(!lit||a>0){
+  g.save();g.translate(x,y);g.rotate(.08*sin(z*1.7+i));
+  g.strokeStyle='#fff7b3';g.lineWidth=2;g.globalAlpha=.42+.57*a;
+  const r=19+5*a+(lit?23*u:0);
+  if(lit)g.globalAlpha=a;
+  for(let k=0;k<5;k++){
+   g.rotate(PI*.4);g.beginPath();g.moveTo(-.59*r,-.74*r);
+   g.bezierCurveTo(-r,-1.61*r,r,-1.61*r,.59*r,-.74*r);g.stroke()
+  }
+  g.restore()
+ }
+ flowerAt(g,x,y,lit?24+7*a:17+4*a,.2*i,lit?.9:.8);
+ glow(g,x,y,16,.58+.41*a);
+ if(!lit||u>2.5||quiet)return;
+ for(let k=0;k<44;k++){
+  const r=rng(k+43*i),v=u-r*.32;
+  if(v<0)continue;
+  const p=x+(rng(k+57)-.5)*131-27*v+16*sin(v*3+k),q=y+9+v*v*(58+105*r)+r*19;
+  if(q>468)continue;
+  g.save();g.globalAlpha=(1-at(.65,1.45,v))*(1-at(386,80,q))*.95;
+  if(k%9===0)flowerAt(g,p,q,5+3*r,k+v*3,.97);
+  else oval(g,p,q,1.3+3*r,1+2.7*r,'#ecf6ff',k);
+  g.restore()
+ }
+}
+function flock(reflect){
+ if(!secret||secret.end===null||quiet)return;
+ const u=time-secret.end;
+ if(u>4.8)return;
+ for(let i=0;i<13;i++){
+  const v=(u-.096*i-rng(i)*.34)/(2.36+.73*rng(17+i));
+  if(v<=0||v>=1)continue;
+  const near=i%4===0,frac=sin(PI*v);
+  const x=1260-1165*v+126*sin(PI*v*2+i*.31);
+  const y=227-156*v+frac*((near?241:106)+62*rng(i+34))+60*sin(v*PI*2+i*.7);
+  const scale=.19+(near?.62:.21)*frac;
+  g.save();g.globalAlpha=at(0,.14,v)*(1-at(.8,.2,v));
+  if(reflect){
+   if(!near){g.restore();continue}
+   g.translate(0,856);g.scale(1,-.62);g.globalAlpha*=.33
+  }
+  magpie(x,y,scale,-1,.2+.73*sin(19*u+i*4),.51*cos(PI*v),false);
+  g.restore()
+ }
+}
+function drawSecret(){
+ const s=secret;
+ if(!s){if(done)withPlane(553,()=>glow(g,596,412,43,.35+.3*cos(t()*3.7)));return}
+ withPlane(434,()=>{crown();for(let i=0;i<tips.length;i++)snowBough(i)});
+ withPlane(468,()=>flock(false));
+ const flying=s.to!==null,v=flying?clamp((time-s.depart)/s.duration):1,k=smooth(v);
+ const ease=sin(PI*v),home=s.home||s.to===-2;
+ const x=s.from[0]+(s.goal[0]-s.from[0])*k;
+ const y=s.from[1]+(s.goal[1]-s.from[1])*k-(home?54:Math.min(97,s.goal[1]*.47))*ease;
+ const perch=home?k:0;
+ withPlane(434+119*perch,()=>{
+  if(!home)crown();
+  const lean=flying?-.45*cos(v*PI):-.32+.058*sin(t()*4);
+  const feet=1-clamp(ease*4),size=.74-.16*perch;
+  const b=y+perch*1.94*sin(t()*2.13)+feet*1.2*sin(t()*3.6);
+  if(feet>.01)for(const j of [-4,4])line(g,[[x+j,b+4],[x+j-1,b+13],[x+j+4,b+13]],1.8,'#583318');
+  magpie(x,b,size,s.dir,flying?.22+.74*sin((time-s.depart)*25):.035,lean,home&&!s.home)
+ })
+}
+
 function draw(){
  if(!ready)return;
  const d=at(8.36,2.32),z=t();breeze=sin(z*1.77)+.48*sin(z*3.49);
  setSky(d);
  g.clearRect(0,0,W,H);
- // 斜转时遮住留在天幕两侧的轴头，避免出现两套卷杆。
- if(Math.abs(yaw)+Math.abs(tilt)>.002){
-  const fog=g.createLinearGradient(0,290,0,451);
-  fog.addColorStop(0,'#040e2400');fog.addColorStop(.6,'#040e24');fog.addColorStop(1,'#040e24');
-  g.fillStyle=fog;g.fillRect(0,290,W,173)
- }
  terrain(d);
  const opening=at(5.04,.47),pos=rider(actor,age,false,opening);
  const ghostX=rider(echo,age,true,opening),split=at(1.95,1.79)*(1-at(6.17,1.71));
@@ -457,6 +676,7 @@ function draw(){
   iceArt(d);
   g.save();
   g.clip(new Path2D('M157 732L222 562L282 596L288 634L333 666L401 722L434 741H157Z M1212 741L1308 705L1373 639L1406 586L1438 578L1512 740Z'));
+  g.translate(836,740);g.transform(1,0,.064*yaw+.014*breeze,1+.025*tilt,0,0);g.translate(-836,-740);
   g.drawImage(art[1],0,0);g.restore();
   glow(g,pos,551,100,.23,'#bbdeff',.13);
   reflection(ghostX,split,echo.canvas,.91+.09*split);
@@ -480,15 +700,16 @@ function draw(){
   g.save();g.globalAlpha=.33;oval(g,pos,553,98,7,'#00081c');g.restore();
   g.drawImage(actor.canvas,pos-184,313);
   if(!quiet){
+   const idle=waiting();
    for(let i=0;i<12;i++){
     const u=(z*.36+i*.019)%1;
-    glow(g,pos+95+76*u,452-48*u*u+12*sin(i)*u,4+27*u,.086*sin(PI*u),'#cbe8ff')
+    glow(g,pos+95+76*u,452+idle.bow*29-idle.look*9-48*u*u+12*sin(i)*u,4+27*u,.117*sin(PI*u),'#cbe8ff')
    }
   }
  });
  withPlane(444,()=>{
-  const now=age>9.32&&time-call<4.2?5.32+(time-call)*1.05:age;
-  if(now>5.32){
+  const now=age;
+  if(now>5.32&&!secret){
    const [x,y]=position(now),f=at(5.32,.27,now),carry=now>=6.79&&now<8.22;
    const k=now<7.36?1:now<8.93?-1:1;
    const a=sin((now-5.32)*27),lean=.33*sin((now-5.32)*4);
@@ -520,6 +741,7 @@ function draw(){
   const a=z*.228+i*.21;
   magpie(838-202*cos(a),329+19*sin(a)-21*i,.23+.066*sin(a),sin(a)>0?1:-1,.2+.76*sin(z*6+i),0,false)
  }
+ drawSecret();
  if(shine>=0){const [x,y]=[[pos-27,435],[pos+47,487],[pos-67,412],[702,239]][shine];ringAt(x,y,56,1);glow(g,x,y,72,.45)}
  if(guide)for(const [,title,x,y] of pins()){
   const a=x*W/960,b=y*H/540;
@@ -527,26 +749,29 @@ function draw(){
   g.font='bold 24px "Songti SC",serif';g.textAlign='center';g.lineWidth=6;g.strokeStyle='#102039';g.strokeText(title,a,b-26);g.fillStyle='#fff0c9';g.fillText(title,a,b-26);g.restore()
  }
 }
-const cues=['轻点冰上红梅，随白羊寻春','听，白羊停了，蹄声还在','冰下花先开，雪中春未至','喜鹊衔梅，唤醒枝头','划过冰面，重见昨夜的雪'];
+const cues=['轻点冰上红梅，随白羊寻春','听，白羊停了，蹄声还在','冰下花先开，雪中春未至','喜鹊衔梅，唤醒枝头','金笼轻响，似有鹊声相和'];
 function pins(){
  if(phase>0&&!done)return [];
  const x=stepAt(age).x;
- const points=[[done?'frost':'ice',done?'拂冰见雪':'点梅寻春',851,584],['house','亭中灯火',357,295],['ram','轻抚白羊',x+54,465],['cage',done?'再放喜鹊':'笼中鸟鸣',x-68,411],['branch','轻拂梅枝',1105,188]];
+ const points=[['house','亭中灯火',357,295],['ram','轻抚白羊',x+54,465],['cage',done?'叩笼唤鹊':'笼中鸟鸣',x-68,411]];
+ if(!done)points.unshift(['ice','点梅寻春',851,584]);
+ if(secret&&secret.end===null)tips.forEach(([a,b],i)=>{if(!secret.visited.has(i))points.push([twig(i),['梅梢','高枝','横枝'][i],a,b])});
+ else points.push(['branch','轻拂梅枝',1105,188]);
  return points.map(([k,n,x,y])=>[k,n,x*960/W,y*540/H,0,42])
 }
 function label(){
- const m=time<until?message:((!phase||done)&&hover?pins().find(p=>p[0]===hover)?.[1]:null)||cues[phase];
+ const m=time<until?message:((!phase||done)&&hover?pins().find(p=>p[0]===hover)?.[1]:null)||(secret?(secret.home?'再叩金笼，唤鹊听梅':'轻点发亮的梅花，引鹊落枝'):cues[phase]);
  host.status(m,phase,seen.size)
 }
 function announce(m,len=1.86){message=m;until=time+len;label()}
 function center(){pressed=null;dx=dy=yaw=tilt=0;hover='';cv.style.cursor='grab'}
 function reset(){
- age=-1;time=last=score=phase=progress=until=0;done=false;guide=false;lit=true;strokes=[];seen.clear();center();hush();
- call=sniff=shake=-50;lastChime=-3;shine=-1;host.pins();label()
+ age=-1;time=last=score=phase=progress=until=0;done=false;guide=false;lit=true;secret=null;seen.clear();center();hush();
+ sniff=shake=-50;shine=-1;host.pins();label()
 }
 function play(){
  if(!ready||age>=0)return;
- host.hideHints();hover='';until=0;age=0;phase=1;score=0;guide=false;host.pins();label();
+ host.hideHints();hover='';until=0;entered=t();age=0;phase=1;score=0;guide=false;host.pins();label();
  note(523);rustle(2010,1.7,.092);tone(196,.035,.12,2.53,0,294,.4);
  if(quiet)age=end+4
 }
@@ -584,8 +809,7 @@ function tick(ts){
   }
  }
  if(until&&time>until){until=0;label()}
- if(pressed?.k==='frost')for(const p of strokes){if(p.stamp>=pressed.start)p.stamp=time}
- strokes=strokes.filter(p=>time-p.stamp<2.33);
+ advance();
  draw()
 }
 function site(x,y){
@@ -595,30 +819,23 @@ function site(x,y){
  if(hypot(x-(X-68),y-413)<42)return 'cage';
  if(hypot(x-X-9,y-469)<104)return 'ram';
  if(x>224&&x<466&&y>168&&y<368)return 'house';
+ if(secret&&secret.end===null&&y>68&&y<325&&x>585&&x<1440){
+  const distances=tips.map(([a,b])=>hypot(x-a,y-b));
+  return twig(distances.indexOf(Math.min(...distances)))
+ }
  if(x>612&&x<1374&&y>86&&y<309)return 'branch';
- if(done&&x>298&&x<1365&&y>440&&y<735)return 'frost';
  return ''
 }
-function paint(x,y){
- const prev=strokes.at(-1);
- const count=prev&&time-prev.stamp<.12?clamp(Math.ceil(hypot(x-prev.x,y-prev.y)/24),1,12):1;
- for(let i=1;i<=count;i++){
-  if(i===count)strokes.push({x,y,stamp:time});
-  else strokes.push({x:prev.x+(x-prev.x)*i/count,y:prev.y+(y-prev.y)*i/count,stamp:time})
- }
- if(strokes.length>110)strokes.splice(0,strokes.length-110);
- if(time-lastChime>.19){note([659,784,880,988,1174][clamp(Math.floor((x-275)/227),0,4)],0,.04,1.8,x/836-1);lastChime=time}
-}
 function activate(k){
- if(!ready)return;
+ if(!ready||!k)return;
  if(k==='ice'){play();return}
+ if(k.startsWith('twig')){choose(+k.slice(4));return}
  seen.add(k);
  switch(k){
  case 'house':lit=!lit;note(lit?493:329);announce(lit?'亭中灯暖':'月照空亭');break;
  case 'ram':sniff=time;rustle(756,.9,.166);announce('白羊低头嗅雪');break;
- case 'cage':twitter(-.42);if(done){call=time;announce('喜鹊又衔来一枝春')}else announce('梅枝轻颤，笼中鸟啼');break;
+ case 'cage':twitter(-.42);if(done)summon();else announce('梅枝轻颤，笼中鸟啼');break;
  case 'branch':shake=time;rustle(2600,1.65,.15);announce(done?'落梅似雪':'积雪簌簌落下');break;
- case 'frost':paint(839,570);announce('春冰藏雪');break;
  }
 }
 function point(e){
@@ -630,7 +847,6 @@ function down(e){
  if(!ready||!e.isPrimary||e.button||pressed)return;
  const [x,y]=point(e),k=site(x,y);listen();pressed={k,id:e.pointerId,x,y,moved:false};
  cv.setPointerCapture(e.pointerId);
- if(k==='frost'){pressed.start=time;paint(x,y);seen.add(k);announce('冰下仍藏着昨夜的雪')}
 }
 function move(e){
  const [x,y]=point(e);
@@ -641,14 +857,13 @@ function move(e){
  if(e.pointerId!==pressed.id)return;
  const {x:a,y:b,k}=pressed;
  if(hypot(x-a,y-b)>16)pressed.moved=true;
- if(k==='frost')paint(x,y);
- else if(k==='branch'&&pressed.moved&&!pressed.hit){activate(k);pressed.hit=true}
- else if(!k){dx=Math.tanh((x-a)/306);dy=Math.tanh((y-b)/201)}
+ if(k==='branch'&&pressed.moved&&!pressed.hit){activate(k);pressed.hit=true}
+ else if(pressed.moved&&k!=='branch'){dx=Math.tanh((x-a)/306);dy=Math.tanh((y-b)/201)}
 }
 function up(e){
  if(!pressed||pressed.id!==e.pointerId)return;
  const {k,moved}=pressed;pressed=null;dx=dy=0;
- if(k!=='frost'&&(!moved||k==='ice'))activate(k)
+ if(!moved)activate(k)
 }
 const hooks={onpointerdown:down,onpointermove:move,onpointerup:up,onpointercancel:center,onlostpointercapture:()=>{if(pressed)center()},onpointerleave:()=>{hover='';label()}};
 async function load(n,enabled){
@@ -674,12 +889,12 @@ function stop(){
  generation++;ready=false;center();hush();screen.hidden=cv.hidden=back.hidden=true;
  cv.style.opacity='1';for(const k of Object.keys(hooks))cv[k]=null
 }
-return {load,stop,tick,present,reset,center,activate,pins,label,
+return {load,stop,tick,present,reset,center,activate,nextTap,pins,label,
  tracking(){},highlight(i){shine=i},setSound(v){music=v;if(!v)hush()},pause(){center();hush();last=0},
  hint(){guide=!guide;return guide},get ready(){return ready},get moving(){return Math.abs(yaw)+Math.abs(tilt)>.015},
  get coversPrint(){return progress>=.28},geometry:()=>({rear:248,front:433,a:335,z:401}),
  trim(...args){return classic?.trim(...args)},
  capture(){center();draw();const s=sheet();s.drawImage(back,(back.width-W)/2,(back.height-H)/2,W,H,0,0,W,H);s.drawImage(screen,0,0);return s.canvas},
- get state(){return {ready,phase,age,completed:done,strokes:strokes.length,sites:[...seen],tilt:yaw,pitch:tilt,lit,birdOut:age>5.32,activated:[phase>=1,phase>=2,phase>=3]}}
+ get state(){return {ready,phase,age,completed:done,perches:secret?.visited.size||0,perched:!!secret?.home,called:!!secret,sites:[...seen],tilt:yaw,pitch:tilt,lit,birdOut:age>5.32,activated:[phase>=1,phase>=2,phase>=3]}}
 }
 }

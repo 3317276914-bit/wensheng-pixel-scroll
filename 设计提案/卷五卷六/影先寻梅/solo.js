@@ -25,7 +25,7 @@ $('full').onclick=()=>{if(innerWidth<innerHeight)main.classList.toggle('turn');e
 window.addEventListener('resize',()=>{if(innerWidth>innerHeight)main.classList.remove('turn')});
 $('hint').onclick=()=>{const on=player.hint();$('hint').setAttribute('aria-pressed',on);$('hint').querySelector('span').textContent=on?'收起':'探景'};
 $('sound').onclick=()=>{music=!music;player.setSound(music);$('sound').setAttribute('aria-pressed',music)};
-$('go').onclick=()=>player.activate(player.state.completed?'frost':'ice');
+$('go').onclick=()=>player.activate(player.nextTap());
 $('view').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('go').click()}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)player.pause()});
 player.load(5,true).then(()=>{
