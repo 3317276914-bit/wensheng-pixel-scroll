@@ -102,6 +102,15 @@ async function check(browser, touch) {
     }
     assert.equal((await state()).phase,0);
     await shot(n+'-open');
+    if(n===5){
+      await press(1063,462);
+      assert((await state()).sites.includes('snowleaf'),'雪竹');
+      await press(303,488);
+      assert((await state()).sites.includes('pinecone'),'松鼠');
+      if(!touch)await page.waitForTimeout(6200);
+      await shot('squirrel');
+      if(touch)await press(921,229);
+    }
     if (n===5) {
       if(touch) await press(729,490);
       else {
@@ -133,14 +142,14 @@ async function check(browser, touch) {
     if(n===5){
       await press(474,475);
       assert.ok((await state()).sites.includes('ram'),'点白羊');
-      if(touch)assert.equal((await state()).returning,false,'减少动态时不应奔跑');
-      else{
-        await page.waitForFunction(()=>window.__WENSHENG__.state.snow.run);
-        assert.ok((await state()).returning,'再次点羊时中排应折返');
-        assert.ok((await state()).completed,'重看金羊应保留成锦进度');
-        await page.waitForTimeout(1760);
-        await shot(n+'-return');
-      }
+      assert.equal((await state()).run,false);
+      assert.equal((await state()).returning,false);
+      await press(700,496);assert.ok((await state()).strokes);
+      await press(381,418);assert.ok((await state()).birdOut);
+      await press(576,262);await press(1009,210);await press(778,169);
+      await page.waitForFunction(()=>window.__WENSHENG__.state.snow.perched);
+      assert.equal((await state()).perches,3);
+      await shot(n+'-return');await press(381,418);assert.equal((await state()).birdOut,false);
     }
     await page.click('#decode');await page.click('.lh-deep');
     await page.waitForFunction(()=>window.__WENSHENG__.state.studyFold===1);
@@ -163,10 +172,10 @@ async function check(browser, touch) {
     }
     if(n===5&&!touch){
       await press(729,490);
-      await page.waitForFunction(()=>window.__WENSHENG__.state.snow.run);
-      assert.equal((await state()).returning,false,'重映后恢复初次行进方向');
+      await page.waitForFunction(()=>window.__WENSHENG__.state.snow.phase>=2);
+      assert.equal((await state()).returning,false,'重映不会再触发金羊');
       assert.equal((await state()).site5,0,'点击冰梅应自动选中枝头');
-      // 破晓过程中仍能按住空白处侧转，蹄印和花纹应贴着冰面。
+      // 破晓过程中仍能按住空白处侧转，梅影和花纹应贴着冰面。
       await page.mouse.move(...xy(618,624));await page.mouse.down();
       await page.mouse.move(...xy(891,570),{steps:4});
       await page.waitForFunction(()=>{

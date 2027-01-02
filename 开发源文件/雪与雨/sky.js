@@ -58,8 +58,7 @@ function makeSky(image,day){
   // 太阳固定在天幕上，前方的雪岭与云鹤在另一片上独立转动。
   // 俯仰时，雪岭与卷后地平线之间仍留一层远雾。
   inset(661,415,191,44,202,stageY(379),1268,stageY(463)-stageY(379),.16,.23);
-  inset(508,326,628,87,232,stageY(326),1140,stageY(413)-stageY(326),.18,.14);
-  inset(563,324,455,80,558,stageY(324),460,stageY(404)-stageY(324),.13,.12);
+  inset(507,324,630,98,397,stageY(324),860,stageY(422)-stageY(324),.14,.12);
  }
  // 前几卷的画台有环境留白和柔和接触阴影；不要用平直的纯色底板衔接背景。
  const pool=g.createRadialGradient(836,758,85,836,758,590);
@@ -79,7 +78,7 @@ function makeSky(image,day){
    if(s===2){g.globalAlpha=.5;g.fillRect(x-3,y,8,1);g.fillRect(x,y-3,1,8);g.globalAlpha=1}
   }
  }
- return sky;
+ return pixelPaint(sky,true);
 }
 function paintSky(t){
  if(rain){paintTown(t,idleTime());return}
@@ -87,7 +86,7 @@ function paintSky(t){
  const mix=smooth((t-.52)/.34);
  const aspect=host?cv.parentElement.clientWidth/Math.max(1,cv.parentElement.clientHeight):W/H;
  const w=Math.min(3200,Math.max(W,Math.round(H*aspect))),h=Math.min(3800,Math.max(H,Math.round(W/aspect)));
- const key=[w,h,Math.round(mix*72),Math.round(t*128),Math.floor(idleTime()*30)].join('/');
+ const key=[w,h,Math.round(theta*190),Math.round(pitchView*100),Math.round(mix*72),Math.round(t*128),Math.floor(idleTime()*30)].join('/');
  if(skyKey===key)return;
  skyKey=key;
  if(skyScreen.width!==w)skyScreen.width=w;
@@ -114,6 +113,7 @@ function paintSky(t){
  if(mix>0){g.globalAlpha=mix;paint(skies[1]);g.globalAlpha=1}
  g.save();g.translate(left,top);
  dawnSky(g,idleTime(),t);
+ paintSnowRidges(g,mix);
  softClouds(g,idleTime());snowFall(g,idleTime(),mix,false)
  g.restore();
  if(top>0){
@@ -126,5 +126,5 @@ function paintSky(t){
 function composite(){
  const out=layer(),g=out.getContext('2d');
  g.drawImage(skyScreen,Math.floor((skyScreen.width-W)/2),Math.floor((skyScreen.height-H)/2),W,H,0,0,W,H);
- g.drawImage(cv,0,0);g.drawImage(veil,0,0);return out
+ g.imageSmoothingEnabled=rain;g.drawImage(cv,0,0,W,H);g.drawImage(veil,0,0,W,H);return out
 }

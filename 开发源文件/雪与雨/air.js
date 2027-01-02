@@ -95,6 +95,7 @@ function drawCranes(T){
   }
   g.restore()
  }
+ farBank(g,T,sceneTime());
  bird(cranePath(1,T));bird(cranePath(0,T))
 }
 function frostBreath(T){

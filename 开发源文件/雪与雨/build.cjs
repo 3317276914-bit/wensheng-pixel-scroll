@@ -16,7 +16,7 @@ function scenes(inline=true) {
 }
 
 function runtime(silk) {
-  return ['motion', 'render', 'mount', 'sky', 'layers', 'sound', 'snow', 'solstice', 'air', 'city', 'window', 'rain', 'play']
+  return ['motion', 'render', 'mount', 'sky', 'layers', 'sound', 'snow', 'pixel', 'water', 'perch', 'winter', 'squirrel', 'solstice', 'air', 'city', 'window', 'rain', 'play']
     .map(name => read(name + '.js')).join('\n')
     .replace('/*silk*/[]', () => silk);
 }

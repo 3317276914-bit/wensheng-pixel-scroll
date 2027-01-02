@@ -22,4 +22,4 @@ python3 -m http.server 8926 --bind 127.0.0.1 --directory preview-fusion
 
 [双卷直达卷五](http://127.0.0.1:8926/play.html?motion=on#v5) · [合订预览直达卷五](http://127.0.0.1:8926/?motion=on#v5)
 
-构建时复用开发源文件中雪与雨的画台与分层，合订预览只更新五六卷播放器。像素色阶和分辨率切换在 `pixel.js`，湖面倒影在 `water.js`，喜鹊落枝在 `perch.js`。`winter.js` 负责山景、远岸灯火、雪竹联动与松鼠图素，`squirrel.js` 负责松鼠的往返路线和攀爬动作。正式合订页不被写入。
+此版已合入正式合订页。预览脚本与正式版共用 `开发源文件/雪与雨/` 下的源码。像素色阶和分辨率切换在 `pixel.js`，湖面倒影在 `water.js`，喜鹊落枝在 `perch.js`。`winter.js` 负责山景、远岸灯火、雪竹联动与松鼠图素，`squirrel.js` 负责松鼠的往返路线和攀爬动作。正式合订页不被写入。

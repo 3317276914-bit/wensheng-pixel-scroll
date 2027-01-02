@@ -2,6 +2,8 @@
 const snowSites=[
  ['ice','冰梅',707,603,86,59,'轻点红梅，让它飞回枝头'],
  ['branch','梅枝',588,174,400,148,'拂过梅枝，抖落积雪'],
+ ['pinecone','松鼠',1321,599,50,45,'轻点松鼠，看它穿过雪竹爬上梅树'],
+ ['snowleaf','雪竹',224,563,75,98,'轻拂竹叶，听风穿过雪岸'],
  ['house','暖亭',1376,279,139,106,'轻点暖亭，收放灯火'],
  ['cage','金笼',1211,501,66,66,'轻点金笼，放鸟归梅'],
  ['ram','白羊',1087,577,100,80,'轻抚白羊，看呼气凝霜'],
@@ -24,6 +26,7 @@ let sites=[],traces=[],launch=ice,birdAt=-20,birdOut=false,historyNotes=[],queue
 const isOpen=k=>k!=='frost'||done;
 function currentSites(){
  return sites.filter(s=>isOpen(s[0])&&!(s[0]==='ice'&&done)).map(s=>{
+  if(s[0]==='pinecone')return squirrelSite(s);
   if(s[0]==='bell')return [s[0],s[1],...bellPoint(),s[4],s[5],s[6]];
   if(s[0]==='cage'){
    const [x,y]=posed(J.cage,1211,501);return [s[0],s[1],x,y,51,47,s[6]]
@@ -34,10 +37,12 @@ function currentSites(){
  })
 }
 function guidance(k){
- if(k==='ram'&&done&&!quiet)return '再抚白羊，看三排羊纹折返';
+ if(k==='ram'&&done&&!quiet)return '再抚白羊，唤醒一湖梅影';
+ if(k==='branch'&&done&&birdOut&&birdPath.final===null)return '轻点三处梅花，引鹊落枝';
  if(k==='branch'&&done)return '轻拂梅枝，落一阵花雨';
  if(k==='cage'&&birdOut)return '轻唤枝上小鸟，飞回金笼';
  if(k==='bell'&&done)return historyNotes.length?'再拨风铎，听刚才的旋律':'再拨风铎，听两岸相和';
+ if(k==='pinecone'&&onPlum)return '再点松鼠，唤它回到左岸';
  if(k==='watch')return '轻点倚窗人，送一盏菊灯过桥';
  if(k==='wind'&&windOn)return '再拂柳梢，让斜雨归直';
  if(k==='spire'&&time-stormAt<7)return '再点远塔，让雨势渐缓';
@@ -47,7 +52,7 @@ function announce(msg,duration=2){
  feedback=msg;expires=time+duration;label()
 }
 function label(){
- const cues=rain?['轻拨左窗风铎，听雨声点亮两岸','一声铎响，雨过石桥','万家灯火，次第照江','彩经如雨，白菊浮江','划过石桥奏曲，再拨风铎重听']:['轻点冰上红梅，看它飞回枝头','一梅归枝，满树将醒','金羊踏冰，步步生梅','冬至阳生，曙光满山',quiet?'在冰上画梅，或轻点金笼放鸟':'轻抚白羊看折返，或在冰上画梅'];
+ const cues=rain?['轻拨左窗风铎，听雨声点亮两岸','一声铎响，雨过石桥','万家灯火，次第照江','彩经如雨，白菊浮江','划过石桥奏曲，再拨风铎重听']:['轻点冰上红梅，看它飞回枝头','一梅归枝，满树将醒','枝上梅开，冰下成锦','冬至阳生，曙光满山',birdPath.home&&birdOut?'轻点金笼唤回喜鹊，或在冰上画梅':birdOut?'轻点三处梅花，或在冰上画梅':'在冰上画梅，或轻点金笼放鸟'];
  let msg=cues[phase];
  if(phase===0||phase===4||rain&&expires>time){
   if(hints) msg='轻触标记探索画卷　·　'+seen.size+' / '+currentSites().length;
@@ -63,10 +68,10 @@ function label(){
  $('move').querySelector('span').textContent='拖动空处，换个角度';
 }
 function reset(){
- runAt=-40;returnWeave=false;score5=0;hoofBeat.fill(-1);
+ runAt=-40;score5=waterBeat=0;clearRoute();
  age=-1;phase=0;done=false;events=[];traces=[];queue=[];historyNotes=[];drag=null;
  target=theta=pitchGoal=pitchView=gesture=active=hints=weather=flash=gust=expires=0;
- time=last=0;ramTap=shakeAt=birdAt=stormAt=-30;lit=true;lamp=spin=1;dye=-1;birdOut=windOn=false;hover=feedback='';seen.clear();hush();
+ resetWinter();time=last=0;ramTap=shakeAt=birdAt=stormAt=-30;lit=true;lamp=spin=1;dye=-1;birdOut=windOn=false;hover=feedback='';seen.clear();hush();
  rainReset();resetPlum();sites=rain?rainSites:snowSites;launch=ice;updateAccess();label()
 }
 async function select(volume){
@@ -78,7 +83,7 @@ async function select(volume){
  reset();let pair=await Promise.all(art[title].map(async src=>{let i=new Image();i.src=src;await i.decode();return i}));
  if(id!==loadId)return;
  await trimReady;if(id!==loadId)return;
- pics=rain?pair:pair.map(openMountainPass);
+ pixelStage();pics=rain?pair:pair.map(openMountainPass);
  prepareLayers();if(gl&&!rain){makeMesh();pics.forEach((p,i)=>upload(i,p))}
  ready=true;effects(0);render(0);
 }
@@ -107,23 +112,26 @@ function extra(k,x,y){
  if(k==='ice'){seen.delete('ice');begin();return}
  if(rain)return townAction(k,x,y);
  switch(k){
+  case 'pinecone':case 'snowleaf':shakeSnow(k);break;
   case 'house':
    lit=!lit;note(lit?493.88:293.66,.02,.066,2,.6);
    if(!rain&&lit)pulse('lantern',1374,286);
    announce(lit?'雪亭掌灯':'静候月色入亭');break;
   case 'cage':
    if(time-birdAt<2.55)break;
+   if(!birdOut)clearRoute();else birdPath.point=perchedPosition();
    birdAt=time-(quiet?2.6:0);birdOut=!birdOut;pulse('chime',1211,500);
    twitter(birdOut?.55:-.2);twitter(birdOut?-.1:.57,quiet?.55:2.34);
-   announce(birdOut?'小鸟归枝，轻触它可唤回':'金笼又闻啼声',2.65);break;
+   announce(birdOut?(done?'点三处发光的梅花，引鹊落枝':'小鸟归枝，轻触它可唤回'):'金笼又闻啼声',2.65);break;
   case 'birds':
    events=events.filter(e=>e.kind!=='flock');
    pulse('flock',931,414);tone(763,0,.043,.99,.3,525,.19);tone(647,.51,.036,.84,-.35,517,.12);
    announce('一行白鹤越过雪岭');break;
   case 'ram':
    ramTap=time;pulse('puff',1016,554);rustle(810,.92,.16,0,.3);note(1174.66,.36,.033,1.31,.35);
-   if(done&&!quiet){runAt=time+.37;returnWeave=true;hoofBeat.fill(-1);announce('三排羊纹，中排折返',4.8)}else announce('白羊轻嗅，呵气成霜');break;
+   if(done&&!quiet){runAt=time+.37;announce('风过雪岸，梅影满湖',3)}else announce('白羊轻嗅，呵气成霜');break;
   case 'branch':
+   if(tapBough(x,y))break;
    shakeAt=time;pulse(done?'branch':'powder',clamp(x,286,966),clamp(y,120,302));
    rustle(done?3150:1930,1.26,.11,0,-.44);if(done){note(880);note(659,.15)}
    announce(done?'梅香落雪':'积雪簌簌，枝上露红');break;
@@ -162,7 +170,8 @@ function atSite(x,y){
  if(hints){for(const [key,,cx,cy] of currentSites()){const [tx,ty]=guideText(key,cx,cy);if(Math.abs(x-tx)<48&&Math.abs(y-ty)<28)return key}}
  if(!rain){
   if(!done&&age<0&&hypot(x-931,y-288)<47)return 'ice';
-  if(birdOut&&hypot(x-762,y-192)<45)return 'cage';
+  if(birdOut&&time-birdAt>=2.55){const [u,v]=perchedPosition();if(hypot(x-u,y-v)<34)return 'cage'}
+  if(atSquirrel(x,y))return 'pinecone';
   if(craneDistance(x,y)<49)return 'birds';
  }
  if(!rain&&done&&x>396&&x<989&&y>=517&&y<697)return 'frost';
@@ -218,7 +227,7 @@ cv.onpointermove=e=>{
   moveBell(d,dx,dy);
  }else if(k==='river'||k==='bridge')strike(k,x,y);
  else if(k==='frost')paintFrost(x,y);
- else if((k==='wind'||k==='branch')&&d.move>28){
+ else if((k==='wind'||k==='branch'||k==='snowleaf')&&d.move>28){
   extra(k,d.x,d.y);d.fired=true
  }else if(!k){
   target=Math.tanh(dx/285)*.073;
@@ -277,7 +286,7 @@ $('origin').onclick=()=>{
 function guideText(k,x,y){
  let dy=cv.clientWidth<570?45:33,dx=0;
  if(k==='cage'){dx=49;dy=34}
- if(k==='ram')dy=-42;
+ if(k==='ram')dy=-42;if(k==='pinecone')dy=57;
  if(k==='river')dy=-48;
  if(k==='silk')dy=56;if(k==='watch')dx=-35;
  if(k==='bell')dx=74;if(k==='bridge')dy=60;if(k==='moon')dy=-58;

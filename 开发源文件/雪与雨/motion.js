@@ -1,7 +1,7 @@
 // 关节的局部旋转与父级相乘。脚底、树根和石头固定在卷面，檐下的挂件有自己的摆长。
 const J={base:0,back:1,neck:2,rider:3,face:4,pole:5,cage:6,ear:7,tail:8,
  plum:9,tip:10,blossom:11,twig:12,pine:13,spruce:14,lBamboo:15,rBamboo:16,
- berries:17,fruit:18,reed:19};
+ berries:17,fruit:18,reed:19,rush:20,sedge:21};
 const joints=new Float32Array(4*Object.keys(J).length);
 let breeze=0,squall=0,nod=0,breath=0,ramTap=-30,shakeAt=-30;
 function joint(i,x,y,angle,dx=0,dy=0,parent=0){
@@ -48,10 +48,7 @@ function poseScene(T){
  joint(J.twig,387,463,.045*breeze+.036*shiver);
  joint(J.pine,1373,337,.019*windWave(T-.72)+.011*squall);
  joint(J.spruce,1112,434,.042*breeze);
- joint(J.lBamboo,201,613,.069*windWave(T)+.083*squall);
- joint(J.rBamboo,1460,617,.068*windWave(T-.59)+.082*gustAt(T-.54));
- joint(J.berries,214,691,.061*breeze);
- joint(J.fruit,1430,696,.059*windWave(T-.69)+.08*gustAt(T-.57));
+ swayBanks(T);
  joint(J.reed,913,702,.121*windWave(T-.39)+.093*squall)
 }
 // 每个顶点至多由两根骨骼控制。在颈肩、脚踝和枝杈的接缝上平滑过渡。
@@ -78,17 +75,14 @@ function skin(id,x,y){
   case '低枝':return base(J.twig,(x-390)/54);
   case '亭后松':return base(J.pine,(322-y)/109);
   case '小松':return base(J.spruce,(438-y)/55);
-  case '左竹':return base(J.lBamboo,(598-y)/94);
-  case '右竹':return base(J.rBamboo,(589-y)/78);
-  case '南天竹':return base(J.berries,Math.min((694-y)/67,(325-x)/84));
-  case '红果':return base(J.fruit,Math.min((696-y)/77,(x-1332)/47));
+  case '南天竹':case '红果':case '细苇':case '芦叶':return snowPlant(id,x,y);
   case '雪坡':return base(J.reed,Math.min((975-x)/42,(700-y)/39));
   default:return [0,0,0];
  }
 }
 function skinSize(id){
- return id==='骑羊太子'?4:
- ['梅枝','低枝','亭后松','小松','左竹','右竹','南天竹','红果','雪坡'].includes(id)?16:0
+ return id==='骑羊太子'?4:isSnowPlant(id)?6:
+ ['梅枝','低枝','亭后松','小松','雪坡'].includes(id)?16:0
 }
 
 // Canvas 2D 下对人物和压在卷边的小幅花木做逐像素反向投影，沿用同一套骨骼。

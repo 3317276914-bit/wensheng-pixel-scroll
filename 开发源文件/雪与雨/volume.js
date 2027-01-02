@@ -66,7 +66,7 @@ function createSeasonPlayer(host) {
     stop, center, reset, present, pins, label,
     tracking(id) {
       if(rain&&id==='season-bell'){const [x,y]=bellPoint();return [x*960/W,y*540/H,0]}
-      if(rain||!(id==='season-birds'||id==='season-cage'))return;
+      if(rain||!(id==='season-pinecone'||id==='season-birds'||id==='season-cage'))return;
       const site=currentSites().find(s=>id==='season-'+s[0]);
       if(site)return [stageX(W-site[2],site[3])*960/W,stageY(site[3])*540/H,0]
     },
@@ -90,8 +90,7 @@ function createSeasonPlayer(host) {
       return {ready,phase,completed:done,layerCount:rain?cityLayers.length+paneLayers.length:cards.length,activated:[phase>=1,phase>=2,phase>=3],
         sites:[...seen],dye,lit,birdOut,strokes:traces.length,notes:historyNotes.map(q=>q.i),
         angle:bell.angle,droplets:riverLamps.length,site5,
-        run:!rain&&!quiet&&time-runAt>=0&&time-runAt<4.4,
-        returning:!rain&&returnWeave,tilt:theta,pitch:pitchView};
+        run:false,returning:false,perches:birdPath.visited.size,perched:birdPath.home,tilt:theta,pitch:pitchView};
     }
   };
 }

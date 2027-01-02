@@ -17,6 +17,8 @@ uniform vec4 joints[${Object.keys(J).length}];
 vec2 moveBy(vec4 joint,vec2 p){return mat2(joint.x,joint.y,-joint.y,joint.x)*p+joint.zw;}
 out vec2 uv;
 uniform float angle,elevation,rise,approach;
+ uniform highp int plane;
+ uniform vec3 nutPin;
 void main(){
  uv=coord;
  // 相机的中心在绢面中间。卷面按同一平面旋转，所有景片绕自己的足线折起。
@@ -25,8 +27,14 @@ void main(){
  vec4 bone=mix(joints[int(bones.x)],joints[int(bones.y)],bones.z);
  vec2 motion=moveBy(bone,p)*vec2(.873,.94);
  float side=point.x-836.+motion.x,floorY=point.z-617.;
+ float pinY=point.y;
+ if(plane==6){
+   side=nutPin.x-836.+(p.x-72.)*.89;
+   floorY=nutPin.z-617.;
+   pinY=nutPin.y+(p.y-72.)*.94;
+ }
  float depth=floorY/sa;
- float height=(point.z-point.y-motion.y)/ca;
+ float height=(floorY+617.-pinY-motion.y)/ca;
  float yaw=angle*1.37;
  float xx=side*cos(yaw)+depth*sin(yaw);
  float zz=depth*cos(yaw)-side*sin(yaw);
@@ -34,7 +42,7 @@ void main(){
  float yy=617.+zz*sin(pitch)-height*cos(pitch)-angle*angle*1150.-max(elevation,0.)*335.;
  // 展开时同一接缝只投影一次；先铺地面，再升起卷面以上的部分。
  yy+=(1.-rise)*min(0.,yy-556.)*(-.81);
- float zoom=1.+approach*(.82+.18*clamp((point.z-441.)/259.,0.,1.));
+ float zoom=1.+approach*(.82+.18*clamp((floorY+176.)/259.,0.,1.));
  xx=-xx*zoom;yy=(yy-453.)*zoom+453.;
  gl_Position=vec4(xx/836.,1.-yy/470.5,0.,1.);
 }`;
@@ -42,8 +50,8 @@ const FS=`#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 outColor;
-uniform sampler2D a,b,fx,cuts,frameTex,propTex;
-uniform int plane;
+uniform sampler2D a,b,fx,cuts,frameTex,propTex,nutTex;
+uniform highp int plane;
 uniform float reveal;
 uniform vec4 box;
 uniform vec2 landing;
@@ -53,26 +61,13 @@ float sat(float x){return clamp(x,0.,1.);}
 float noise(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 void main(){
  if(plane==0){outColor=texture(frameTex,uv);return;}
+ if(plane==6){outColor=texture(nutTex,uv*vec2(1672.,941.)/144.);outColor.a*=reveal;return;}
  if(plane==3){outColor=texture(propTex,uv);outColor.a*=reveal;return;}
  if(plane==2){outColor=texture(fx,uv);outColor.a*=reveal;return;}
  vec4 mask=vec4(1.);
  vec2 src=uv*vec2(1672.,941.);
  if(plane==1)mask=texture(cuts,(src-box.xy)/box.zw);
- else if(plane==4){
-  // 远岭从山口向两侧延伸，补足花木、院墙后的景深。
-  float x=src.x,y=src.y;
-  {
-   float sun=smoothstep(.58,.87,t);
-   vec2 q=vec2(836.+(x-836.)*.86,y);
-   if(q.x>1023.)q.x=2046.-q.x;
-   if(q.x<537.)q.x=1074.-q.x;
-   vec2 st=vec2(q.x,clamp(q.y,338.,481.))/vec2(1672.,941.);
-   vec3 col=mix(texture(a,st).rgb*vec3(.84,.945,1.08),texture(b,st).rgb,sun);
-   float fade=smoothstep(389.,406.,y)*smoothstep(174.,265.,min(x,1672.-x))*(1.-smoothstep(481.,499.,y));
-   fade*=smoothstep(160.,230.,min(x,1672.-x)+(433.-y)*1.4);
-   outColor=vec4(col,fade*reveal);return;
-  }
- }else if(plane==5){
+ else if(plane==5){
   float y=src.y;
   float band=285.;
   float u=abs(2.*fract((src.x-417.)/(2.*band))-1.);
@@ -119,6 +114,12 @@ void main(){
    float bulb=smoothstep(.15,.49,col.r-.52*col.b);
    col=mix(col,col*vec3(.24,.34,.54),room*bulb*(1.-lamp));
    col+=room*bulb*lamp*vec3(.064,.035,.004)*(sin(4.3*clockTime)+.63*cos(7.1*clockTime));
+   // 晨曦只掠过有雪的像素，高光与枝叶共用物体坐标。
+   float snow=smoothstep(.52,.9,first.g)*smoothstep(.01,.12,first.b-first.r);
+   float wave=abs(x-836.)*.00042+max(0.,y-347.)*.00032;
+   float light=1.-smoothstep(0.,.16,abs(t-.53-wave));
+   col+=vec3(.25,.12,.025)*snow*(light+.28*k);
+   col.b-=.089*snow*light;
    float cold=(1.-k)*smoothstep(.1,.8,col.b);
    col*=mix(vec3(1.),vec3(.84,.945,1.08),cold);
    float day=disk(p,vec2(843.,368.),vec2(270.,153.));
@@ -141,7 +142,7 @@ function init(){
  for(const [name,n,off] of [['point',3,0],['coord',2,12],['bones',3,20]]){
   const attr=G.getAttribLocation(program,name);G.enableVertexAttribArray(attr);G.vertexAttribPointer(attr,n,G.FLOAT,false,32,off);
  }
- for(const [i,n] of ['a','b','fx','cuts','frameTex','propTex'].entries()){
+ for(const [i,n] of ['a','b','fx','cuts','frameTex','propTex','nutTex'].entries()){
   const t=G.createTexture();tex.push(t);G.activeTexture(G.TEXTURE0+i);G.bindTexture(G.TEXTURE_2D,t);
   for(const k of [G.TEXTURE_MIN_FILTER,G.TEXTURE_MAG_FILTER])G.texParameteri(G.TEXTURE_2D,k,G.LINEAR);
   for(const k of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T])G.texParameteri(G.TEXTURE_2D,k,G.CLAMP_TO_EDGE);
@@ -160,7 +161,7 @@ function makeMesh(){
    const x=l+(r-l)*i/nx,y=t+(b-t)*j/ny;
    let row=plane===2?surfaceFoot(x,y):cards[index]?.terrace?terraceDepth(y):foot??y;
    // 低矮的竹石压在卷边，向中心过渡到直立景片。避免大角度下伸出卷外。
-   if(plane===1&&foot>=590){
+   if(plane===1&&isSnowPlant(id))row=surfaceFoot(x,y);else if(plane===1&&foot>=590){
     const edge=Math.min(x,W-x);
     row+=(y-row)*(1-smooth((edge-168)/188))*smooth((y-405)/64)
    }
@@ -174,10 +175,12 @@ function makeMesh(){
   passes.push({plane,start,count:vertices.length/8-start,index});
  }
  add(0,[0,350,W,833],null);
- add(4,[0,202,W,506],383);
- add(3,[293,128,1230,512],409);
  add(5,[0,421,W,713],null);
- cards.forEach(({box,foot},i)=>add(1,box,foot,i));
+ cards.forEach(({box,foot,id},i)=>{
+  add(1,box,foot,i);
+  if(id==='雪石')add(6,[0,0,144,144],null);
+  if(id==='松涛')add(3,[293,128,1230,512],474)
+ });
  add(2,[0,0,W,714],null);
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
 }
@@ -198,9 +201,15 @@ function render(t){
   gl.uniform2f(loc.landing??=gl.getUniformLocation(program,"landing"),bud[0],bud[1]);
   gl.uniform4fv(loc.joints??=gl.getUniformLocation(program,'joints[0]'),joints);
   upload(5,craneLayer);
+  if(nutPose){
+   upload(6,nutTile);
+   const {x,y,foot}=nutPose;
+   gl.uniform3f(loc.nutPin??=gl.getUniformLocation(program,'nutPin'),uprightX(x,y),stageY(y),stageY(foot))
+  }
   gl.activeTexture(gl.TEXTURE3);
   const k=smooth((unfold-.04)/.92);
   for(const {plane,start,count,index} of passes){
+   if(plane===6&&!nutPose)continue;
    if(index>=0){
     const {tex,box:[l,top,r,b]}=fields[index];
     gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -230,25 +239,8 @@ function drawFlat(t){
   flat.translate(-836,-617)
  }
  place(null);flat.drawImage(mount,0,0);flat.restore();
- const art=pics[t>.67?1:0];
- place(383);
- // 远景顶部羽化到天幕，取景避开前排人物和塔尖。
- function haze(x,y,w,h,left,width){
-  const pad=16;
-  for(let i=0;i<pad;i+=4){
-   flat.globalAlpha=smooth(i/pad);
-   flat.drawImage(art,x,y+i,w,4,left,stageY(y+i),width,4*heightScale()+.4)
-  }
-  flat.globalAlpha=1;
-  flat.drawImage(art,x,y+pad,w,h-pad,left,stageY(y+pad),width,(h-pad)*heightScale())
- }
- {
-  haze(530,391,493,90,313,1046);
-  flat.drawImage(craneLayer,uprightX(0,392),stageY(0),W-2*uprightX(0,392),H*heightScale())
- }
- flat.restore();
  for(const {box:[l,a,r,b],sprites,foot,id,terrace,pose} of cards){
-  if(!terrace)place(foot);
+  if(!terrace)place(isSnowPlant(id)?null:foot);
   if(skinSize(id)&&!terrace&&!pose)flatMotion(id,l,a,r,b);
   const movingPart=pose?.(t);
   const h=foot==null?5:b>440?10:b-a;
@@ -267,6 +259,14 @@ function drawFlat(t){
    if(terrace)flat.restore()
   }
   if(!terrace)flat.restore()
+  if(id==='雪石'&&nutPose){
+   const {x,y,foot}=nutPose;
+   place(foot);flat.imageSmoothingEnabled=false;
+   flat.drawImage(nutTile,uprightX(x,y)-72*.89,stageY(y)-72*.94,144*.89,144*.94);flat.restore()
+  }
+  if(id==='松涛'){
+   place(474);flat.drawImage(craneLayer,uprightX(0,392),stageY(0),W-2*uprightX(0,392),H*heightScale());flat.restore()
+  }
  }
  place(null);
  const x=uprightX(0,485);

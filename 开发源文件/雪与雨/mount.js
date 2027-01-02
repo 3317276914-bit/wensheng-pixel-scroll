@@ -56,12 +56,14 @@ function makeMount(){
  g.clearRect(0,0,W,H);
  // 两侧压一线绢底。旋转时竹叶与石阶错开也能看到承托它们的绢面。
  const lining=g.createLinearGradient(0,far,0,front);
- lining.addColorStop(0,rain?'#1e3c4b':'#424d75');
+ lining.addColorStop(0,'#424d7500');
+ lining.addColorStop(.19,'#424d7500');lining.addColorStop(.31,'#424d75');
  lining.addColorStop(1,rain?'#0e2931':'#212c50');
  g.fillStyle=lining;g.beginPath();g.moveTo(836-a,far);
  g.lineTo(836+a,far);g.lineTo(836+z,front);g.lineTo(836-z,front);
  g.closePath();g.fill();
  // 装裱只绘一次。远近景之后不会再叠加前沿或轴杆。
+ snowShelf(g,far,a,z);
  frameOnSilk(g,836,far,front,a,z,1,0);
  if(gl&&!rain)upload(4,mount);
 }

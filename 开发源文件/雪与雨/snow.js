@@ -216,16 +216,8 @@ function birdPosition(){
  const v=birdOut?u:1-u;
  return [1209-447*v-85*sin(v*PI*2),492-295*v-150*sin(v*PI),u]
 }
-function flyingBird(){
- if(!birdOut&&time-birdAt>2.55)return;
- const [x,y,u]=birdPosition();
- if(u===1&&!birdOut)return;
- const rest=u===1;
- c.globalAlpha=1;
- winterBird(x,y,1.35-.22*sin(PI*u),rest||!birdOut?1:-1,rest?0:(-.28+.68*cos(PI*(birdOut?u:1-u)))*(birdOut?1:-1),sin(2*PI*5.2*time),rest)
-}
 function snowFX(t,T){
- snowScape(T,t);
+ snowScape(T,t);winterLife(t,T);
  solsticeFX(t,T);
  if(lit)glow(1374,286,66,.085+.02*cos(T*2));
  if(!gl&&!lit){c.globalAlpha=.67;c.fillStyle='#151f42';c.fillRect(1328,254,84,91)}
@@ -250,5 +242,5 @@ function snowFX(t,T){
    for(let i=0;i<8;i++)glow(1374-i*2+8*cos(i),358+i*13,17,clamp(1-4*Math.abs(d-i*.1)))
   }else if(kind==='chime')glow(x,y,37,clamp(.51*exp(-3*d)*(1+cos(9*d))));
  }
- flyingBird();drawPlumFlight()
+ drawWinterBird();drawPlumFlight()
 }

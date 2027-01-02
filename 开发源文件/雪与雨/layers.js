@@ -17,7 +17,7 @@ function cutList(){
   parts.push({id,foot,outline,...extra})
  }
  {
-  piece('松涛',390,'M512 459L540 427L580 435L681 422L771 458L812 465L848 453L915 463L997 438L1054 427L1076 484L526 481Z');
+  piece('松涛',474,'M492 477L556 458L639 453L735 457L809 467L915 453L994 451L1093 461L1117 478Z');
   piece('冰湖',null,'M213 461L624 475L1071 475L1467 445L1567 713H105Z');
   piece('远汀',474,'M391 467L507 447L560 460L598 485L637 505L576 513L418 496Z');
   piece('亭后松',terraceFoot,'M1135 274L1201 214L1223 161L1306 138L1358 164L1388 106L1469 92L1607 146L1643 319L1560 342L1516 378L1223 331L1185 294L1135 295Z',{key:'pine'});
@@ -25,18 +25,18 @@ function cutList(){
   piece('小松',444,'M1037 414L1071 387L1118 372L1152 409L1119 447L1084 431L1043 429Z');
   piece('暖亭',terraceFoot,'M1230 219L1253 214L1303 193L1351 167L1351 150L1369 148L1376 177L1421 195L1481 223L1499 213L1478 252L1462 259L1462 363L1270 363L1273 259L1246 248Z',{terrace:true});
   piece('雪阶',null,'M1351 357L1425 357L1431 382L1456 401L1435 428L1392 464L1318 492L1245 498L1292 458L1331 447L1369 405Z',{terrace:true});
-  piece('梅岸',null,'M199 467L259 466L369 466L441 490L481 519L510 558L471 574L385 586L148 621Z');
+  piece('梅岸',null,'M171 456L259 466L369 466L441 490L481 519L510 558L471 574L385 586L148 621Z');
   piece('梅干',534,'M227 424L254 389L313 363L336 311L388 286L424 296L430 336L409 356L404 388L351 445L387 489L449 506L389 551L251 533Z');
   piece('梅枝',534,'M98 240L235 189L300 96L475 68L579 12L882 46L1115 178L1107 322L920 351L718 305L587 317L449 358L380 371L302 370L206 386L114 367Z',{key:'plum'});
   piece('低枝',535,'M330 457L428 392L510 382L539 462L377 490Z',{key:'twig'});
   piece('梅根积雪',563,'M218 452L264 481L348 503L402 486L457 505L496 534L513 570L423 566L384 583L271 565L225 542Z');
   piece('雪坡',null,'M756 713L839 680L914 676L973 648L1081 650L1224 639L1295 614L1373 643L1430 713Z');
-  piece('左竹',613,'M184 514L191 488L208 473L232 467L248 483L233 480L221 475L241 491L248 512L262 535L288 546L304 584L322 616L300 645L131 646Z');
-  piece('右竹',606,'M1324 553L1360 506L1411 498L1451 457L1492 483L1551 649L1384 639Z');
   piece('骑羊太子',actor.foot,actor.outline,{pad:3});
   piece('雪石',697,'M115 669L267 631L374 672L480 628L529 653L566 691L622 713H105Z');
-  piece('南天竹',left.foot,left.outline);
-  piece('红果',right.foot,right.outline);
+  piece('南天竹',left.foot,'M98 714L177 489L187 477L195 476L202 480L209 472L220 467L230 467L235 472L220 474L210 482L211 488L223 487L234 490L230 494L217 495L204 504L198 522L211 524L220 522L230 518L244 517L255 521L260 527L242 524L236 526L251 532L263 544L270 557L267 561L254 546L237 538L242 547L245 562L241 560L222 537L228 555L228 571L221 575L230 574L252 574L281 567L315 582L368 616L402 714Z');
+  piece('红果',right.foot,'M1250 714L1307 671L1351 643L1373 633L1373 612L1379 606L1396 610L1413 596L1427 577L1391 594L1397 580L1414 559L1405 540L1401 569L1399 582L1394 577L1396 549L1387 547L1376 558L1373 588L1370 585L1371 551L1352 568L1341 586L1340 578L1346 565L1363 543L1343 547L1326 558L1328 551L1354 533L1368 530L1380 526L1359 525L1361 517L1390 506L1418 510L1436 456L1493 460L1570 714Z');
+  piece('细苇',658,'M1232 664L1234 622L1254 603L1278 590L1293 594L1296 615L1289 634L1279 664Z');
+  piece('芦叶',667,'M361 667L365 620L402 599L459 601L463 647L413 674Z');
  }
  return parts;
 }
@@ -97,12 +97,8 @@ function prepareLayers(){
    let a=m[p+3];
    m[p+2]=m[p+3]=128;
    if(!a||!inside(x,y))continue;
-   if(part.id==='左竹'||part.id==='右竹'){
-    const shade=images[0][4*k+2]-images[0][4*k];
-    if(y<537)a*=1-smooth((shade-67)/19)*smooth((540-y)/45)
-   }
    if(part.id==='栈道')a*=smooth((x-955)/96);
-   if(part.id==='松涛')a*=smooth((y-420)/39)*smooth((x-532)/60);
+   if(part.id==='松涛')a*=smooth((y-454)/16)*smooth((x-510)/68);
    if(part.id==='梅枝'&&x>1008&&y<220)a*=smooth((y-207)/13);
    if(part.id==='小松'&&y<401)a*=smooth((y-379)/22);
    if(part.key==='pine'){
@@ -148,6 +144,9 @@ function prepareLayers(){
  }
 
  // 雨丝、雪花与落梅在各自的景深之间平滑过渡，贴近屋面、花枝时与它们同步。
+ pics=pics.map(pic=>pixelPaint(pic));
+ pics.forEach((image,i)=>{g.drawImage(image,0,0);images[i]=g.getImageData(0,0,W,H).data});
+ makeIceMirror();makeSnowRidges();
  const grid=new Float32Array(depthCols*depthRows);
  const supports=[
    [450,233,485,280,534],[1400,235,265,210,terraceFoot],[1140,560,160,128,671],
@@ -174,6 +173,13 @@ function prepareLayers(){
    if(ids[k]<=n+1||!(m[p]||m[p+1]))continue;
    // 同一片台基上的接缝保留原画重叠区，避免插值透出后面的天空。
    if(part.terrace&&cards[ids[k]-1].terrace)continue;
+   if(part.id==='梅岸'&&cards[ids[k]-1].id==='南天竹'&&t+y<581){
+    const u=l+x,v=t+y;
+    const top=v<516;
+    m[p+2]=128+Math.max(0,(top?224:272)-u);
+    m[p+3]=128+(top?451-v:0);
+    continue
+   }
    if(bed){
     let dx=0;
     for(let d=1;d<=64;d++){
@@ -199,7 +205,7 @@ function prepareLayers(){
     }
     q.putImageData(out,0,0);return tile
    });
-   if(['骑羊太子','南天竹','红果'].includes(part.id)){
+   if(part.id==='骑羊太子'||isSnowPlant(part.id)){
     part.pose=posedCanvas(part.id,part.box,part.sprites);
     delete part.sprites
    }
@@ -221,5 +227,6 @@ function surfaceFoot(x,y){
  const depth=a*(1-v)+b*v;
  // 贴着绢面和卷杆的水花、雪点沿画卷的平面转动。
  const edge=Math.min(x,W-x),anchor=smooth((y-651)/63)*smooth((edge-100)/70);
- return depth+(y-depth)*anchor;
+ const corner=smooth((y-405)/57)*(1-smooth((edge-192)/166));
+ return depth+(y-depth)*Math.max(anchor,corner);
 }
