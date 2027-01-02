@@ -221,6 +221,8 @@ uniform vec4 joints[${Object.keys(J).length}];
 vec2 moveBy(vec4 joint,vec2 p){return mat2(joint.x,joint.y,-joint.y,joint.x)*p+joint.zw;}
 out vec2 uv;
 uniform float angle,elevation,rise,approach;
+ uniform highp int plane;
+ uniform vec3 nutPin;
 void main(){
  uv=coord;
  // 相机的中心在绢面中间。卷面按同一平面旋转，所有景片绕自己的足线折起。
@@ -229,8 +231,14 @@ void main(){
  vec4 bone=mix(joints[int(bones.x)],joints[int(bones.y)],bones.z);
  vec2 motion=moveBy(bone,p)*vec2(.873,.94);
  float side=point.x-836.+motion.x,floorY=point.z-617.;
+ float pinY=point.y;
+ if(plane==6){
+   side=nutPin.x-836.+(p.x-72.)*.89;
+   floorY=nutPin.z-617.;
+   pinY=nutPin.y+(p.y-72.)*.94;
+ }
  float depth=floorY/sa;
- float height=(point.z-point.y-motion.y)/ca;
+ float height=(floorY+617.-pinY-motion.y)/ca;
  float yaw=angle*1.37;
  float xx=side*cos(yaw)+depth*sin(yaw);
  float zz=depth*cos(yaw)-side*sin(yaw);
@@ -238,7 +246,7 @@ void main(){
  float yy=617.+zz*sin(pitch)-height*cos(pitch)-angle*angle*1150.-max(elevation,0.)*335.;
  // 展开时同一接缝只投影一次；先铺地面，再升起卷面以上的部分。
  yy+=(1.-rise)*min(0.,yy-556.)*(-.81);
- float zoom=1.+approach*(.82+.18*clamp((point.z-441.)/259.,0.,1.));
+ float zoom=1.+approach*(.82+.18*clamp((floorY+176.)/259.,0.,1.));
  xx=-xx*zoom;yy=(yy-453.)*zoom+453.;
  gl_Position=vec4(xx/836.,1.-yy/470.5,0.,1.);
 }`;
@@ -246,8 +254,8 @@ const FS=`#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 outColor;
-uniform sampler2D a,b,fx,cuts,frameTex,propTex;
-uniform int plane;
+uniform sampler2D a,b,fx,cuts,frameTex,propTex,nutTex;
+uniform highp int plane;
 uniform float reveal;
 uniform vec4 box;
 uniform vec2 landing;
@@ -257,6 +265,7 @@ float sat(float x){return clamp(x,0.,1.);}
 float noise(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 void main(){
  if(plane==0){outColor=texture(frameTex,uv);return;}
+ if(plane==6){outColor=texture(nutTex,uv*vec2(1672.,941.)/144.);outColor.a*=reveal;return;}
  if(plane==3){outColor=texture(propTex,uv);outColor.a*=reveal;return;}
  if(plane==2){outColor=texture(fx,uv);outColor.a*=reveal;return;}
  vec4 mask=vec4(1.);
@@ -337,7 +346,7 @@ function init(){
  for(const [name,n,off] of [['point',3,0],['coord',2,12],['bones',3,20]]){
   const attr=G.getAttribLocation(program,name);G.enableVertexAttribArray(attr);G.vertexAttribPointer(attr,n,G.FLOAT,false,32,off);
  }
- for(const [i,n] of ['a','b','fx','cuts','frameTex','propTex'].entries()){
+ for(const [i,n] of ['a','b','fx','cuts','frameTex','propTex','nutTex'].entries()){
   const t=G.createTexture();tex.push(t);G.activeTexture(G.TEXTURE0+i);G.bindTexture(G.TEXTURE_2D,t);
   for(const k of [G.TEXTURE_MIN_FILTER,G.TEXTURE_MAG_FILTER])G.texParameteri(G.TEXTURE_2D,k,G.LINEAR);
   for(const k of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T])G.texParameteri(G.TEXTURE_2D,k,G.CLAMP_TO_EDGE);
@@ -373,6 +382,7 @@ function makeMesh(){
  add(5,[0,421,W,713],null);
  cards.forEach(({box,foot,id},i)=>{
   add(1,box,foot,i);
+  if(id==='雪石')add(6,[0,0,144,144],null);
   if(id==='松涛')add(3,[293,128,1230,512],474)
  });
  add(2,[0,0,W,714],null);
@@ -395,9 +405,15 @@ function render(t){
   gl.uniform2f(loc.landing??=gl.getUniformLocation(program,"landing"),bud[0],bud[1]);
   gl.uniform4fv(loc.joints??=gl.getUniformLocation(program,'joints[0]'),joints);
   upload(5,craneLayer);
+  if(nutPose){
+   upload(6,nutTile);
+   const {x,y,foot}=nutPose;
+   gl.uniform3f(loc.nutPin??=gl.getUniformLocation(program,'nutPin'),uprightX(x,y),stageY(y),stageY(foot))
+  }
   gl.activeTexture(gl.TEXTURE3);
   const k=smooth((unfold-.04)/.92);
   for(const {plane,start,count,index} of passes){
+   if(plane===6&&!nutPose)continue;
    if(index>=0){
     const {tex,box:[l,top,r,b]}=fields[index];
     gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -447,6 +463,11 @@ function drawFlat(t){
    if(terrace)flat.restore()
   }
   if(!terrace)flat.restore()
+  if(id==='雪石'&&nutPose){
+   const {x,y,foot}=nutPose;
+   place(foot);flat.imageSmoothingEnabled=false;
+   flat.drawImage(nutTile,uprightX(x,y)-72*.89,stageY(y)-72*.94,144*.89,144*.94);flat.restore()
+  }
   if(id==='松涛'){
    place(474);flat.drawImage(craneLayer,uprightX(0,392),stageY(0),W-2*uprightX(0,392),H*heightScale());flat.restore()
   }
@@ -685,7 +706,7 @@ function cutList(){
   piece('小松',444,'M1037 414L1071 387L1118 372L1152 409L1119 447L1084 431L1043 429Z');
   piece('暖亭',terraceFoot,'M1230 219L1253 214L1303 193L1351 167L1351 150L1369 148L1376 177L1421 195L1481 223L1499 213L1478 252L1462 259L1462 363L1270 363L1273 259L1246 248Z',{terrace:true});
   piece('雪阶',null,'M1351 357L1425 357L1431 382L1456 401L1435 428L1392 464L1318 492L1245 498L1292 458L1331 447L1369 405Z',{terrace:true});
-  piece('梅岸',null,'M199 467L259 466L369 466L441 490L481 519L510 558L471 574L385 586L148 621Z');
+  piece('梅岸',null,'M171 456L259 466L369 466L441 490L481 519L510 558L471 574L385 586L148 621Z');
   piece('梅干',534,'M227 424L254 389L313 363L336 311L388 286L424 296L430 336L409 356L404 388L351 445L387 489L449 506L389 551L251 533Z');
   piece('梅枝',534,'M98 240L235 189L300 96L475 68L579 12L882 46L1115 178L1107 322L920 351L718 305L587 317L449 358L380 371L302 370L206 386L114 367Z',{key:'plum'});
   piece('低枝',535,'M330 457L428 392L510 382L539 462L377 490Z',{key:'twig'});
@@ -693,9 +714,9 @@ function cutList(){
   piece('雪坡',null,'M756 713L839 680L914 676L973 648L1081 650L1224 639L1295 614L1373 643L1430 713Z');
   piece('骑羊太子',actor.foot,actor.outline,{pad:3});
   piece('雪石',697,'M115 669L267 631L374 672L480 628L529 653L566 691L622 713H105Z');
-  piece('南天竹',left.foot,'M98 714L180 474L208 454L253 464L284 515L275 565L315 582L368 616L402 714Z');
-  piece('红果',right.foot,'M1250 714L1270 660L1292 626L1320 602L1314 540L1356 500L1416 488L1436 456L1493 460L1570 714Z');
-  piece('细苇',658,'M1232 664L1228 604L1277 581L1320 599L1305 624L1279 664Z');
+  piece('南天竹',left.foot,'M98 714L177 489L187 477L195 476L202 480L209 472L220 467L230 467L235 472L220 474L210 482L211 488L223 487L234 490L230 494L217 495L204 504L198 522L211 524L220 522L230 518L244 517L255 521L260 527L242 524L236 526L251 532L263 544L270 557L267 561L254 546L237 538L242 547L245 562L241 560L222 537L228 555L228 571L221 575L230 574L252 574L281 567L315 582L368 616L402 714Z');
+  piece('红果',right.foot,'M1250 714L1307 671L1351 643L1373 633L1373 612L1379 606L1396 610L1413 596L1427 577L1391 594L1397 580L1414 559L1405 540L1401 569L1399 582L1394 577L1396 549L1387 547L1376 558L1373 588L1370 585L1371 551L1352 568L1341 586L1340 578L1346 565L1363 543L1343 547L1326 558L1328 551L1354 533L1368 530L1380 526L1359 525L1361 517L1390 506L1418 510L1436 456L1493 460L1570 714Z');
+  piece('细苇',658,'M1232 664L1234 622L1254 603L1278 590L1293 594L1296 615L1289 634L1279 664Z');
   piece('芦叶',667,'M361 667L365 620L402 599L459 601L463 647L413 674Z');
  }
  return parts;
@@ -833,6 +854,13 @@ function prepareLayers(){
    if(ids[k]<=n+1||!(m[p]||m[p+1]))continue;
    // 同一片台基上的接缝保留原画重叠区，避免插值透出后面的天空。
    if(part.terrace&&cards[ids[k]-1].terrace)continue;
+   if(part.id==='梅岸'&&cards[ids[k]-1].id==='南天竹'&&t+y<581){
+    const u=l+x,v=t+y;
+    const top=v<516;
+    m[p+2]=128+Math.max(0,(top?224:272)-u);
+    m[p+3]=128+(top?451-v:0);
+    continue
+   }
    if(bed){
     let dx=0;
     for(let d=1;d<=64;d++){
@@ -1452,6 +1480,7 @@ function snowPlant(id,x,y){
  const west=id==='红果';
  const side=west?smooth((x-1323)/46):smooth((328-x)/64);
  // 竹梢至果枝的交界在叶根，不能穿过积雪的上缘。
+ if(!west&&y<619)return root(J.lBamboo,(578-y)/29);
  if(y<619){
   const top=west?J.rBamboo:J.lBamboo;
   return root(top,Math.min((619-y)/42,side))
@@ -1459,9 +1488,9 @@ function snowPlant(id,x,y){
  const bottom=west?J.fruit:J.berries;
  return root(bottom,Math.min((y-619)/25,(706-y)/34,side))
 }
-let snowStart,fetchAt,berryHeld;
+let snowStart;
 function resetWinter(){
- snowStart=[-50,-50];fetchAt=-50;berryHeld=false
+ snowStart=[-50,-50];onPlum=false;journeyAt=-50;nutPose=null
 }
 function bankJump(i){
  const d=time-snowStart[i];
@@ -1477,18 +1506,11 @@ function swayBanks(T){
  joint(J.sedge,385,665,.081*windWave(T-.46)+.09*squall+.126*a)
 }
 function shakeSnow(k){
- const feeding=k==='pinecone';
- if(feeding){
-  if(!quiet&&time-fetchAt<3.5)return;
-  fetchAt=time;berryHeld=quiet?!berryHeld:true;
-  announce(quiet?'松鼠探头，红果藏冬':'松鼠踏雪，衔来一颗朱果',3.6);
-  note(784,.02,.043,.57,.58);note(1175,.16,.032,.64,.62)
- }else announce('风穿雪竹，两岸簌簌');
+ if(k==='pinecone'){sendSquirrel();return}
+ announce('风穿雪竹，两岸簌簌');
  if(quiet)return;
- const wait=feeding?.56:0;
- snowStart[+feeding]=time+wait;snowStart[+!feeding]=time+wait+.64;
- for(let j=0;j<2;j++)rustle(2130+j*620,1.14,.12-j*.046,wait+.64*j,(j===+feeding?-.65:.65));
- if(feeding)rustle(810,.41,.098,2.31,.52)
+ snowStart[0]=time;snowStart[1]=time+.64;
+ rustle(2130,1.14,.12,0,-.65);rustle(2750,1.14,.074,.64,.65)
 }
 function shedSnow(){
  if(quiet)return;
@@ -1524,35 +1546,6 @@ const brushTail=pelt([
 const haunch=pelt(['    kkkk','  kkorrbk',' koyorrrbk','korrrrbrbk','krrbbrrrbk','krbbdrrbdk','krbbdddbdk',' kbbddbbrrkk','  kdddbrrrookk','   kkkkkkkkkkk']);
 const chest=pelt(['     kkkk','    kroyyk','   krrbywwk','  korrywwwk',' korrrywwwk','korrrooywwk','krrbbrroyswk','krrdbbrrrddk','krrrddbywwk','kbbddbywwsk',' kbbdyswsk','  kkkkkkk']);
 const faceFur=pelt(['  k     k',' krk   krk',' korsk kbdk',' korykkrrbk',' korrrorrrk',' korrrrooyrk','korrroykeerk','korrrooweeook','krrroyyyyyoosk',' krrywwwswwwek',' kbywwwwswwsk','  kbswwwssk','   kkkkkkk']);
-function squirrel(T){
- const ageNut=time-fetchAt,trip=quiet?5:ageNut;
- const to=smooth((trip-.19)/.49),back=smooth((trip-1.82)/.56);
- const out=to-back,hop=sin(PI*out),landing=bellCurve((trip-.69)/.096)+bellCurve((trip-2.39)/.107);
- const face=trip>.08&&trip<1.69?1:-1;
- const x=1321+81*out,y=620+6*out;
- const eat=quiet?0:smooth((trip-2.5)/.25)*(1-smooth((trip-4.18)/.56));
- const nibble=eat*(.5+.5*cos(T*19)),sniff=quiet?0:bellCurve((T%5.4-2.38)/.37);
- c.save();c.globalAlpha=.44*(1-.73*hop);c.fillStyle='#374172';
- c.beginPath();c.ellipse(x,y+1,23,4.5,0,0,PI*2);c.fill();
- c.globalAlpha=1;c.imageSmoothingEnabled=false;
- c.translate(Math.round(x),Math.round(y-51*hop));c.scale(face*2.35,2.35);
- c.save();c.translate(-4,-3);c.rotate(.12+.14*sin(T*2.7)+.26*sniff-.45*hop);
- c.drawImage(brushTail,-13,-18);c.restore();
- c.drawImage(haunch,-9,-10);
- c.save();c.rotate(.42*hop+.15*sniff+.21*landing);
- c.translate(0,.44*sin(T*3.4)+1.54*landing+.54*nibble);c.drawImage(chest,-6,-14);
- c.save();c.translate(3,-13+1.45*sniff+.75*nibble);c.rotate(.19*sniff-.15*hop+.09*sin(T*2.2));
- c.drawImage(faceFur,-6,-10);
- if(!quiet&&T%3.77>3.62){c.fillStyle=fur.o;c.fillRect(1,-4,3,2);c.fillStyle=fur.k;c.fillRect(1,-3,3,1)}
- c.restore();
- if(berryHeld&&(quiet||trip>1.32&&trip<4.67)){
-  c.fillStyle='#8f1737';c.fillRect(5,-12,4,4);
-  c.fillStyle='#f82838';c.fillRect(5,-12,3,3);
-  c.fillStyle='#ffe2a1';c.fillRect(6,-12,1,1)
- }
- c.restore();c.restore()
-}
-
 // 对岸的几户人家随山脚一起转动。烟、灯与屋顶在近松和越岭的鹤群后方。
 const hamlet=[[626,469,.74],[665,465,1],[702,469,.66],[888,466,.78],[929,463,1.03],[968,468,.72]];
 const cottageLight=j=>quiet?+lit:smooth((lamp-.118*j)/.39);
@@ -1677,6 +1670,110 @@ function snowShelf(g,far,a,z){
   g.transform(-side,0,side*(z-a)/(front-far),1,836+side*a,far);
   g.drawImage(stones,0,0);g.restore()
  }
+}
+
+// 松鼠只在竹叶完全遮住它时换岸。相机转动时固定到脚下雪石或梅干的深度。
+const nutTile=sprite(144,144,()=>{}),nutG=nutTile.getContext('2d');
+const journeyTime=5.35;
+let nutPose=null,onPlum=false,journeyAt=-50;
+function sendSquirrel(){
+ if(time-journeyAt<journeyTime)return;
+ onPlum=!onPlum;
+ journeyAt=time-(quiet?journeyTime:0);
+ hover='';updateAccess();
+ announce(onPlum?'竹影一动，松鼠上梅梢':'松鼠下树，钻回雪竹',quiet?2:journeyTime);
+ if(quiet)return;
+ const leave=onPlum?.49:journeyTime-2.19,enter=onPlum?1.53:journeyTime-.79;
+ snowStart[+onPlum]=time+leave;snowStart[+!onPlum]=time+enter;
+ const side=onPlum?1:-1;
+ rustle(2020,.83,.13,leave,.67*side);
+ rustle(2640,.86,.12,enter,-.67*side);
+ for(const [j,at] of [2.39,3.13,3.83,4.51].entries()){
+  rustle(920+j*80,.2,.067,onPlum?at:journeyTime-at,-.52)
+ }
+ note(onPlum?987:659,journeyTime-.22,.046,1.21,-.41*side)
+}
+function squirrelSite(s){
+ const x=nutPose?.x??(onPlum?415:1321),y=nutPose?.y??(onPlum?261:620);
+ return [s[0],s[1],x,y-20,s[4],s[5],s[6]]
+}
+function atSquirrel(x,y){
+ return nutPose&&hypot(x-nutPose.x,y-nutPose.y+20)<42
+}
+// 路线按原画的树根、弯干与枝杈落点绘制。每一段先蹬足，再收爪。
+const climbRoute=[
+ [1.53,206,614],[1.99,233,532],[2.22,252,526],[2.56,292,503],
+ [2.94,304,460],[3.21,336,436],[3.62,383,409],[3.94,386,372],
+ [4.27,367,344],[4.59,378,307],[5.02,415,261]
+];
+function nutPath(u){
+ const dir=onPlum?1:-1;
+ if(u<.95){
+  const q=clamp((u-.12)/.74),launch=smooth(q),hop=sin(PI*q);
+  return {x:1321+107*launch,y:622+52*launch-33*hop,foot:620+48*launch,
+   facing:q>0?dir:-1,hop,pounce:bellCurve((u-.11)/.08),climb:0}
+ }
+ if(u<climbRoute[0][0])return null;
+ const [px,py]=posed(J.plum,415,261);
+ if(u>=5.02)return {x:px,y:py,foot:534,facing:1,climb:0,hop:0,pounce:bellCurve((u-5.07)/.081)};
+ const i=climbRoute.findIndex(p=>p[0]>u),[a,x0,y0]=climbRoute[i-1],[b,x1,y1]=climbRoute[i];
+ const f=(u-a)/(b-a),q=.28*f+.72*smooth(f),leap=sin(PI*f),fall=1-smooth((u-2.53)/.43);
+ const x=x0+(x1-x0)*q+(px-415)*smooth((u-4.6)/.42);
+ const y=y0+(y1-y0)*q-(i===3?13:3)*leap+(py-261)*smooth((u-4.6)/.42);
+ const climb=smooth((u-2.24)/.42)*(1-smooth((u-4.65)/.37));
+ // 相邻两段共享拐点处的朝向，转过树干的弯处时头尾不跳帧。
+ const angle=j=>Math.atan2(climbRoute[j][2]-climbRoute[j-1][2],climbRoute[j][1]-climbRoute[j-1][1]);
+ const center=angle(i),before=i>1?angle(i-1):center,after=i+1<climbRoute.length?angle(i+1):center;
+ const slope=center+.5*(before-center)*(1-smooth(f*2))+.5*(after-center)*smooth(2*f-1);
+ return {x,y,foot:534+28*fall,facing:dir,hop:leap,pounce:0,climb,slope}
+}
+function drawClimber(g,T,p){
+ const reach=p.hop,run=sin(T*18),dir=p.facing;
+ // 在树皮上四足交替抓握，尾部反向跟随躯干的倾角。
+ g.rotate(p.slope+(dir<0?PI:0));
+ g.scale(2.2,2.2*dir);g.translate(0,-3);
+ g.save();g.translate(-6,0);g.rotate(-.97+.22*reach+.09*sin(T*6));
+ g.drawImage(brushTail,-13,-18);g.restore();
+ for(const i of [-1,1]){
+  g.fillStyle=fur.d;g.fillRect(-8+2*run*i,4*i-2,5,4);
+  g.fillStyle=fur.y;g.fillRect(4+3*reach-i*run,4*i-1,5,3)
+ }
+ g.drawImage(haunch,-11,-5);
+ g.save();g.rotate(PI/2);g.drawImage(chest,-6,-7-3*reach);g.restore();
+ g.save();g.translate(8+3*reach,0);g.rotate(.21*run);g.drawImage(faceFur,-5,-8);g.restore()
+}
+function squirrel(T){
+ const elapsed=clamp(time-journeyAt,0,journeyTime);
+ const u=onPlum?elapsed:journeyTime-elapsed;
+ const p=nutPose=nutPath(u);
+ if(!p)return;
+ const g=nutG;
+ g.clearRect(0,0,144,144);g.save();g.imageSmoothingEnabled=false;
+ g.translate(72,72);
+ const {facing,hop,pounce,climb}=p;
+ // 蹬上树干时从后足过渡到四爪之间的支点。
+ g.translate(0,climb>.55?-18*(1-smooth((climb-.55)/.45)):0);
+ if(climb>.55){drawClimber(g,T,p);g.restore();return}
+ const sniff=quiet?0:bellCurve((T%5.4-2.38)/.37);
+ const eating=onPlum&&u>=5&&time-journeyAt<journeyTime+1.85;
+ g.globalAlpha=.39*(1-.87*hop);g.fillStyle='#374172';
+ g.beginPath();g.ellipse(0,1,21,4,0,0,PI*2);g.fill();
+ g.globalAlpha=1;g.scale(facing*2.35,2.35);
+ g.save();g.translate(-4,-3);g.rotate(.12+.14*sin(T*2.7)+.26*sniff-.46*hop);
+ g.drawImage(brushTail,-13,-18);g.restore();
+ g.drawImage(haunch,-9,-10);
+ g.save();g.rotate(.42*hop+.15*sniff+.21*pounce-.31*climb);
+ g.translate(0,.44*sin(T*3.4)+1.54*pounce);g.drawImage(chest,-6,-14);
+ g.save();g.translate(3,-13+1.45*sniff+(eating?.61*sin(T*19):0));g.rotate(.19*sniff-.15*hop+.09*sin(T*2.2));
+ g.drawImage(faceFur,-6,-10);
+ if(!quiet&&T%3.77>3.62){g.fillStyle=fur.o;g.fillRect(1,-4,3,2);g.fillStyle=fur.k;g.fillRect(1,-3,3,1)}
+ g.restore();
+ if(onPlum&&(u>1.5&&u<2.55||eating)){
+  g.fillStyle='#8f1737';g.fillRect(5,-12,4,4);
+  g.fillStyle='#f82838';g.fillRect(5,-12,3,3);
+  g.fillStyle='#ffe2a1';g.fillRect(6,-12,1,1)
+ }
+ g.restore();g.restore()
 }
 
 const sunriseLength=7.06;
@@ -3076,7 +3173,7 @@ function chrysLamps(g,T,t){
 const snowSites=[
  ['ice','冰梅',707,603,86,59,'轻点红梅，让它飞回枝头'],
  ['branch','梅枝',588,174,400,148,'拂过梅枝，抖落积雪'],
- ['pinecone','松鼠',1333,601,82,60,'轻点松鼠，看它去采红果'],
+ ['pinecone','松鼠',1321,599,50,45,'轻点松鼠，看它穿过雪竹爬上梅树'],
  ['snowleaf','雪竹',224,563,75,98,'轻拂竹叶，听风穿过雪岸'],
  ['house','暖亭',1376,279,139,106,'轻点暖亭，收放灯火'],
  ['cage','金笼',1211,501,66,66,'轻点金笼，放鸟归梅'],
@@ -3100,6 +3197,7 @@ let sites=[],traces=[],launch=ice,birdAt=-20,birdOut=false,historyNotes=[],queue
 const isOpen=k=>k!=='frost'||done;
 function currentSites(){
  return sites.filter(s=>isOpen(s[0])&&!(s[0]==='ice'&&done)).map(s=>{
+  if(s[0]==='pinecone')return squirrelSite(s);
   if(s[0]==='bell')return [s[0],s[1],...bellPoint(),s[4],s[5],s[6]];
   if(s[0]==='cage'){
    const [x,y]=posed(J.cage,1211,501);return [s[0],s[1],x,y,51,47,s[6]]
@@ -3115,6 +3213,7 @@ function guidance(k){
  if(k==='branch'&&done)return '轻拂梅枝，落一阵花雨';
  if(k==='cage'&&birdOut)return '轻唤枝上小鸟，飞回金笼';
  if(k==='bell'&&done)return historyNotes.length?'再拨风铎，听刚才的旋律':'再拨风铎，听两岸相和';
+ if(k==='pinecone'&&onPlum)return '再点松鼠，唤它回到左岸';
  if(k==='watch')return '轻点倚窗人，送一盏菊灯过桥';
  if(k==='wind'&&windOn)return '再拂柳梢，让斜雨归直';
  if(k==='spire'&&time-stormAt<7)return '再点远塔，让雨势渐缓';
@@ -3243,6 +3342,7 @@ function atSite(x,y){
  if(!rain){
   if(!done&&age<0&&hypot(x-931,y-288)<47)return 'ice';
   if(birdOut&&time-birdAt>=2.55){const [u,v]=perchedPosition();if(hypot(x-u,y-v)<34)return 'cage'}
+  if(atSquirrel(x,y))return 'pinecone';
   if(craneDistance(x,y)<49)return 'birds';
  }
  if(!rain&&done&&x>396&&x<989&&y>=517&&y<697)return 'frost';

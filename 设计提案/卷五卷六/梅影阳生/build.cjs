@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const read=p=>fs.readFileSync(p,'utf8');
 const root=path.resolve(__dirname,'../../..'),src=path.join(root,'开发源文件/雪与雨');
 const base=require(path.join(src,'build.cjs'));
-const files=['pixel.js','water.js','perch.js','winter.js'].map(n=>read(path.join(__dirname,n))).join('\n');
+const files=['pixel.js','water.js','perch.js','winter.js','squirrel.js'].map(n=>read(path.join(__dirname,n))).join('\n');
 function fuse(code){
  function change(from,to){
   if(typeof from==='string'?!code.includes(from):!from.test(code))throw Error('原画台已更新，请核对 '+from);
@@ -41,11 +41,21 @@ function fuse(code){
  // 图像经水平镜像展示。按整丛重切，叶片、果实和顶雪使用同一张连续网格。
  change(/  piece\('左竹'.*\n  piece\('右竹'.*\n/,'');
  change(/  piece\('南天竹'.*\n  piece\('红果'.*/,[
-  "  piece('南天竹',left.foot,'M98 714L180 474L208 454L253 464L284 515L275 565L315 582L368 616L402 714Z');",
-  "  piece('红果',right.foot,'M1250 714L1270 660L1292 626L1320 602L1314 540L1356 500L1416 488L1436 456L1493 460L1570 714Z');",
-  "  piece('细苇',658,'M1232 664L1228 604L1277 581L1320 599L1305 624L1279 664Z');",
+  "  piece('南天竹',left.foot,'M98 714L177 489L187 477L195 476L202 480L209 472L220 467L230 467L235 472L220 474L210 482L211 488L223 487L234 490L230 494L217 495L204 504L198 522L211 524L220 522L230 518L244 517L255 521L260 527L242 524L236 526L251 532L263 544L270 557L267 561L254 546L237 538L242 547L245 562L241 560L222 537L228 555L228 571L221 575L230 574L252 574L281 567L315 582L368 616L402 714Z');",
+  "  piece('红果',right.foot,'M1250 714L1307 671L1351 643L1373 633L1373 612L1379 606L1396 610L1413 596L1427 577L1391 594L1397 580L1414 559L1405 540L1401 569L1399 582L1394 577L1396 549L1387 547L1376 558L1373 588L1370 585L1371 551L1352 568L1341 586L1340 578L1346 565L1363 543L1343 547L1326 558L1328 551L1354 533L1368 530L1380 526L1359 525L1361 517L1390 506L1418 510L1436 456L1493 460L1570 714Z');",
+  "  piece('细苇',658,'M1232 664L1234 622L1254 603L1278 590L1293 594L1296 615L1289 634L1279 664Z');",
   "  piece('芦叶',667,'M361 667L365 620L402 599L459 601L463 647L413 674Z');"
  ].join('\n'));
+ // 镜像后的右岸。叶片以外的树皮和雪石留在原景深，背后只补被竹叶遮住的窄缝。
+ change("M199 467L259 466","M171 456L259 466");
+ change("   if(bed){",`   if(part.id==='梅岸'&&cards[ids[k]-1].id==='南天竹'&&t+y<581){
+    const u=l+x,v=t+y;
+    const top=v<516;
+    m[p+2]=128+Math.max(0,(top?224:272)-u);
+    m[p+3]=128+(top?451-v:0);
+    continue
+   }
+   if(bed){`);
  change(/   if\(part.id==='左竹'[\s\S]*?\n   }\n/,'');
  change(/  case '左竹':[\s\S]*?  case '红果':.*\n/,"  case '南天竹':case '红果':case '细苇':case '芦叶':return snowPlant(id,x,y);\n");
  change("return id==='骑羊太子'?4:", "return id==='骑羊太子'?4:isSnowPlant(id)?6:");
@@ -55,21 +65,56 @@ function fuse(code){
  change("fruit:18,reed:19","fruit:18,reed:19,rush:20,sedge:21");
  change(/ joint\(J.lBamboo,[\s\S]*? joint\(J.fruit,.*\n/,' swayBanks(T);\n');
  change("time=last=0;ramTap=", "resetWinter();time=last=0;ramTap=");
- change(" ['house','暖亭'", " ['pinecone','松鼠',1333,601,82,60,'轻点松鼠，看它去采红果'],\n ['snowleaf','雪竹',224,563,75,98,'轻拂竹叶，听风穿过雪岸'],\n ['house','暖亭'");
+ change(" ['house','暖亭'", " ['pinecone','松鼠',1321,599,50,45,'轻点松鼠，看它穿过雪竹爬上梅树'],\n ['snowleaf','雪竹',224,563,75,98,'轻拂竹叶，听风穿过雪岸'],\n ['house','暖亭'");
+ change("  if(s[0]==='bell')return", "  if(s[0]==='pinecone')return squirrelSite(s);\n  if(s[0]==='bell')return");
+ change(" if(k==='watch')return", " if(k==='pinecone'&&onPlum)return '再点松鼠，唤它回到左岸';\n if(k==='watch')return");
+ change("  if(craneDistance(x,y)<49)", "  if(atSquirrel(x,y))return 'pinecone';\n  if(craneDistance(x,y)<49)");
+ if(code.includes("id==='season-birds'"))change("id==='season-birds'", "id==='season-pinecone'||id==='season-birds'");
  change("  case 'house':", "  case 'pinecone':case 'snowleaf':shakeSnow(k);break;\n  case 'house':");
  change(" if(k==='ram')dy=-42;", " if(k==='ram')dy=-42;if(k==='pinecone')dy=57;");
  change("k==='wind'||k==='branch'", "k==='wind'||k==='branch'||k==='snowleaf'");
  change(" snowScape(T,t);"," snowScape(T,t);winterLife(t,T);");
+ // 独立小景片插在梅树、石头之后与两岸草丛之前。脚下深度随路径变化。
+ change('uniform float angle,elevation,rise,approach;',`uniform float angle,elevation,rise,approach;
+ uniform highp int plane;
+ uniform vec3 nutPin;`);
+ change(' float depth=floorY/sa;',` float pinY=point.y;
+ if(plane==6){
+   side=nutPin.x-836.+(p.x-72.)*.89;
+   floorY=nutPin.z-617.;
+   pinY=nutPin.y+(p.y-72.)*.94;
+ }
+ float depth=floorY/sa;`);
+ change('float height=(point.z-point.y-motion.y)/ca;', 'float height=(floorY+617.-pinY-motion.y)/ca;');
+ change('clamp((point.z-441.)/259.', 'clamp((floorY+176.)/259.');
+ change("uniform int plane;", "uniform highp int plane;");
+ change("frameTex,propTex;", "frameTex,propTex,nutTex;");
+ change("'frameTex','propTex']", "'frameTex','propTex','nutTex']");
+ change(" if(plane==3){outColor=",` if(plane==6){outColor=texture(nutTex,uv*vec2(1672.,941.)/144.);outColor.a*=reveal;return;}
+ if(plane==3){outColor=`);
+ change("  upload(5,craneLayer);",`  upload(5,craneLayer);
+  if(nutPose){
+   upload(6,nutTile);
+   const {x,y,foot}=nutPose;
+   gl.uniform3f(loc.nutPin??=gl.getUniformLocation(program,'nutPin'),uprightX(x,y),stageY(y),stageY(foot))
+  }`);
+ change("   if(index>=0){", "   if(plane===6&&!nutPose)continue;\n   if(index>=0){");
  change(" bird(cranePath(1,T))"," farBank(g,T,sceneTime());\n bird(cranePath(1,T))");
  // 远山单独挂在天幕后，只有岸线、房舍和水面使用卷面投影。
  change(/ else if\(plane==4\)\{[\s\S]*?\}else if\(plane==5\)/,' else if(plane==5)');
  change(/ add\(4,.*\n add\(3,.*\n/,'');
  change('cards.forEach(({box,foot},i)=>add(1,box,foot,i));',`cards.forEach(({box,foot,id},i)=>{
   add(1,box,foot,i);
+  if(id==='雪石')add(6,[0,0,144,144],null);
   if(id==='松涛')add(3,[293,128,1230,512],474)
  });`);
  change(/ const art=pics\[t>\.67[\s\S]*?\n for\(const \{box:/,' for(const {box:');
  change('  if(!terrace)flat.restore()',`  if(!terrace)flat.restore()
+  if(id==='雪石'&&nutPose){
+   const {x,y,foot}=nutPose;
+   place(foot);flat.imageSmoothingEnabled=false;
+   flat.drawImage(nutTile,uprightX(x,y)-72*.89,stageY(y)-72*.94,144*.89,144*.94);flat.restore()
+  }
   if(id==='松涛'){
    place(474);flat.drawImage(craneLayer,uprightX(0,392),stageY(0),W-2*uprightX(0,392),H*heightScale());flat.restore()
   }`);

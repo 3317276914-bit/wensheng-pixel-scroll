@@ -8,6 +8,7 @@ function snowPlant(id,x,y){
  const west=id==='红果';
  const side=west?smooth((x-1323)/46):smooth((328-x)/64);
  // 竹梢至果枝的交界在叶根，不能穿过积雪的上缘。
+ if(!west&&y<619)return root(J.lBamboo,(578-y)/29);
  if(y<619){
   const top=west?J.rBamboo:J.lBamboo;
   return root(top,Math.min((619-y)/42,side))
@@ -15,9 +16,9 @@ function snowPlant(id,x,y){
  const bottom=west?J.fruit:J.berries;
  return root(bottom,Math.min((y-619)/25,(706-y)/34,side))
 }
-let snowStart,fetchAt,berryHeld;
+let snowStart;
 function resetWinter(){
- snowStart=[-50,-50];fetchAt=-50;berryHeld=false
+ snowStart=[-50,-50];onPlum=false;journeyAt=-50;nutPose=null
 }
 function bankJump(i){
  const d=time-snowStart[i];
@@ -33,18 +34,11 @@ function swayBanks(T){
  joint(J.sedge,385,665,.081*windWave(T-.46)+.09*squall+.126*a)
 }
 function shakeSnow(k){
- const feeding=k==='pinecone';
- if(feeding){
-  if(!quiet&&time-fetchAt<3.5)return;
-  fetchAt=time;berryHeld=quiet?!berryHeld:true;
-  announce(quiet?'松鼠探头，红果藏冬':'松鼠踏雪，衔来一颗朱果',3.6);
-  note(784,.02,.043,.57,.58);note(1175,.16,.032,.64,.62)
- }else announce('风穿雪竹，两岸簌簌');
+ if(k==='pinecone'){sendSquirrel();return}
+ announce('风穿雪竹，两岸簌簌');
  if(quiet)return;
- const wait=feeding?.56:0;
- snowStart[+feeding]=time+wait;snowStart[+!feeding]=time+wait+.64;
- for(let j=0;j<2;j++)rustle(2130+j*620,1.14,.12-j*.046,wait+.64*j,(j===+feeding?-.65:.65));
- if(feeding)rustle(810,.41,.098,2.31,.52)
+ snowStart[0]=time;snowStart[1]=time+.64;
+ rustle(2130,1.14,.12,0,-.65);rustle(2750,1.14,.074,.64,.65)
 }
 function shedSnow(){
  if(quiet)return;
@@ -80,35 +74,6 @@ const brushTail=pelt([
 const haunch=pelt(['    kkkk','  kkorrbk',' koyorrrbk','korrrrbrbk','krrbbrrrbk','krbbdrrbdk','krbbdddbdk',' kbbddbbrrkk','  kdddbrrrookk','   kkkkkkkkkkk']);
 const chest=pelt(['     kkkk','    kroyyk','   krrbywwk','  korrywwwk',' korrrywwwk','korrrooywwk','krrbbrroyswk','krrdbbrrrddk','krrrddbywwk','kbbddbywwsk',' kbbdyswsk','  kkkkkkk']);
 const faceFur=pelt(['  k     k',' krk   krk',' korsk kbdk',' korykkrrbk',' korrrorrrk',' korrrrooyrk','korrroykeerk','korrrooweeook','krrroyyyyyoosk',' krrywwwswwwek',' kbywwwwswwsk','  kbswwwssk','   kkkkkkk']);
-function squirrel(T){
- const ageNut=time-fetchAt,trip=quiet?5:ageNut;
- const to=smooth((trip-.19)/.49),back=smooth((trip-1.82)/.56);
- const out=to-back,hop=sin(PI*out),landing=bellCurve((trip-.69)/.096)+bellCurve((trip-2.39)/.107);
- const face=trip>.08&&trip<1.69?1:-1;
- const x=1321+81*out,y=620+6*out;
- const eat=quiet?0:smooth((trip-2.5)/.25)*(1-smooth((trip-4.18)/.56));
- const nibble=eat*(.5+.5*cos(T*19)),sniff=quiet?0:bellCurve((T%5.4-2.38)/.37);
- c.save();c.globalAlpha=.44*(1-.73*hop);c.fillStyle='#374172';
- c.beginPath();c.ellipse(x,y+1,23,4.5,0,0,PI*2);c.fill();
- c.globalAlpha=1;c.imageSmoothingEnabled=false;
- c.translate(Math.round(x),Math.round(y-51*hop));c.scale(face*2.35,2.35);
- c.save();c.translate(-4,-3);c.rotate(.12+.14*sin(T*2.7)+.26*sniff-.45*hop);
- c.drawImage(brushTail,-13,-18);c.restore();
- c.drawImage(haunch,-9,-10);
- c.save();c.rotate(.42*hop+.15*sniff+.21*landing);
- c.translate(0,.44*sin(T*3.4)+1.54*landing+.54*nibble);c.drawImage(chest,-6,-14);
- c.save();c.translate(3,-13+1.45*sniff+.75*nibble);c.rotate(.19*sniff-.15*hop+.09*sin(T*2.2));
- c.drawImage(faceFur,-6,-10);
- if(!quiet&&T%3.77>3.62){c.fillStyle=fur.o;c.fillRect(1,-4,3,2);c.fillStyle=fur.k;c.fillRect(1,-3,3,1)}
- c.restore();
- if(berryHeld&&(quiet||trip>1.32&&trip<4.67)){
-  c.fillStyle='#8f1737';c.fillRect(5,-12,4,4);
-  c.fillStyle='#f82838';c.fillRect(5,-12,3,3);
-  c.fillStyle='#ffe2a1';c.fillRect(6,-12,1,1)
- }
- c.restore();c.restore()
-}
-
 // 对岸的几户人家随山脚一起转动。烟、灯与屋顶在近松和越岭的鹤群后方。
 const hamlet=[[626,469,.74],[665,465,1],[702,469,.66],[888,466,.78],[929,463,1.03],[968,468,.72]];
 const cottageLight=j=>quiet?+lit:smooth((lamp-.118*j)/.39);
